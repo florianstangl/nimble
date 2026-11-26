@@ -333,6 +333,8 @@ struct ClipboardConfig: Codable {
     var historyLimit: Double = 200
     var keepImages: Bool = true
     var expandAbbreviations: Bool = true   // #kürzel in jeder App ersetzen
+    var textRetentionDays: Double = 7      // Texte so lange behalten
+    var imageRetentionHours: Double = 24   // Bilder so lange behalten
     var excludedApps: [String] = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
         "com.apple.keychainaccess", "com.apple.Passwords"
@@ -340,7 +342,7 @@ struct ClipboardConfig: Codable {
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, excludedApps }
+    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -355,6 +357,8 @@ struct ClipboardConfig: Codable {
         historyLimit = try c.decodeIfPresent(Double.self, forKey: .historyLimit) ?? d.historyLimit
         keepImages = try c.decodeIfPresent(Bool.self, forKey: .keepImages) ?? d.keepImages
         expandAbbreviations = try c.decodeIfPresent(Bool.self, forKey: .expandAbbreviations) ?? d.expandAbbreviations
+        textRetentionDays = try c.decodeIfPresent(Double.self, forKey: .textRetentionDays) ?? d.textRetentionDays
+        imageRetentionHours = try c.decodeIfPresent(Double.self, forKey: .imageRetentionHours) ?? d.imageRetentionHours
         excludedApps = try c.decodeIfPresent([String].self, forKey: .excludedApps) ?? d.excludedApps
     }
 
@@ -366,6 +370,8 @@ struct ClipboardConfig: Codable {
         try c.encode(historyLimit, forKey: .historyLimit)
         try c.encode(keepImages, forKey: .keepImages)
         try c.encode(expandAbbreviations, forKey: .expandAbbreviations)
+        try c.encode(textRetentionDays, forKey: .textRetentionDays)
+        try c.encode(imageRetentionHours, forKey: .imageRetentionHours)
         try c.encode(excludedApps, forKey: .excludedApps)
     }
 }

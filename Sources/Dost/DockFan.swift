@@ -44,8 +44,8 @@ final class FanView: NSView {
     var growTowardStart = true
     private var magnifying = false
     private var magnifyActive: Bool { magnify > 1.01 && isLinear }
-    private var magnifyLift: CGFloat { iconSize * 0.22 }
-    private var magnifyAlong: CGFloat { iconSize * (magnify - 1) * 1.3 }
+    private var magnifyLift: CGFloat { iconSize * 0.14 }
+    private var magnifyAlong: CGFloat { iconSize * (magnify - 1) * 2.0 }
     private var magnifyPerp: CGFloat { iconSize * (magnify - 1) + magnifyLift }
     private var clearHoverTask: Task<Void, Never>?
     /// Zusammengeklappt liegt am Ende (rechts/unten): dann liegt das letzte Symbol oben auf dem Stapel
@@ -151,24 +151,76 @@ final class FanView: NSView {
 
     // MARK: Magnet-Effekt
 
+    // Weich: Zielwerte werden pro Bildschirmbild nur ein Stück weit angesteuert (wie eine Feder)
+    private var magnifyTarget: CGFloat?
+    private var magnifyCurrent: [NSRect] = []
+    private var magnifyTimer: Timer?
+
     private func magnifyMove(_ event: NSEvent, animated: Bool) {
-        guard let layout = settled, case .row(let horizontal) = arrangement else { return }
+        guard case .row(let horizontal) = arrangement else { return }
         let p = convert(event.locationInWindow, from: nil)
-        let m = horizontal ? p.x : p.y
+        magnifyTarget = horizontal ? p.x : p.y
+        startMagnifyTimer()
+    }
+
+    private func magnifyReset() {
+        magnifyTarget = nil
+        startMagnifyTimer()
+    }
+
+    private func startMagnifyTimer() {
+        magnifying = true
+        if magnifyCurrent.count != entries.count { magnifyCurrent = entries.map(\.frame) }
+        guard magnifyTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.magnifyStep() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        magnifyTimer = timer
+    }
+
+    private func magnifyStep() {
+        guard let layout = settled, case .row(let horizontal) = arrangement, magnifyCurrent.count == entries.count else {
+            magnifyTimer?.invalidate(); magnifyTimer = nil; return
+        }
+        let target = magnifyFrames(layout: layout, horizontal: horizontal, mouse: magnifyTarget)
+        let k: CGFloat = 0.2
+        var moving = false
+        for i in entries.indices {
+            let c = magnifyCurrent[i], t = target[i]
+            let n = NSRect(x: c.minX + (t.minX - c.minX) * k, y: c.minY + (t.minY - c.minY) * k,
+                           width: c.width + (t.width - c.width) * k, height: c.height + (t.height - c.height) * k)
+            if abs(n.minX - t.minX) + abs(n.minY - t.minY) + abs(n.width - t.width) > 0.15 { moving = true }
+            magnifyCurrent[i] = moving ? n : n
+            entries[i].frame = n
+        }
+        if !moving {
+            for i in entries.indices { entries[i].frame = target[i]; magnifyCurrent[i] = target[i] }
+            if magnifyTarget == nil {
+                magnifying = false
+                magnifyCurrent = []
+            }
+            magnifyTimer?.invalidate()
+            magnifyTimer = nil
+        }
+    }
+
+    private func magnifyFrames(layout: FanLayout, horizontal: Bool, mouse: CGFloat?) -> [NSRect] {
         let base = entries.indices.map { layout.frames[$0].offsetBy(dx: settledOffset.x, dy: settledOffset.y) }
-        let radius = iconSize * 2.8
+        guard let m = mouse else { return base }
+        let sigma = iconSize * 1.25
         var growth = Array(repeating: CGFloat(0), count: entries.count)
         var falloff = Array(repeating: CGFloat(0), count: entries.count)
         for i in entries.indices where entries[i] is IconView {
             let c = horizontal ? base[i].midX : base[i].midY
-            let d = abs(c - m)
-            let f = d < radius ? (cos(.pi * d / radius) + 1) / 2 : 0
-            falloff[i] = f
-            growth[i] = iconSize * (magnify - 1) * f
+            let d = (c - m) / sigma
+            let f = exp(-d * d)
+            falloff[i] = f < 0.01 ? 0 : f
+            growth[i] = iconSize * (magnify - 1) * falloff[i]
         }
         let total = growth.reduce(0, +)
-        let iconCenters = entries.indices.filter { entries[$0] is IconView }.map { horizontal ? base[$0].midX : base[$0].midY }
-        let first = iconCenters.first ?? 0, last = iconCenters.last ?? 1
+        let centers = entries.indices.filter { entries[$0] is IconView }.map { horizontal ? base[$0].midX : base[$0].midY }
+        let first = centers.first ?? 0, last = centers.last ?? 1
         let t = last > first ? max(0, min(1, (m - first) / (last - first))) : 0.5
         var before: CGFloat = 0
         var frames: [NSRect] = []
@@ -179,14 +231,13 @@ final class FanView: NSView {
             if entries[i] is IconView {
                 let side = iconSize + growth[i]
                 let lift = magnifyLift * falloff[i]
+                let h = side + IconView.dotSpace
                 if horizontal {
                     let cx = f.midX + shift
-                    let h = side + IconView.dotSpace
                     let y = growTowardStart ? f.maxY - h - lift : f.minY + lift
                     f = NSRect(x: cx - side / 2, y: y, width: side, height: h)
                 } else {
                     let cy = f.midY + shift
-                    let h = side + IconView.dotSpace
                     let x = growTowardStart ? f.maxX - side - lift : f.minX + lift
                     f = NSRect(x: x, y: cy - h / 2, width: side, height: h)
                 }
@@ -195,29 +246,7 @@ final class FanView: NSView {
             }
             frames.append(f)
         }
-        magnifying = true
-        if animated {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.12
-                ctx.allowsImplicitAnimation = true
-                for (i, view) in entries.enumerated() { view.animator().frame = frames[i] }
-            }
-        } else {
-            for (i, view) in entries.enumerated() { view.frame = frames[i] }
-        }
-    }
-
-    private func magnifyReset() {
-        guard magnifying, let layout = settled else { return }
-        magnifying = false
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.2
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            ctx.allowsImplicitAnimation = true
-            for (i, view) in entries.enumerated() {
-                view.animator().frame = layout.frames[i].offsetBy(dx: settledOffset.x, dy: settledOffset.y)
-            }
-        }
+        return frames
     }
 
     private func scheduleClearHover() {
@@ -428,6 +457,10 @@ final class FanView: NSView {
         settledOffset = offset
         hovered = nil
         magnifying = false
+        magnifyTarget = nil
+        magnifyCurrent = []
+        magnifyTimer?.invalidate()
+        magnifyTimer = nil
         namePill.alphaValue = 0
 
         // Mode für die Symbole: zusammengeklappt → Ziehen bewegt das Dock, Klick klappt auf

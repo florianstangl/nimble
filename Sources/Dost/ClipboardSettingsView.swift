@@ -109,6 +109,13 @@ struct ClipboardSettingsView: View {
             Text("Verlauf").font(.headline).padding(.top, 6)
             SliderRow(title: "Einträge merken", value: $store.config.clipboard.historyLimit, range: 20...1000, step: 10)
             Toggle("Bilder und Bildschirmfotos aufnehmen", isOn: $store.config.clipboard.keepImages)
+            SliderRow(title: "Texte behalten (Tage)", value: $store.config.clipboard.textRetentionDays, range: 1...90, step: 1)
+            if store.config.clipboard.keepImages {
+                SliderRow(title: "Bilder behalten (Stunden)", value: $store.config.clipboard.imageRetentionHours, range: 1...168, step: 1)
+            }
+            Text("Ältere Einträge löscht Dost automatisch. Angeheftetes bleibt immer.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Text("Passwörter aus Passwortmanagern (als „vertraulich“ markiert) und Dateien aus dem Finder werden nie gespeichert. Alles bleibt lokal auf deinem Mac.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

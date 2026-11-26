@@ -203,6 +203,20 @@ final class ClipboardStore: ObservableObject {
         history.insert(item, at: 0)
     }
 
+    /// Texte nach `textDays` Tagen, Bilder nach `imageHours` Stunden aus dem Verlauf entfernen
+    func purge(textDays: Double, imageHours: Double) {
+        let now = Date()
+        let textLimit = textDays * 86_400, imageLimit = imageHours * 3_600
+        let old = history.filter { item in
+            let age = now.timeIntervalSince(item.date)
+            return item.kind == .image ? age > imageLimit : age > textLimit
+        }
+        guard !old.isEmpty else { return }
+        let ids = Set(old.map(\.id))
+        history.removeAll { ids.contains($0.id) }
+        old.forEach(deleteImageIfUnused)
+    }
+
     func clearHistory() {
         let old = history
         history.removeAll()

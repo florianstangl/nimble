@@ -110,7 +110,16 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
     // MARK: Zwischenablage beobachten
 
+    private var lastPurge = Date.distantPast
+
+    /// Alte Einträge löschen (Angeheftetes bleibt immer)
+    private func purgeOld() {
+        lastPurge = Date()
+        store.purge(textDays: cfg.textRetentionDays, imageHours: cfg.imageRetentionHours)
+    }
+
     private func poll() {
+        if Date().timeIntervalSince(lastPurge) > 300 { purgeOld() }
         let pb = NSPasteboard.general
         let count = pb.changeCount
         guard count != lastChangeCount else { return }
@@ -161,9 +170,10 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
         model.query = ""
         searchField?.stringValue = ""
-        model.selection = 0
+        purgeOld()
         model.accessibilityMissing = cfg.pasteDirectly && !AXIsProcessTrusted()
         model.rebuild()
+        model.resetFocus()
 
         // Auf dem Bildschirm mit der Maus, im oberen Drittel
         let mouse = NSEvent.mouseLocation
@@ -251,6 +261,10 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         switch event.keyCode {
         case 125: model.move(1); return true                                  // ↓
         case 126: model.move(-1); return true                                 // ↑
+        case 48:                                                              // Tab / ⇧Tab
+            model.switchColumn(flags.contains(.shift) ? -1 : 1); return true
+        case 123 where !cmd && model.query.isEmpty: model.switchColumn(-1); return true   // ←
+        case 124 where !cmd && model.query.isEmpty: model.switchColumn(1); return true    // →
         case 121: model.move(8); return true                                  // Bild ab
         case 116: model.move(-8); return true                                 // Bild auf
         case 36, 76:                                                          // ↩
