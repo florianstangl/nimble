@@ -46,13 +46,16 @@ jobs:
           V=${{ steps.v.outputs.version }}
           mkdir -p Fertig
           OUT="$PWD/Fertig/Dost_v$V.dmg"
+          RO="$PWD/build/ro.dmg"
           RW="$PWD/build/rw.dmg"
-          rm -f "$OUT" "$RW"
+          rm -f "$OUT" "$RO" "$RW"
           tiffutil -cathidpicheck Installer/dmg-hintergrund.png Installer/dmg-hintergrund@2x.png -out build/hintergrund.tiff
           python3 -m pip install --quiet --break-system-packages dmgbuild || python3 -m pip install --quiet --user dmgbuild
           python3 -m dmgbuild -s Installer/dmg-settings.py \
             -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$PWD/Installer" \
-            "Dost $V" "$RW"
+            "Dost $V" "$RO"
+          hdiutil convert "$RO" -format UDRW -o "$RW"
+          hdiutil resize -size 60m "$RW"
           # Eigene kleine Symbole für Hilfe und Links setzen
           MNT=$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | grep -o '/Volumes/.*' | head -1)
           echo "Eingehängt: $MNT"
@@ -60,6 +63,9 @@ jobs:
             "$MNT/Hilfe.txt" questionmark 0.34 8E8E93 \
             "$MNT/Freigabe öffnen.webloc" lock.open.fill 0.62 007AFF \
             "$MNT/Terminal öffnen.webloc" terminal.fill 0.62 1C1C1E
+          for f in "Hilfe.txt" "Freigabe öffnen.webloc" "Terminal öffnen.webloc"; do
+            SetFile -a E "$MNT/$f" || echo "::warning::Endung nicht ausgeblendet: $f"
+          done
           ls -la@ "$MNT"
           hdiutil detach "$MNT"
           hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT"
