@@ -46,32 +46,24 @@ jobs:
           V=${{ steps.v.outputs.version }}
           mkdir -p Fertig
           OUT="$PWD/Fertig/Dost_v$V.dmg"
-          RO="$PWD/build/ro.dmg"
-          RW="$PWD/build/rw.dmg"
-          rm -f "$OUT" "$RO" "$RW"
+          rm -f "$OUT"
           tiffutil -cathidpicheck Installer/dmg-hintergrund.png Installer/dmg-hintergrund@2x.png -out build/hintergrund.tiff
           python3 -m pip install --quiet --break-system-packages dmgbuild || python3 -m pip install --quiet --user dmgbuild
-          python3 -m dmgbuild -s Installer/dmg-settings.py \
-            -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$PWD/Installer" \
-            "Dost $V" "$RO"
-          hdiutil convert "$RO" -format UDRW -o "$RW"
-          # Eigene kleine Symbole für Hilfe und Links setzen
-          MNT="$PWD/build/mnt"
-          mkdir -p "$MNT"
-          hdiutil attach -readwrite -noverify -noautoopen -nobrowse -mountpoint "$MNT" "$RW"
-          echo "Eingehängt: $MNT"
-          ls -la "$MNT"
-          df -h "$MNT"
+          # Hilfsdateien kopieren und mit eigenen kleinen Symbolen versehen (ditto in dmgbuild übernimmt sie)
+          EXTRA="$PWD/build/extra"
+          rm -rf "$EXTRA" && mkdir -p "$EXTRA"
+          cp Installer/Hilfe.txt "Installer/Freigabe öffnen.webloc" "Installer/Terminal öffnen.webloc" "$EXTRA/"
           swift Installer/icons.swift \
-            "$MNT/Hilfe.txt" questionmark 0.34 8E8E93 \
-            "$MNT/Freigabe öffnen.webloc" lock.open.fill 0.62 007AFF \
-            "$MNT/Terminal öffnen.webloc" terminal.fill 0.62 1C1C1E
+            "$EXTRA/Hilfe.txt" questionmark 0.34 8E8E93 \
+            "$EXTRA/Freigabe öffnen.webloc" lock.open.fill 0.62 007AFF \
+            "$EXTRA/Terminal öffnen.webloc" terminal.fill 0.62 1C1C1E
           for f in "Hilfe.txt" "Freigabe öffnen.webloc" "Terminal öffnen.webloc"; do
-            SetFile -a E "$MNT/$f" || echo "::warning::Endung nicht ausgeblendet: $f"
+            SetFile -a E "$EXTRA/$f" || echo "::warning::Endung nicht ausgeblendet: $f"
           done
-          ls -la@ "$MNT"
-          hdiutil detach "$MNT"
-          hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$OUT"
+          ls -la@ "$EXTRA"
+          python3 -m dmgbuild -s Installer/dmg-settings.py \
+            -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$EXTRA" \
+            "Dost $V" "$OUT"
           ls -la Fertig
 
       - uses: actions/upload-artifact@v4

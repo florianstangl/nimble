@@ -4,9 +4,9 @@ app = defines.get("app", "build/Dost.app")          # noqa: F821
 bg = defines.get("bg", "build/hintergrund.tiff")     # noqa: F821
 extra = defines.get("extra", "Installer")            # noqa: F821
 
-format = "UDZO"          # wird im Workflow beschreibbar gemacht, Symbole gesetzt, dann neu komprimiert
+format = "UDZO"
 filesystem = "HFS+"
-size = "40M"
+size = None
 files = [
     app,
     f"{extra}/Hilfe.txt",
@@ -14,7 +14,7 @@ files = [
     f"{extra}/Terminal öffnen.webloc",
 ]
 symlinks = {"Programme": "/Applications"}
-hide_extensions = ["Dost.app"]   # übrige Endungen blendet der Workflow aus
+hide_extensions = ["Dost.app"]   # übrige Endungen setzt der Workflow vorab (SetFile)
 
 background = bg
 show_status_bar = False
