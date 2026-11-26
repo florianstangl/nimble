@@ -41,7 +41,7 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Programme"
-cp Installer/Anleitung.txt "$STAGE/"
+cp Installer/Hilfe.txt "$STAGE/"
 rm -f "Fertig/Dost_v$VERSION.dmg"
 hdiutil create -volname "Dost $VERSION" -srcfolder "$STAGE" -ov -format UDZO \
   "Fertig/Dost_v$VERSION.dmg" >/dev/null
