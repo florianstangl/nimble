@@ -37,6 +37,7 @@ final class FanView: NSView {
     var padding: CGFloat = 6
     /// Kreis-Radius, 0 = automatisch
     var radiusOverride: CGFloat = 0
+    var pileStyle: PileStyle = .neat
 
     private var settled: FanLayout?
     private var settledOffset = NSPoint.zero
@@ -178,10 +179,13 @@ final class FanView: NSView {
     private var isRail: Bool { arrangement == .rail }
     static let railRest: CGFloat = 62          // Grad: so hängen die Kacheln in Ruhe
     private var railRodHeight: CGFloat { 5 }
-    private var railTop: CGFloat { padding + railRodHeight + 5 }
+    /// Oberkante der stehenden Kacheln (oben Platz zum Anheben)
+    private var railTop: CGFloat { padding + iconSize * 0.14 }
+    /// Regalboden direkt unter den Kacheln
+    private var shelfY: CGFloat { railTop + iconSize + 1 }
 
     /// Positionen und Drehungen auf der Stange. `focus` = Rang (auch zwischen zwei Symbolen), nil = alle in Ruhe.
-    private func railPlacement(focus: CGFloat?, focusX: CGFloat, width: CGFloat) -> (frames: [Int: NSRect], turns: [Int: CGFloat]) {
+    private func railPlacement(focus: CGFloat?, focusX: CGFloat, width: CGFloat) -> (frames: [Int: NSRect], turns: [Int: CGFloat], leans: [Int: CGFloat]) {
         let icons = iconIndices
         let cellH = iconSize + IconView.dotSpace
         var turns: [Int: CGFloat] = [:]
@@ -224,10 +228,23 @@ final class FanView: NSView {
             }
         }
         var frames: [Int: NSRect] = [:]
+        var leans: [Int: CGFloat] = [:]
         for (rank, idx) in icons.enumerated() {
-            frames[idx] = NSRect(x: centers[rank] - widths[rank] / 2, y: railTop, width: widths[rank], height: cellH)
+            var lift: CGFloat = 0
+            var lean: CGFloat = 0
+            if let focus {
+                let d = CGFloat(rank) - focus
+                // die Platte unter der Maus kippt nach vorn und hebt sich etwas
+                if abs(d) < 0.5 { lift = iconSize * 0.1 * (1 - abs(d) * 2) }
+                // die Nachbarn fallen leicht zur Seite, weg von der Platte unter der Maus
+                if abs(d) >= 0.5 && abs(d) < 3 {
+                    lean = (d > 0 ? 1 : -1) * 13 * (1 - (abs(d) - 0.5) / 2.5)
+                }
+            }
+            frames[idx] = NSRect(x: centers[rank] - widths[rank] / 2, y: railTop - lift, width: widths[rank], height: cellH)
+            leans[idx] = lean
         }
-        return (frames, turns)
+        return (frames, turns, leans)
     }
 
     /// Breite der Stange: genug Platz, wenn irgendein Symbol nach vorn gedreht ist
@@ -278,6 +295,7 @@ final class FanView: NSView {
                 guard let icon = entries[idx] as? IconView, let f = placement.frames[idx] else { continue }
                 icon.animator().frame = f.offsetBy(dx: settledOffset.x, dy: settledOffset.y)
                 icon.animator().turn = placement.turns[idx] ?? 0
+                icon.animator().tilt = placement.leans[idx] ?? 0
                 // Nähere Kacheln liegen vorn
                 icon.layer?.zPosition = k.map { CGFloat(100 - abs(rank - $0)) } ?? CGFloat(rank)
             }
@@ -394,6 +412,58 @@ final class FanView: NSView {
             return FanLayout(size: size, frames: frames, rotations: rotations, alphas: alphas,
                              handleFrame: handleFrame, handleAlpha: 0)
 
+        case .pile(let horizontal) where pileStyle == .loose:
+            // Locker nebeneinander: wie hingeworfene Karten, die sich halb überdecken
+            let icons = iconIndices
+            let k = min(6, icons.count)
+            let step = iconSize * 0.5
+            let tilts: [CGFloat] = [-9, 7, -4, 11, -6, 5]
+            let jitter: [CGFloat] = [0, 0.07, -0.04, 0.06, -0.05, 0.03]
+            let spread = step * CGFloat(max(k - 1, 0))
+            let m = iconSize * 0.14
+            let width = padding * 2 + iconSize + (horizontal ? spread : 0) + m * 2
+            let height = padding * 2 + cellH + (horizontal ? 0 : spread) + m * 2 + (title != nil ? titleHeight : 0)
+            for i in entries.indices { alphas[i] = 0; frames[i] = NSRect(x: padding, y: padding, width: 1, height: 1) }
+            let pileOrder = anchorEnd ? Array(icons.reversed()) : icons
+            for (rank, idx) in pileOrder.enumerated() {
+                let r = CGFloat(min(rank, max(k - 1, 0)))
+                let j = jitter[rank % jitter.count] * iconSize
+                frames[idx] = NSRect(x: padding + m + (horizontal ? step * r : j),
+                                     y: padding + m + (horizontal ? j : step * r),
+                                     width: iconSize, height: cellH)
+                rotations[idx] = rank < k ? tilts[rank % tilts.count] : 0
+                alphas[idx] = rank < k ? 1 : 0
+            }
+            return FanLayout(size: NSSize(width: width, height: height), frames: frames, rotations: rotations,
+                             alphas: alphas, handleFrame: NSRect(x: padding, y: padding, width: iconSize, height: iconSize),
+                             handleAlpha: 0)
+
+        case .pile where pileStyle == .tower:
+            // Hoher Turm: Kacheln übereinander, das oberste Symbol obenauf. Ab 7 Apps neigt er sich.
+            let icons = iconIndices
+            let k = min(8, icons.count)
+            let rise = iconSize * 0.24
+            let leaning = icons.count >= 7
+            let lean: CGFloat = leaning ? 3.2 : 0                     // Grad pro Etage
+            let drift: CGFloat = leaning ? iconSize * 0.07 : 0        // seitlicher Versatz pro Etage
+            let wiggle: [CGFloat] = [-3, 2.5, -1.5, 3, -2, 1.5, -2.5, 2]
+            let m = iconSize * 0.14
+            let width = padding * 2 + iconSize + drift * CGFloat(max(k - 1, 0)) + m * 2
+            let height = padding * 2 + cellH + rise * CGFloat(max(k - 1, 0)) + m * 2 + (title != nil ? titleHeight : 0)
+            for i in entries.indices { alphas[i] = 0; frames[i] = NSRect(x: padding, y: padding, width: 1, height: 1) }
+            let pileOrder = anchorEnd ? Array(icons.reversed()) : icons
+            let bottomY = padding + m + rise * CGFloat(max(k - 1, 0))
+            for (rank, idx) in pileOrder.enumerated() {
+                let level = CGFloat(max(k - 1 - rank, 0))             // 0 = unten
+                frames[idx] = NSRect(x: padding + m + drift * level, y: bottomY - rise * level,
+                                     width: iconSize, height: cellH)
+                rotations[idx] = rank < k ? lean * level + wiggle[rank % wiggle.count] : 0
+                alphas[idx] = rank < k ? 1 : 0
+            }
+            return FanLayout(size: NSSize(width: width, height: height), frames: frames, rotations: rotations,
+                             alphas: alphas, handleFrame: NSRect(x: padding, y: padding, width: iconSize, height: iconSize),
+                             handleAlpha: 0)
+
         case .pile(let horizontal):
             let icons = iconIndices
             let k = min(4, icons.count)
@@ -460,7 +530,7 @@ final class FanView: NSView {
         case .rail:
             let width = railWidth()
             let cellH = iconSize + IconView.dotSpace
-            let size = NSSize(width: width, height: railTop + cellH + padding)
+            let size = NSSize(width: width, height: shelfY + railRodHeight + padding + IconView.dotSpace)
             let placement = railPlacement(focus: nil, focusX: 0, width: width)
             var turns = Array(repeating: CGFloat(0), count: n)
             for i in entries.indices {
@@ -590,7 +660,7 @@ final class FanView: NSView {
                 }
             }
             // Stange über den Kacheln
-            let rod = NSRect(x: offset.x + self.padding * 0.5, y: offset.y + self.padding,
+            let rod = NSRect(x: offset.x + self.padding * 0.5, y: offset.y + self.shelfY,
                              width: max(l.size.width - self.padding, 1), height: self.railRodHeight)
             let rodAlpha: CGFloat = arrangement == .rail ? 1 : 0
             if animated {
@@ -631,6 +701,30 @@ final class FanView: NSView {
             }
         } else {
             change()
+        }
+    }
+
+    /// Kurzes Schwanken des Stapels (vor allem beim hohen Turm) – gedämpft, etwa eine halbe Sekunde
+    func wobble() {
+        guard case .pile = arrangement, let layout = settled else { return }
+        let amp: CGFloat = pileStyle == .tower ? 4.5 : (pileStyle == .loose ? 2 : 2.5)
+        let swings: [CGFloat] = [1, -0.7, 0.4, -0.15, 0]
+        Task { @MainActor [weak self] in
+            for (n, f) in swings.enumerated() {
+                guard let self, case .pile = self.arrangement else { return }
+                NSAnimationContext.runAnimationGroup({ ctx in
+                    ctx.duration = 0.09
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    ctx.allowsImplicitAnimation = true
+                    for (i, view) in self.entries.enumerated() {
+                        guard let icon = view as? IconView, layout.alphas[i] > 0 else { continue }
+                        // höhere Etagen schwanken stärker
+                        let height = self.pileStyle == .tower ? max(0, (layout.size.height - layout.frames[i].maxY) / max(self.iconSize, 1)) + 0.4 : 1
+                        icon.animator().tilt = layout.rotations[i] + amp * f * height * (n == 0 ? 0.8 : 1)
+                    }
+                }, completionHandler: nil)
+                try? await Task.sleep(nanoseconds: 90_000_000)
+            }
         }
     }
 

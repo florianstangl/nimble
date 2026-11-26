@@ -189,6 +189,17 @@ struct DockDetailView: View {
                         Text("Zu einem Knopf").tag(DockCollapse.icon)
                         Text("Zu einem Stapel").tag(DockCollapse.stack)
                     }
+                    if dock.collapse == .stack {
+                        Picker("Stapel", selection: $dock.pileStyle) {
+                            ForEach(PileStyle.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        if dock.pileStyle == .tower {
+                            Text("Ab 7 Apps neigt sich der Turm, beim Drüberfahren schwankt er kurz.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 if dock.mode == .popup || dock.collapse != .never {
                     Picker(dock.mode == .popup ? "Form an der Maus" : "Beim Aufklappen", selection: $dock.expand) {
@@ -196,7 +207,7 @@ struct DockDetailView: View {
                         Text("Kreis").tag(DockExpand.radial)
                         if dock.mode == .pinned {
                             Text("Fächer").tag(DockExpand.fan)
-                            Text("Stange").tag(DockExpand.rail)
+                            Text("Regal").tag(DockExpand.rail)
                         }
                     }
                     .pickerStyle(.segmented)

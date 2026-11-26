@@ -413,9 +413,19 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
         if abs(turn) > 0.5, let image {
             // Kleiderstange: dicke, gedrehte Kachel
             let s = iconSize
+            NSGraphicsContext.saveGraphicsState()
+            if tilt != 0 {
+                // Regal: Platte kippt um ihre Unterkante zur Seite
+                let t = NSAffineTransform()
+                t.translateX(by: bounds.midX, yBy: s)
+                t.rotate(byDegrees: tilt)
+                t.translateX(by: -bounds.midX, yBy: -s)
+                t.concat()
+            }
             IconProjector.draw(image: image, side: s, degrees: turn, center: NSPoint(x: bounds.midX, y: s / 2),
                                color: sideColor, scale: window?.backingScaleFactor ?? 2, cache: turnCache,
                                alpha: dragging ? 0.35 : 1)
+            NSGraphicsContext.restoreGraphicsState()
             if isRunning {
                 NSColor.labelColor.withAlphaComponent(0.7).setFill()
                 NSBezierPath(ovalIn: NSRect(x: bounds.midX - 2, y: s + 1.5, width: 4, height: 4)).fill()

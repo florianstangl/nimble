@@ -377,6 +377,7 @@ final class DockController: NSObject {
         let fan = FanView(entries: entries, iconSize: size, spacing: CGFloat(style.spacing), padding: CGFloat(style.padding))
         fan.handle.color = NSColor(hex: dock.symbolHex) ?? .systemBlue
         fan.radiusOverride = CGFloat(dock.radius)
+        fan.pileStyle = dock.pileStyle
         fan.anchorEnd = effectiveAnchorEnd(dock: dock, panel: panel, fan: fan)
         if style.showTitle { fan.title = dock.name }
         fan.toolTip = dock.name
@@ -464,6 +465,7 @@ final class DockController: NSObject {
         collapseTasks[id] = nil
         if inside {
             guard !expanded.contains(id) else { return }
+            (panels[id]?.contentView as? DockContainerView)?.fan?.wobble()
             // kurz warten: Wer das eingeklappte Dock nur verschieben will, hält die Maustaste schon gedrückt
             collapseTasks[id] = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 250_000_000)
