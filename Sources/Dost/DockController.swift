@@ -215,16 +215,102 @@ final class DockController: NSObject {
 
     private func usesFan(_ dock: DockConfig) -> Bool {
         guard !dock.items.isEmpty else { return false }
-        return (dock.mode == .pinned && dock.collapse != .never) || (dock.mode == .popup && dock.expand == .radial)
+        return (dock.mode == .pinned && dock.collapse != .never) || (dock.mode == .popup && dock.expand != .line)
     }
 
     private func collapsedArrangement(_ dock: DockConfig) -> FanArrangement {
         // Beim Kreis gibt es keine Richtung – der Stapel liegt dann waagerecht
-        dock.collapse == .stack ? .pile(horizontal: dock.expand == .radial || dock.orientation == .horizontal) : .single
+        dock.collapse == .stack ? .pile(horizontal: dock.expand != .line || dock.orientation == .horizontal) : .single
     }
 
     private func expandedArrangement(_ dock: DockConfig) -> FanArrangement {
-        dock.expand == .radial ? .radial : .row(horizontal: dock.orientation == .horizontal)
+        switch dock.expand {
+        case .line:
+            return .row(horizontal: dock.orientation == .horizontal)
+        case .radial, .fan:
+            guard dock.mode == .pinned, let panel = panels[dock.id],
+                  let fan = (panel.contentView as? DockContainerView)?.fan else { return .radial }
+            let geo = collapsedGeometry(dock: dock, panel: panel, fan: fan)
+            // Kreis nur, wenn er rund um den Stapel ganz auf den Bildschirm passt – sonst Bogen weg vom Rand
+            if dock.expand == .radial {
+                let size = fan.layout(for: .radial).size
+                let circle = NSRect(x: geo.frame.midX - size.width / 2, y: geo.frame.midY - size.height / 2,
+                                    width: size.width, height: size.height)
+                if geo.visible.contains(circle) { return .radial }
+            }
+            return .arc(direction: bestArcDirection(dock: dock, fan: fan, geo: geo))
+        }
+    }
+
+    /// Wo der eingeklappte Stapel liegt und welcher Bildschirmbereich frei ist
+    private func collapsedGeometry(dock: DockConfig, panel: DockPanel, fan: FanView) -> (frame: NSRect, visible: NSRect) {
+        let collapsedSize = fan.layout(for: collapsedArrangement(dock)).size
+        var topLeft: NSPoint
+        if let x = dock.originX, let y = dock.originY,
+           NSScreen.screens.contains(where: { $0.visibleFrame.intersects(NSRect(x: x, y: y - collapsedSize.height,
+                                                                                 width: collapsedSize.width, height: collapsedSize.height)) }) {
+            topLeft = NSPoint(x: x, y: y)
+        } else {
+            topLeft = defaultTopLeft(for: panel, index: store.index(of: dock.id) ?? 0)
+        }
+        let frame = NSRect(x: topLeft.x, y: topLeft.y - collapsedSize.height,
+                           width: collapsedSize.width, height: collapsedSize.height)
+        let screen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(frame) }) ?? NSScreen.main
+        return (frame, (screen?.visibleFrame ?? frame).insetBy(dx: 4, dy: 4))
+    }
+
+    /// Fensterrahmen eines Bogens: Drehpunkt genau auf der Mitte des Stapels
+    private func arcFrame(_ layout: FanLayout, around c: NSPoint) -> NSRect {
+        let p = layout.center
+        return NSRect(x: c.x - p.x, y: c.y + p.y - layout.size.height, width: layout.size.width, height: layout.size.height)
+    }
+
+    /// Richtung für den Bogen: bevorzugt nach Einstellung, sonst die erste, die ganz auf den Bildschirm passt
+    private func bestArcDirection(dock: DockConfig, fan: FanView, geo: (frame: NSRect, visible: NSRect)) -> CGFloat {
+        let preferred: CGFloat
+        switch (dock.orientation == .horizontal, dock.anchor == .end) {
+        case (true, false): preferred = .pi / 2          // nach oben
+        case (true, true): preferred = .pi / 2
+        case (false, false): preferred = 0               // nach rechts
+        case (false, true): preferred = .pi
+        }
+        let c = NSPoint(x: geo.frame.midX, y: geo.frame.midY)
+        var candidates: [CGFloat] = (0..<16).map { CGFloat($0) * .pi / 8 }
+        func dist(_ a: CGFloat) -> CGFloat {
+            let d = abs(remainder(a - preferred, 2 * .pi))
+            return d
+        }
+        candidates.sort { dist($0) < dist($1) }
+        var bestArea: (CGFloat, CGFloat) = (preferred, -1)
+        for angle in candidates {
+            let frame = arcFrame(fan.layout(for: .arc(direction: angle)), around: c)
+            if geo.visible.contains(frame) { return angle }
+            let inter = geo.visible.intersection(frame)
+            let area = inter.isNull ? 0 : inter.width * inter.height
+            if area > bestArea.1 { bestArea = (angle, area) }
+        }
+        return bestArea.0
+    }
+
+    /// Reihe: Liegt der Stapel am Rand, fächert sie automatisch zur freien Seite auf
+    private func effectiveAnchorEnd(dock: DockConfig, panel: DockPanel, fan: FanView) -> Bool {
+        guard dock.expand == .line else { return false }
+        let wantsEnd = dock.anchor == .end
+        guard dock.mode == .pinned, dock.collapse != .never else { return wantsEnd }
+        let geo = collapsedGeometry(dock: dock, panel: panel, fan: fan)
+        let horizontal = dock.orientation == .horizontal
+        let size = fan.layout(for: .row(horizontal: horizontal)).size
+        let f = geo.frame, vf = geo.visible
+        if horizontal {
+            let roomRight = vf.maxX - f.minX, roomLeft = f.maxX - vf.minX
+            if wantsEnd, roomLeft < size.width, roomRight > roomLeft { return false }
+            if !wantsEnd, roomRight < size.width, roomLeft > roomRight { return true }
+        } else {
+            let roomDown = f.maxY - vf.minY, roomUp = vf.maxY - f.minY
+            if wantsEnd, roomUp < size.height, roomDown > roomUp { return false }
+            if !wantsEnd, roomDown < size.height, roomUp > roomDown { return true }
+        }
+        return wantsEnd
     }
 
     private func currentArrangement(_ dock: DockConfig) -> FanArrangement {
@@ -237,6 +323,7 @@ final class DockController: NSObject {
         var s = style
         switch arrangement {
         case .radial, .single: s.cornerRadius = Double(min(size.width, size.height) / 2)
+        case .arc: s.background = .none          // Karten schweben frei, ohne Platte dahinter
         default: break
         }
         let bg = DockBackgroundFactory.make(style: s, size: size)
@@ -252,24 +339,16 @@ final class DockController: NSObject {
             let c = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
             return NSRect(x: c.x - size.width / 2, y: c.y - size.height / 2, width: size.width, height: size.height)
         }
-        let collapsedSize = fan.layout(for: collapsedArrangement(dock)).size
-        var topLeft: NSPoint
-        if let x = dock.originX, let y = dock.originY,
-           NSScreen.screens.contains(where: { $0.visibleFrame.intersects(NSRect(x: x, y: y - collapsedSize.height,
-                                                                                 width: collapsedSize.width, height: collapsedSize.height)) }) {
-            topLeft = NSPoint(x: x, y: y)
-        } else {
-            let index = store.index(of: dock.id) ?? 0
-            topLeft = defaultTopLeft(for: panel, index: index)
-        }
-        let collapsedFrame = NSRect(x: topLeft.x, y: topLeft.y - collapsedSize.height,
-                                    width: collapsedSize.width, height: collapsedSize.height)
+        let collapsedFrame = collapsedGeometry(dock: dock, panel: panel, fan: fan).frame
+        let topLeft = NSPoint(x: collapsedFrame.minX, y: collapsedFrame.maxY)
         var frame: NSRect
         switch arrangement {
         case .radial:
             frame = NSRect(x: collapsedFrame.midX - size.width / 2, y: collapsedFrame.midY - size.height / 2,
                            width: size.width, height: size.height)
-        case .row(let horizontal) where dock.anchor == .end:
+        case .arc:
+            frame = arcFrame(fan.layout(for: arrangement), around: NSPoint(x: collapsedFrame.midX, y: collapsedFrame.midY))
+        case .row(let horizontal) where fan.anchorEnd:
             // eingeklappt liegt am Ende → nach links bzw. nach oben auffächern
             frame = horizontal
                 ? NSRect(x: collapsedFrame.maxX - size.width, y: collapsedFrame.maxY - size.height, width: size.width, height: size.height)
@@ -294,7 +373,7 @@ final class DockController: NSObject {
         let fan = FanView(entries: entries, iconSize: size, spacing: CGFloat(style.spacing), padding: CGFloat(style.padding))
         fan.handle.color = NSColor(hex: dock.symbolHex) ?? .systemBlue
         fan.radiusOverride = CGFloat(dock.radius)
-        fan.anchorEnd = dock.anchor == .end && dock.expand == .line
+        fan.anchorEnd = effectiveAnchorEnd(dock: dock, panel: panel, fan: fan)
         if style.showTitle { fan.title = dock.name }
         fan.toolTip = dock.name
 
@@ -473,10 +552,14 @@ final class DockController: NSObject {
             // Gespeichert wird immer die Ecke des eingeklappten Docks
             let c = fan.layout(for: collapsedArrangement(dock)).size
             let f = panel.frame
-            switch expandedArrangement(dock) {
+            switch fan.arrangement {
             case .radial:
                 point = NSPoint(x: f.midX - c.width / 2, y: f.midY + c.height / 2)
-            case .row(let horizontal) where dock.anchor == .end:
+            case .arc:
+                let p = fan.layout(for: fan.arrangement).center
+                let mid = NSPoint(x: f.minX + p.x, y: f.maxY - p.y)
+                point = NSPoint(x: mid.x - c.width / 2, y: mid.y + c.height / 2)
+            case .row(let horizontal) where fan.anchorEnd:
                 point = horizontal ? NSPoint(x: f.maxX - c.width, y: f.maxY) : NSPoint(x: f.minX, y: f.minY + c.height)
             default:
                 break

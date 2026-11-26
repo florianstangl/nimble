@@ -1,27 +1,29 @@
 DOST – Dock your Stuff
 Nur für den privaten Gebrauch.
 
-INSTALLIEREN
-1. Dost auf den Ordner „Programme“ (in diesem Fenster) ziehen.
-2. Dost in „Programme“ doppelklicken.
+1. INSTALLIEREN
+Dost auf den Ordner „Programme“ (im DMG-Fenster) ziehen.
 
-BEIM ALLERERSTEN START (nur einmal nötig)
-Dost ist nicht bei Apple registriert. macOS meldet deshalb:
-„Dost“ wurde nicht geöffnet.
-So erlaubst du die App:
-   1. Auf „Fertig“ klicken.
-   2. Systemeinstellungen öffnen → „Datenschutz & Sicherheit“ → ganz nach unten scrollen.
-   3. Bei „Dost wurde blockiert …“ auf „Dennoch öffnen“ klicken.
-   4. Mit Passwort oder Touch ID bestätigen, dann noch einmal „Öffnen“.
-Danach startet Dost ganz normal – auch nach jedem Neustart.
+2. EINMALIG FREISCHALTEN
+Dost ist nicht bei Apple registriert. macOS blockiert die App deshalb beim
+ersten Start (sie bleibt hängen oder „reagiert nicht“). So schaltest du sie frei:
 
-STARTET TROTZDEM NICHTS?
-Programm „Terminal“ öffnen (⌘ Leertaste, „Terminal“ tippen),
-diese Zeile einfügen und Enter drücken:
+   a) Terminal öffnen: ⌘ + Leertaste drücken, „Terminal“ tippen, Enter.
+   b) Diese Zeile hineinkopieren und Enter drücken:
 
-xattr -cr /Applications/Dost.app && open -a Dost
+xattr -cr /Applications/Dost.app; open -a Dost
 
-NACH DEM START
+   c) Dost startet. Ab jetzt öffnet es sich wie jede andere App.
+
+Der Befehl entfernt nur den Vermerk „aus dem Internet geladen“ an Dost.
+An deinem Mac wird nichts verstellt.
+
+FALLS DOST SCHON HÄNGT („reagiert nicht“)
+Diese Zeile verwenden – sie beendet den hängenden Versuch zuerst:
+
+pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost
+
+3. NACH DEM START
 • Ein Willkommensfenster fragt, welche Module du nutzen willst:
   Docks, Zwischenablage, Systemwerte, Bewegung.
 • Dost wohnt oben rechts in der Menüleiste (Dock-Symbol).

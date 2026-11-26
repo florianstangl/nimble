@@ -32,9 +32,15 @@ enum DockCollapse: String, Codable, CaseIterable, Identifiable {
 }
 
 enum DockExpand: String, Codable, CaseIterable, Identifiable {
-    case line, radial
+    case line, radial, fan
     var id: String { rawValue }
-    var label: String { self == .line ? "In einer Reihe" : "Rund um die Mitte (kürzeste Mauswege)" }
+    var label: String {
+        switch self {
+        case .line: return "In einer Reihe"
+        case .radial: return "Rund um die Mitte (kürzeste Mauswege)"
+        case .fan: return "Als Fächer wie Spielkarten (weicht dem Bildschirmrand aus)"
+        }
+    }
 }
 
 /// Wo das eingeklappte Dock liegt – das Auffächern geht in die andere Richtung

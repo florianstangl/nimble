@@ -79,14 +79,15 @@ jobs:
           1. \`Dost_v$V.dmg\` herunterladen und öffnen.
           2. Dost auf „Programme“ ziehen.
 
-          **Beim ersten Start (einmalig)**
-          1. Dost in „Programme“ doppelklicken. macOS meldet „Dost“ wurde nicht geöffnet → **Fertig** klicken.
-          2. **Systemeinstellungen → Datenschutz & Sicherheit** → ganz nach unten → bei Dost **Dennoch öffnen**.
-          3. Mit Passwort oder Touch ID bestätigen, dann noch einmal **Öffnen**.
-
-          **Startet trotzdem nichts?** Terminal öffnen und eingeben:
+          **Einmalig freischalten** – Dost ist nicht bei Apple registriert, macOS blockiert sonst den Start:
+          1. Terminal öffnen (⌘ + Leertaste, „Terminal“, Enter).
+          2. Diese Zeile einfügen und Enter drücken:
           \`\`\`
-          xattr -cr /Applications/Dost.app && open -a Dost
+          xattr -cr /Applications/Dost.app; open -a Dost
+          \`\`\`
+          Hängt Dost schon („reagiert nicht“), stattdessen:
+          \`\`\`
+          pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost
           \`\`\`
 
           Updates: Menüleisten-Symbol → „Update installieren …“. Nur für den privaten Gebrauch.

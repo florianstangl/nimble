@@ -4,11 +4,12 @@ Extra-Docks, Zwischenablage mit Verlauf und #Textbausteinen, Systemwerte in der 
 
 ## Installieren
 1. Unter **Releases** die neueste `Dost_vX.Y.dmg` laden und öffnen.
-2. Dost auf **Programme** ziehen. Das DMG-Fenster zeigt die nächsten Schritte.
-3. **Beim ersten Start (einmalig):** Dost doppelklicken → Meldung „wurde nicht geöffnet“ → **Fertig** → Systemeinstellungen → **Datenschutz & Sicherheit** → ganz nach unten → **Dennoch öffnen** → bestätigen.
-4. Startet trotzdem nichts? Im Terminal: `xattr -cr /Applications/Dost.app && open -a Dost`
+2. Dost auf **Programme** ziehen.
+3. **Einmalig freischalten** (Dost ist nicht bei Apple registriert, macOS blockiert sonst den Start): Terminal öffnen und eingeben
+   `xattr -cr /Applications/Dost.app; open -a Dost`
+   Hängt Dost schon: `pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost`
 
-Dost ist nicht bei Apple notarisiert, deshalb dieser einmalige Schritt. Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen.
+Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen.
 
 ## Module
 | Modul | Was es macht |

@@ -6,6 +6,7 @@ enum FanArrangement: Equatable {
     case pile(horizontal: Bool)     // eingeklappt als Stapel
     case single                     // eingeklappt zu einem neutralen Symbol
     case radial                     // rund um die Mitte aufgefächert
+    case arc(direction: CGFloat)    // als Bogen wie Spielkarten, Richtung in Bogenmaß (0 = rechts, π/2 = oben)
 }
 
 /// Ergebnis einer Layout-Berechnung
@@ -16,6 +17,10 @@ struct FanLayout {
     var alphas: [CGFloat]
     var handleFrame: NSRect
     var handleAlpha: CGFloat
+    /// Drehpunkt (Mitte des Kreises bzw. Bogens) in Layout-Koordinaten (y nach unten)
+    var pivot: NSPoint? = nil
+
+    var center: NSPoint { pivot ?? NSPoint(x: size.width / 2, y: size.height / 2) }
 }
 
 /// Hält dieselben Symbole in allen Anordnungen – so können sie weich von einer in die andere gleiten.
@@ -113,13 +118,14 @@ final class FanView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        if isArc { arcMouseMoved(event); return }
         guard isRadial, let layout = settled else { return }
         let p = convert(event.locationInWindow, from: nil)
-        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
+        let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
         let distance = hypot(p.x - center.x, p.y - center.y)
         let icons = iconIndices
         guard !icons.isEmpty else { return }
-        // In der Mitte nichts auswählen – dort steht der Name
+        // In der Mitte nichts auswählen
         if distance < iconSize * 0.55 { scheduleClearHover(); return }
         var angle = atan2(p.y - center.y, p.x - center.x) + .pi / 2
         if angle < 0 { angle += 2 * .pi }
@@ -132,8 +138,25 @@ final class FanView: NSView {
         }
     }
 
+    /// Bogen: das nächstgelegene Symbol hebt sich
+    private func arcMouseMoved(_ event: NSEvent) {
+        guard let layout = settled else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        var best: (Int, CGFloat)?
+        for idx in iconIndices {
+            let f = layout.frames[idx].offsetBy(dx: settledOffset.x, dy: settledOffset.y)
+            let d = hypot(p.x - f.midX, p.y - f.midY)
+            if best == nil || d < best!.1 { best = (idx, d) }
+        }
+        guard let (idx, d) = best, d < iconSize * 0.95, let icon = entries[idx] as? IconView else {
+            scheduleClearHover()
+            return
+        }
+        if icon !== hovered { setHovered(icon) } else { clearHoverTask?.cancel() }
+    }
+
     override func mouseExited(with event: NSEvent) {
-        if isRadial { scheduleClearHover() }
+        if isRadial || isArc { scheduleClearHover() }
     }
 
     private func scheduleClearHover() {
@@ -149,22 +172,14 @@ final class FanView: NSView {
     // MARK: Hervorheben im Kreis
 
     private var isRadial: Bool { arrangement == .radial }
+    private var isArc: Bool { if case .arc = arrangement { return true } else { return false } }
 
     private func setHovered(_ icon: IconView?) {
         clearHoverTask?.cancel()
-        guard isRadial, let layout = settled else { return }
+        guard isRadial || isArc, let layout = settled else { return }
         hovered = icon
-        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
-        if let item = icon?.item {
-            nameLabel.stringValue = item.name
-            let font = nameLabel.font ?? .systemFont(ofSize: 11)
-            let textWidth = (item.name as NSString).size(withAttributes: [.font: font]).width
-            let maxW = max(70, layout.size.width - iconSize * 2.4)
-            let w = min(textWidth + 20, maxW)
-            namePill.frame = NSRect(x: center.x - w / 2, y: center.y - 11, width: w, height: 22)
-            namePill.layer?.cornerRadius = 11
-            nameLabel.frame = NSRect(x: 8, y: 3, width: w - 16, height: 16)
-        }
+        let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
+        // Den App-Namen zeigt der Tooltip – in der Mitte steht nichts mehr
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -177,13 +192,14 @@ final class FanView: NSView {
                     let dx = base.midX - center.x, dy = base.midY - center.y
                     let len = max(hypot(dx, dy), 1)
                     let grow = iconSize * 0.16
+                    let push: CGFloat = isArc ? iconSize * 0.28 : 7     // im Bogen hebt sich die Karte deutlicher
                     target = base.insetBy(dx: -grow, dy: -grow * (base.height / base.width))
-                        .offsetBy(dx: dx / len * 7, dy: dy / len * 7)
+                        .offsetBy(dx: dx / len * push, dy: dy / len * push)
                 }
                 view.animator().frame = target
             }
             handle.animator().alphaValue = hovered == nil ? layout.handleAlpha : 0
-            namePill.animator().alphaValue = hovered == nil ? 0 : 1
+            namePill.animator().alphaValue = 0
         }
     }
 
@@ -191,7 +207,7 @@ final class FanView: NSView {
     func radialInsertion(at point: NSPoint) -> (index: Int, marker: NSPoint)? {
         guard isRadial, let layout = settled else { return nil }
         let icons = iconIndices
-        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
+        let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
         var angle = atan2(point.y - center.y, point.x - center.x) + .pi / 2
         if angle < 0 { angle += 2 * .pi }
         let count = max(icons.count, 1)
@@ -314,7 +330,46 @@ final class FanView: NSView {
             let h = max(22, iconSize * 0.5)
             return FanLayout(size: NSSize(width: side, height: side), frames: frames, rotations: rotations,
                              alphas: alphas, handleFrame: NSRect(x: center.x - h / 2, y: center.y - h / 2, width: h, height: h),
-                             handleAlpha: 0.9)
+                             handleAlpha: 0.9, pivot: center)
+
+        case .arc(let direction):
+            // Wie ein Blatt Spielkarten: die Symbole liegen auf einem Bogen um den Stapel,
+            // jedes leicht in Bogenrichtung gekippt. Die Richtung zeigt weg vom Bildschirmrand.
+            let icons = iconIndices
+            let n = max(icons.count, 1)
+            let gap = iconSize + spacing + 6
+            let maxSpan = CGFloat.pi * 0.9
+            let r = radiusOverride > 0 ? radiusOverride : max(iconSize * 1.7, CGFloat(n - 1) * gap / maxSpan)
+            let step = n > 1 ? min(gap / r, maxSpan / CGFloat(n - 1)) : 0
+            var rel: [NSPoint] = []
+            var tilts: [CGFloat] = []
+            for rank in 0..<icons.count {
+                let deviation = (CGFloat(n - 1) / 2 - CGFloat(rank)) * step
+                let theta = direction + deviation
+                rel.append(NSPoint(x: cos(theta) * r, y: -sin(theta) * r))     // y nach unten
+                tilts.append(-deviation * 180 / .pi * 0.45)
+            }
+            let margin = iconSize * 0.3 + 10    // Platz zum Anheben beim Drüberfahren
+            let halfW = iconSize / 2 + margin, halfH = cellH / 2 + margin
+            // Der Platz des Stapels gehört mit zum Fenster – sonst verlässt die Maus beim Auffächern das Dock
+            let home = iconSize * 0.75
+            let minX = min((rel.map(\.x).min() ?? 0) - halfW, -home), maxX = max((rel.map(\.x).max() ?? 0) + halfW, home)
+            let minY = min((rel.map(\.y).min() ?? 0) - halfH, -home), maxY = max((rel.map(\.y).max() ?? 0) + halfH, home)
+            let size = NSSize(width: maxX - minX, height: maxY - minY)
+            let pivot = NSPoint(x: -minX, y: -minY)
+            for i in entries.indices {
+                frames[i] = NSRect(x: size.width / 2, y: size.height / 2, width: 1, height: 1)
+                alphas[i] = 0
+            }
+            for (rank, idx) in icons.enumerated() {
+                frames[idx] = NSRect(x: pivot.x + rel[rank].x - iconSize / 2, y: pivot.y + rel[rank].y - cellH / 2,
+                                     width: iconSize, height: cellH)
+                rotations[idx] = tilts[rank]
+                alphas[idx] = 1
+            }
+            return FanLayout(size: size, frames: frames, rotations: rotations, alphas: alphas,
+                             handleFrame: NSRect(x: size.width / 2, y: size.height / 2, width: 1, height: 1),
+                             handleAlpha: 0, pivot: pivot)
         }
     }
 
@@ -342,7 +397,10 @@ final class FanView: NSView {
         // Aus dem Stapel heraus (oder hinein): nacheinander, beginnend am Ankerende
         var delays = Array(repeating: TimeInterval(0), count: entries.count)
         let isPile: (FanArrangement) -> Bool = { if case .pile = $0 { return true } else { return false } }
-        if animated, isPile(previous) != isPile(arrangement), case .row = (isPile(arrangement) ? previous : arrangement) {
+        let isSpread: (FanArrangement) -> Bool = {
+            switch $0 { case .row, .arc: return true; default: return false }
+        }
+        if animated, isPile(previous) != isPile(arrangement), isSpread(isPile(arrangement) ? previous : arrangement) {
             let order = anchorEnd ? Array(entries.indices.reversed()) : Array(entries.indices)
             let step = Self.maxStagger / Double(max(order.count - 1, 1))
             for (rank, idx) in order.enumerated() {
