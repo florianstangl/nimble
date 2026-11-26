@@ -45,9 +45,9 @@ jobs:
         run: |
           V=${{ steps.v.outputs.version }}
           mkdir -p Fertig
-          OUT="Fertig/Dost_v$V.dmg"
+          OUT="$PWD/Fertig/Dost_v$V.dmg"
           rm -f "$OUT"
-          STAGE="build/dmg"
+          STAGE="$PWD/build/dmg"
           rm -rf "$STAGE" && mkdir -p "$STAGE"
           cp -R build/Dost.app "$STAGE/"
           ln -s /Applications "$STAGE/Programme"
@@ -57,7 +57,7 @@ jobs:
           brew install --quiet create-dmg || true
           if command -v create-dmg >/dev/null && create-dmg \
               --volname "Dost $V" \
-              --background build/hintergrund.tiff \
+              --background "$PWD/build/hintergrund.tiff" \
               --window-pos 200 120 \
               --window-size 660 560 \
               --icon-size 96 \
