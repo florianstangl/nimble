@@ -7,6 +7,7 @@ enum FanArrangement: Equatable {
     case single                     // eingeklappt zu einem neutralen Symbol
     case radial                     // rund um die Mitte aufgefächert
     case arc(direction: CGFloat)    // als Bogen wie Spielkarten, Richtung in Bogenmaß (0 = rechts, π/2 = oben)
+    case rail                       // Kleiderstange: dicke Kacheln von der Seite, unter der Maus drehen sie sich nach vorn
 }
 
 /// Ergebnis einer Layout-Berechnung
@@ -19,6 +20,8 @@ struct FanLayout {
     var handleAlpha: CGFloat
     /// Drehpunkt (Mitte des Kreises bzw. Bogens) in Layout-Koordinaten (y nach unten)
     var pivot: NSPoint? = nil
+    /// Drehung um die senkrechte Achse je Eintrag (nur Kleiderstange)
+    var turns: [CGFloat]? = nil
 
     var center: NSPoint { pivot ?? NSPoint(x: size.width / 2, y: size.height / 2) }
 }
@@ -40,6 +43,8 @@ final class FanView: NSView {
     private var hovered: IconView?
     private let nameLabel = NSTextField(labelWithString: "")
     private let namePill = NSView()
+    private let railRod = NSView()
+    private var railFocus: CGFloat?
     private var trackingArea: NSTrackingArea?
     private var clearHoverTask: Task<Void, Never>?
     /// Zusammengeklappt liegt am Ende (rechts/unten): dann liegt das letzte Symbol oben auf dem Stapel
@@ -71,6 +76,13 @@ final class FanView: NSView {
         self.padding = padding
         self.entries = entries
         addSubview(handle)
+        railRod.wantsLayer = true
+        railRod.layer?.cornerRadius = 2.5
+        railRod.layer?.backgroundColor = NSColor(white: 0.62, alpha: 0.9).cgColor
+        railRod.layer?.borderColor = NSColor(white: 0.35, alpha: 0.5).cgColor
+        railRod.layer?.borderWidth = 0.5
+        railRod.alphaValue = 0
+        addSubview(railRod)
         namePill.wantsLayer = true
         namePill.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.62).cgColor
         namePill.alphaValue = 0
@@ -119,6 +131,7 @@ final class FanView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         if isArc { arcMouseMoved(event); return }
+        if isRail { railMouseMoved(event); return }
         guard isRadial, let layout = settled else { return }
         let p = convert(event.locationInWindow, from: nil)
         let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
@@ -157,6 +170,118 @@ final class FanView: NSView {
 
     override func mouseExited(with event: NSEvent) {
         if isRadial || isArc { scheduleClearHover() }
+        if isRail { setRailFocus(nil, mouseX: 0) }
+    }
+
+    // MARK: Kleiderstange
+
+    private var isRail: Bool { arrangement == .rail }
+    static let railRest: CGFloat = 62          // Grad: so hängen die Kacheln in Ruhe
+    private var railRodHeight: CGFloat { 5 }
+    private var railTop: CGFloat { padding + railRodHeight + 5 }
+
+    /// Positionen und Drehungen auf der Stange. `focus` = Rang (auch zwischen zwei Symbolen), nil = alle in Ruhe.
+    private func railPlacement(focus: CGFloat?, focusX: CGFloat, width: CGFloat) -> (frames: [Int: NSRect], turns: [Int: CGFloat]) {
+        let icons = iconIndices
+        let cellH = iconSize + IconView.dotSpace
+        var turns: [Int: CGFloat] = [:]
+        var widths: [CGFloat] = []
+        for (rank, idx) in icons.enumerated() {
+            let t: CGFloat
+            if let focus {
+                let d = (CGFloat(rank) - focus) / 1.15
+                t = -Self.railRest * max(-1, min(1, d))
+            } else {
+                t = -Self.railRest
+            }
+            turns[idx] = t
+            widths.append(IconProjector.width(side: iconSize, degrees: t) + 2)
+        }
+        let gap: CGFloat = 1
+        var centers = Array(repeating: CGFloat(0), count: icons.count)
+        if let focus, !icons.isEmpty {
+            let k = max(0, min(icons.count - 1, Int(focus.rounded())))
+            centers[k] = focusX
+            if k + 1 < icons.count {
+                for r in (k + 1)..<icons.count { centers[r] = centers[r - 1] + (widths[r - 1] + widths[r]) / 2 + gap }
+            }
+            if k > 0 {
+                for r in stride(from: k - 1, through: 0, by: -1) { centers[r] = centers[r + 1] - (widths[r + 1] + widths[r]) / 2 - gap }
+            }
+            // ganz im Fenster halten
+            let left = centers[0] - widths[0] / 2, right = centers[icons.count - 1] + widths[icons.count - 1] / 2
+            var shift: CGFloat = 0
+            if left < padding { shift = padding - left }
+            if right + shift > width - padding { shift = (width - padding) - right }
+            if right - left > width - padding * 2 { shift = padding - left }
+            for r in centers.indices { centers[r] += shift }
+        } else {
+            let total = widths.reduce(0, +) + gap * CGFloat(max(icons.count - 1, 0))
+            var x = anchorEnd ? width - padding - total : padding
+            for r in icons.indices {
+                centers[r] = x + widths[r] / 2
+                x += widths[r] + gap
+            }
+        }
+        var frames: [Int: NSRect] = [:]
+        for (rank, idx) in icons.enumerated() {
+            frames[idx] = NSRect(x: centers[rank] - widths[rank] / 2, y: railTop, width: widths[rank], height: cellH)
+        }
+        return (frames, turns)
+    }
+
+    /// Breite der Stange: genug Platz, wenn irgendein Symbol nach vorn gedreht ist
+    private func railWidth() -> CGFloat {
+        let n = iconIndices.count
+        guard n > 0 else { return iconSize + padding * 2 }
+        var best: CGFloat = 0
+        for f in 0..<n {
+            var sum: CGFloat = 0
+            for r in 0..<n {
+                let d = (CGFloat(r) - CGFloat(f)) / 1.15
+                sum += IconProjector.width(side: iconSize, degrees: -Self.railRest * max(-1, min(1, d))) + 3
+            }
+            best = max(best, sum)
+        }
+        return best + padding * 2 + iconSize * 0.2
+    }
+
+    private func railMouseMoved(_ event: NSEvent) {
+        guard let layout = settled else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        // Rang aus den Ruhe-Positionen ableiten (stabil, springt nicht mit den wandernden Kacheln)
+        let icons = iconIndices
+        guard !icons.isEmpty else { return }
+        let rest = icons.map { layout.frames[$0].midX + settledOffset.x }
+        var focus: CGFloat
+        if p.x <= rest[0] { focus = 0 } else if p.x >= rest[rest.count - 1] { focus = CGFloat(rest.count - 1) } else {
+            var i = 0
+            while i + 1 < rest.count && rest[i + 1] < p.x { i += 1 }
+            let span = max(rest[i + 1] - rest[i], 1)
+            focus = CGFloat(i) + (p.x - rest[i]) / span
+        }
+        if let old = railFocus, abs(old - focus) < 0.04 { return }
+        setRailFocus(focus, mouseX: p.x)
+    }
+
+    private func setRailFocus(_ focus: CGFloat?, mouseX: CGFloat) {
+        guard isRail, let layout = settled else { return }
+        if focus == nil && railFocus == nil { return }
+        railFocus = focus
+        let placement = railPlacement(focus: focus, focusX: mouseX - settledOffset.x, width: layout.size.width)
+        let k = focus.map { Int($0.rounded()) }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.22
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.allowsImplicitAnimation = true
+            for (rank, idx) in iconIndices.enumerated() {
+                guard let icon = entries[idx] as? IconView, let f = placement.frames[idx] else { continue }
+                icon.animator().frame = f.offsetBy(dx: settledOffset.x, dy: settledOffset.y)
+                icon.animator().turn = placement.turns[idx] ?? 0
+                // Nähere Kacheln liegen vorn
+                icon.layer?.zPosition = k.map { CGFloat(100 - abs(rank - $0)) } ?? CGFloat(rank)
+            }
+        }
     }
 
     private func scheduleClearHover() {
@@ -332,6 +457,26 @@ final class FanView: NSView {
                              alphas: alphas, handleFrame: NSRect(x: center.x - h / 2, y: center.y - h / 2, width: h, height: h),
                              handleAlpha: 0.9, pivot: center)
 
+        case .rail:
+            let width = railWidth()
+            let cellH = iconSize + IconView.dotSpace
+            let size = NSSize(width: width, height: railTop + cellH + padding)
+            let placement = railPlacement(focus: nil, focusX: 0, width: width)
+            var turns = Array(repeating: CGFloat(0), count: n)
+            for i in entries.indices {
+                if let f = placement.frames[i] {
+                    frames[i] = f
+                    turns[i] = placement.turns[i] ?? 0
+                } else {
+                    frames[i] = NSRect(x: padding, y: railTop, width: 1, height: 1)
+                    alphas[i] = 0
+                }
+            }
+            var l = FanLayout(size: size, frames: frames, rotations: rotations, alphas: alphas,
+                              handleFrame: NSRect(x: padding, y: padding, width: 1, height: 1), handleAlpha: 0)
+            l.turns = turns
+            return l
+
         case .arc(let direction):
             // Wie ein Blatt Spielkarten: die Symbole liegen auf einem Bogen um den Stapel,
             // jedes leicht in Bogenrichtung gekippt. Die Richtung zeigt weg vom Bildschirmrand.
@@ -385,6 +530,12 @@ final class FanView: NSView {
         settledOffset = offset
         hovered = nil
         namePill.alphaValue = 0
+        railFocus = nil
+        if arrangement != .rail {
+            for view in entries { view.layer?.zPosition = 0 }
+        } else {
+            for (rank, idx) in iconIndices.enumerated() { entries[idx].layer?.zPosition = CGFloat(rank) }
+        }
 
         // Mode für die Symbole: zusammengeklappt → Ziehen bewegt das Dock, Klick klappt auf
         let collapsed: Bool
@@ -398,7 +549,7 @@ final class FanView: NSView {
         var delays = Array(repeating: TimeInterval(0), count: entries.count)
         let isPile: (FanArrangement) -> Bool = { if case .pile = $0 { return true } else { return false } }
         let isSpread: (FanArrangement) -> Bool = {
-            switch $0 { case .row, .arc: return true; default: return false }
+            switch $0 { case .row, .arc, .rail: return true; default: return false }
         }
         if animated, isPile(previous) != isPile(arrangement), isSpread(isPile(arrangement) ? previous : arrangement) {
             let order = anchorEnd ? Array(entries.indices.reversed()) : Array(entries.indices)
@@ -413,7 +564,7 @@ final class FanView: NSView {
             for (i, view) in self.entries.enumerated() {
                 let f = l.frames[i].offsetBy(dx: offset.x, dy: offset.y)
                 if animated && delays[i] > 0 {
-                    let alpha = l.alphas[i], tilt = l.rotations[i], delay = delays[i]
+                    let alpha = l.alphas[i], tilt = l.rotations[i], delay = delays[i], turn = l.turns?[i] ?? 0
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                         NSAnimationContext.runAnimationGroup({ ctx in
@@ -423,17 +574,31 @@ final class FanView: NSView {
                             view.animator().frame = f
                             view.animator().alphaValue = alpha
                             (view as? IconView)?.animator().tilt = tilt
+                            (view as? IconView)?.animator().turn = turn
                         }, completionHandler: nil)
                     }
                 } else if animated {
                     view.animator().frame = f
                     view.animator().alphaValue = l.alphas[i]
                     (view as? IconView)?.animator().tilt = l.rotations[i]
+                    (view as? IconView)?.animator().turn = l.turns?[i] ?? 0
                 } else {
                     view.frame = f
                     view.alphaValue = l.alphas[i]
                     (view as? IconView)?.tilt = l.rotations[i]
+                    (view as? IconView)?.turn = l.turns?[i] ?? 0
                 }
+            }
+            // Stange über den Kacheln
+            let rod = NSRect(x: offset.x + self.padding * 0.5, y: offset.y + self.padding,
+                             width: max(l.size.width - self.padding, 1), height: self.railRodHeight)
+            let rodAlpha: CGFloat = arrangement == .rail ? 1 : 0
+            if animated {
+                self.railRod.animator().frame = rod
+                self.railRod.animator().alphaValue = rodAlpha
+            } else {
+                self.railRod.frame = rod
+                self.railRod.alphaValue = rodAlpha
             }
             let hf = l.handleFrame.offsetBy(dx: offset.x, dy: offset.y)
             let showTitle: Bool

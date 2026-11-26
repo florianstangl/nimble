@@ -215,7 +215,7 @@ final class DockController: NSObject {
 
     private func usesFan(_ dock: DockConfig) -> Bool {
         guard !dock.items.isEmpty else { return false }
-        return (dock.mode == .pinned && dock.collapse != .never) || (dock.mode == .popup && dock.expand != .line)
+        return (dock.mode == .pinned && dock.collapse != .never) || (dock.mode == .popup && dock.expand != .line && dock.expand != .rail)
     }
 
     private func collapsedArrangement(_ dock: DockConfig) -> FanArrangement {
@@ -227,6 +227,8 @@ final class DockController: NSObject {
         switch dock.expand {
         case .line:
             return .row(horizontal: dock.orientation == .horizontal)
+        case .rail:
+            return .rail
         case .radial, .fan:
             guard dock.mode == .pinned, let panel = panels[dock.id],
                   let fan = (panel.contentView as? DockContainerView)?.fan else { return .radial }
@@ -294,12 +296,12 @@ final class DockController: NSObject {
 
     /// Reihe: Liegt der Stapel am Rand, fächert sie automatisch zur freien Seite auf
     private func effectiveAnchorEnd(dock: DockConfig, panel: DockPanel, fan: FanView) -> Bool {
-        guard dock.expand == .line else { return false }
+        guard dock.expand == .line || dock.expand == .rail else { return false }
         let wantsEnd = dock.anchor == .end
         guard dock.mode == .pinned, dock.collapse != .never else { return wantsEnd }
         let geo = collapsedGeometry(dock: dock, panel: panel, fan: fan)
-        let horizontal = dock.orientation == .horizontal
-        let size = fan.layout(for: .row(horizontal: horizontal)).size
+        let horizontal = dock.orientation == .horizontal || dock.expand == .rail
+        let size = fan.layout(for: dock.expand == .rail ? .rail : .row(horizontal: horizontal)).size
         let f = geo.frame, vf = geo.visible
         if horizontal {
             let roomRight = vf.maxX - f.minX, roomLeft = f.maxX - vf.minX
@@ -323,7 +325,7 @@ final class DockController: NSObject {
         var s = style
         switch arrangement {
         case .radial, .single: s.cornerRadius = Double(min(size.width, size.height) / 2)
-        case .arc: s.background = .none          // Karten schweben frei, ohne Platte dahinter
+        case .arc, .rail: s.background = .none   // Karten schweben frei, ohne Platte dahinter
         default: break
         }
         let bg = DockBackgroundFactory.make(style: s, size: size)
@@ -348,6 +350,8 @@ final class DockController: NSObject {
                            width: size.width, height: size.height)
         case .arc:
             frame = arcFrame(fan.layout(for: arrangement), around: NSPoint(x: collapsedFrame.midX, y: collapsedFrame.midY))
+        case .rail where fan.anchorEnd:
+            frame = NSRect(x: collapsedFrame.maxX - size.width, y: topLeft.y - size.height, width: size.width, height: size.height)
         case .row(let horizontal) where fan.anchorEnd:
             // eingeklappt liegt am Ende → nach links bzw. nach oben auffächern
             frame = horizontal
@@ -555,6 +559,8 @@ final class DockController: NSObject {
             switch fan.arrangement {
             case .radial:
                 point = NSPoint(x: f.midX - c.width / 2, y: f.midY + c.height / 2)
+            case .rail where fan.anchorEnd:
+                point = NSPoint(x: f.maxX - c.width, y: f.maxY)
             case .arc:
                 let p = fan.layout(for: fan.arrangement).center
                 let mid = NSPoint(x: f.minX + p.x, y: f.maxY - p.y)

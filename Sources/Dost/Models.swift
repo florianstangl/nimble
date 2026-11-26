@@ -32,13 +32,14 @@ enum DockCollapse: String, Codable, CaseIterable, Identifiable {
 }
 
 enum DockExpand: String, Codable, CaseIterable, Identifiable {
-    case line, radial, fan
+    case line, radial, fan, rail
     var id: String { rawValue }
     var label: String {
         switch self {
         case .line: return "In einer Reihe"
         case .radial: return "Rund um die Mitte (kürzeste Mauswege)"
         case .fan: return "Als Fächer wie Spielkarten (weicht dem Bildschirmrand aus)"
+        case .rail: return "Als Kleiderstange (Kacheln von der Seite, drehen sich unter der Maus nach vorn)"
         }
     }
 }

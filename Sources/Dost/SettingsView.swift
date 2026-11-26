@@ -159,7 +159,7 @@ struct DockDetailView: View {
     }
 
     private var isCircle: Bool {
-        dock.expand != .line && (dock.mode == .popup || dock.collapse != .never)
+        (dock.expand == .radial || dock.expand == .fan) && (dock.mode == .popup || dock.collapse != .never)
     }
 
     var body: some View {
@@ -194,7 +194,10 @@ struct DockDetailView: View {
                     Picker(dock.mode == .popup ? "Form an der Maus" : "Beim Aufklappen", selection: $dock.expand) {
                         Text("Reihe").tag(DockExpand.line)
                         Text("Kreis").tag(DockExpand.radial)
-                        if dock.mode == .pinned { Text("Fächer").tag(DockExpand.fan) }
+                        if dock.mode == .pinned {
+                            Text("Fächer").tag(DockExpand.fan)
+                            Text("Stange").tag(DockExpand.rail)
+                        }
                     }
                     .pickerStyle(.segmented)
                 }
