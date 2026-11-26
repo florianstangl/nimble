@@ -1,0 +1,930 @@
+import AppKit
+
+/// Verwaltet die schwebenden Dock-Fenster und hält sie mit den Einstellungen synchron.
+@MainActor
+final class DockController: NSObject {
+    private let store: DockStore
+    private var panels: [UUID: DockPanel] = [:]
+    private var popupShown: Set<UUID> = []
+    private var outsideClickMonitor: Any?
+    private var ignoreMovesUntil = Date.distantPast
+    private var syncScheduled = false
+    /// Docks, die gerade aufgefächert sind (beim Einklapp-Modus)
+    private var expanded: Set<UUID> = []
+    private var collapseTasks: [UUID: Task<Void, Never>] = [:]
+    private var hotKeySignature = ""
+
+    var openSettings: (@MainActor () -> Void)?
+    /// Nach jeder Synchronisierung (für Menüleisten-Werte, Kachel, Zähler)
+    var afterSync: (@MainActor () -> Void)?
+
+    private struct ItemRef {
+        let dockID: UUID
+        let itemID: UUID
+        var targetDockID: UUID? = nil
+    }
+
+    init(store: DockStore) {
+        self.store = store
+        super.init()
+    }
+
+    func start() {
+        store.onChange = { [weak self] in self?.scheduleSync() }
+        BadgeMonitor.shared.onChange = { [weak self] in self?.refreshRunning() }
+
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(self, selector: #selector(appsChanged(_:)),
+                       name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        ws.addObserver(self, selector: #selector(appsChanged(_:)),
+                       name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged(_:)),
+                                               name: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil)
+        sync()
+    }
+
+    // MARK: Synchronisieren
+
+    private func scheduleSync() {
+        guard !syncScheduled else { return }
+        syncScheduled = true
+        Task { @MainActor [weak self] in
+            self?.syncScheduled = false
+            self?.sync()
+        }
+    }
+
+    func sync(forcePosition: Bool = false) {
+        // Modul „Docks“ ausgeschaltet → alles ausblenden, Kürzel und Hinweis-Punkte aus
+        guard store.config.modules.docks else {
+            for panel in panels.values { panel.orderOut(nil) }
+            popupShown.removeAll()
+            BadgeMonitor.shared.setEnabled(false)
+            registerHotKeysIfNeeded()
+            afterSync?()
+            return
+        }
+        let docks = store.config.docks
+        let ids = Set(docks.map(\.id))
+
+        for (id, panel) in Array(panels) where !ids.contains(id) {
+            panel.orderOut(nil)
+            panels[id] = nil
+            popupShown.remove(id)
+        }
+
+        for (index, dock) in docks.enumerated() {
+            let panel = panels[dock.id] ?? makePanel(for: dock.id)
+            panels[dock.id] = panel
+            panel.isPopup = dock.mode == .popup
+            panel.level = dock.level == .front ? .floating : DockPanel.desktopLevel
+            rebuild(panel: panel, dock: dock)
+
+            switch dock.mode {
+            case .pinned:
+                popupShown.remove(dock.id)
+                panel.alphaValue = 1
+                if !usesFan(dock) {
+                    place(panel: panel, dock: dock, index: index, force: forcePosition)
+                }
+                if dock.visible {
+                    panel.orderFrontRegardless()
+                } else {
+                    panel.orderOut(nil)
+                }
+            case .popup:
+                if !popupShown.contains(dock.id) { panel.orderOut(nil) }
+            }
+        }
+        BadgeMonitor.shared.setEnabled(store.config.showBadges)
+        refreshRunning()
+        registerHotKeysIfNeeded()
+        afterSync?()
+    }
+
+    private func makePanel(for id: UUID) -> DockPanel {
+        let panel = DockPanel(dockID: id)
+        let root = DockContainerView(empty: true)
+        root.dockID = id
+        panel.contentView = root
+        root.onDrop = { [weak self] urls, index in self?.add(urls: urls, to: id, at: index) }
+        root.onMoveItem = { [weak self] item, sourceID, index in
+            self?.moveItem(item, from: sourceID, to: id, at: index)
+        }
+        root.onHover = { [weak self] inside in self?.hoverChanged(id, inside: inside) }
+        root.onDragEnter = { [weak self] in self?.expandNow(id) }
+        panel.onMoved = { [weak self] point in self?.saveOrigin(point, for: id) }
+        return panel
+    }
+
+    private func rebuild(panel: DockPanel, dock: DockConfig, animate: Bool = false) {
+        guard let root = panel.contentView as? DockContainerView else { return }
+        if usesFan(dock) {
+            rebuildFan(panel: panel, root: root, dock: dock)
+            return
+        }
+
+        let style = store.effectiveStyle(for: dock)
+        let size = CGFloat(style.iconSize)
+        let horizontal = dock.orientation == .horizontal
+        root.horizontal = horizontal
+
+        let content = makeStack(dock: dock, style: style, size: size, horizontal: horizontal)
+
+        let pad = CGFloat(style.padding)
+        let fitting = content.fittingSize
+        let newSize = NSSize(width: ceil(fitting.width + pad * 2), height: ceil(fitting.height + pad * 2))
+
+        // Feste Docks wachsen immer von ihrer gespeicherten Ecke aus (so „wandern“ sie beim Auf-/Zuklappen nicht)
+        var topLeft = panel.topLeft
+        if dock.mode == .pinned, let x = dock.originX, let y = dock.originY {
+            topLeft = NSPoint(x: x, y: y)
+        }
+        var newFrame = NSRect(x: topLeft.x, y: topLeft.y - newSize.height, width: newSize.width, height: newSize.height)
+        if animate, let screen = panel.screen ?? NSScreen.main {
+            // Beim Auffächern am Bildschirmrand nicht hinausragen
+            let vf = screen.visibleFrame
+            newFrame.origin.x = min(max(newFrame.origin.x, vf.minX), vf.maxX - newFrame.width)
+            newFrame.origin.y = min(max(newFrame.origin.y, vf.minY), vf.maxY - newFrame.height)
+        }
+        let background = DockBackgroundFactory.make(style: style, size: newSize)
+        panel.suppressMoveCallback = true
+        if !(animate && panel.isVisible) {
+            panel.setFrame(newFrame, display: false)
+        }
+        root.setContent(background: background, content: content, padding: pad)
+        root.applyMenu(dockMenu(dockID: dock.id))
+
+        if animate && panel.isVisible {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.18
+                ctx.allowsImplicitAnimation = true
+                panel.animator().setFrame(newFrame, display: true)
+            } completionHandler: {
+                MainActor.assumeIsolated { panel.suppressMoveCallback = false }
+            }
+        } else {
+            panel.suppressMoveCallback = false
+        }
+
+        panel.hasShadow = style.shadow && style.background != .none
+        root.layoutSubtreeIfNeeded()
+        root.displayIfNeeded()
+        panel.invalidateShadow()
+    }
+
+    private func makeStack(dock: DockConfig, style: DockStyle, size: CGFloat, horizontal: Bool) -> NSStackView {
+        let stack = NSStackView()
+        stack.orientation = horizontal ? .horizontal : .vertical
+        stack.alignment = horizontal ? .centerY : .centerX
+        stack.spacing = CGFloat(style.spacing)
+
+        if style.showTitle {
+            let label = NSTextField(labelWithString: dock.name)
+            label.font = .systemFont(ofSize: 11, weight: .semibold)
+            label.textColor = .secondaryLabelColor
+            stack.addArrangedSubview(label)
+        }
+        if dock.items.isEmpty {
+            let hint = NSTextField(labelWithString: "Apps oder Ordner hierher ziehen")
+            hint.font = .systemFont(ofSize: 12)
+            hint.textColor = .tertiaryLabelColor
+            stack.addArrangedSubview(hint)
+        }
+        for item in dock.items {
+            stack.addArrangedSubview(makeEntry(item, dock: dock, style: style, size: size, horizontal: horizontal))
+        }
+        return stack
+    }
+
+    private func makeEntry(_ item: DockItem, dock: DockConfig, style: DockStyle, size: CGFloat, horizontal: Bool) -> NSView {
+        if item.isSeparator {
+            let sep = SeparatorView(item: item, horizontalDock: horizontal, length: size)
+            sep.menu = itemMenu(dockID: dock.id, item: item)
+            return sep
+        }
+        let icon = IconView(item: item, dockID: dock.id, size: size, zoom: CGFloat(style.iconZoom))
+        icon.onClick = { [weak self] view in self?.iconClicked(view) }
+        icon.onDraggedOut = { [weak self] view in self?.removeDraggedOut(view) }
+        icon.menu = itemMenu(dockID: dock.id, item: item)
+        return icon
+    }
+
+    // MARK: Fächer-Docks (einklappbar, rund)
+
+    private func usesFan(_ dock: DockConfig) -> Bool {
+        guard !dock.items.isEmpty else { return false }
+        return (dock.mode == .pinned && dock.collapse != .never) || (dock.mode == .popup && dock.expand == .radial)
+    }
+
+    private func collapsedArrangement(_ dock: DockConfig) -> FanArrangement {
+        // Beim Kreis gibt es keine Richtung – der Stapel liegt dann waagerecht
+        dock.collapse == .stack ? .pile(horizontal: dock.expand == .radial || dock.orientation == .horizontal) : .single
+    }
+
+    private func expandedArrangement(_ dock: DockConfig) -> FanArrangement {
+        dock.expand == .radial ? .radial : .row(horizontal: dock.orientation == .horizontal)
+    }
+
+    private func currentArrangement(_ dock: DockConfig) -> FanArrangement {
+        if dock.mode == .popup { return .radial }
+        return expanded.contains(dock.id) ? expandedArrangement(dock) : collapsedArrangement(dock)
+    }
+
+    /// Hintergrund passend zur Anordnung: rund beim Kreis und beim Symbol
+    private func fanBackground(style: DockStyle, arrangement: FanArrangement, size: NSSize) -> NSView {
+        var s = style
+        switch arrangement {
+        case .radial, .single: s.cornerRadius = Double(min(size.width, size.height) / 2)
+        default: break
+        }
+        let bg = DockBackgroundFactory.make(style: s, size: size)
+        bg.frame = NSRect(origin: .zero, size: size)
+        return bg
+    }
+
+    /// Fensterrahmen für eine Anordnung: eingeklappt an der gespeicherten Ecke,
+    /// Reihe wächst von dort aus, Kreis um die Mitte des eingeklappten Docks.
+    private func fanFrame(dock: DockConfig, panel: DockPanel, fan: FanView, arrangement: FanArrangement) -> NSRect {
+        let size = fan.layout(for: arrangement).size
+        if dock.mode == .popup {
+            let c = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+            return NSRect(x: c.x - size.width / 2, y: c.y - size.height / 2, width: size.width, height: size.height)
+        }
+        let collapsedSize = fan.layout(for: collapsedArrangement(dock)).size
+        var topLeft: NSPoint
+        if let x = dock.originX, let y = dock.originY,
+           NSScreen.screens.contains(where: { $0.visibleFrame.intersects(NSRect(x: x, y: y - collapsedSize.height,
+                                                                                 width: collapsedSize.width, height: collapsedSize.height)) }) {
+            topLeft = NSPoint(x: x, y: y)
+        } else {
+            let index = store.index(of: dock.id) ?? 0
+            topLeft = defaultTopLeft(for: panel, index: index)
+        }
+        let collapsedFrame = NSRect(x: topLeft.x, y: topLeft.y - collapsedSize.height,
+                                    width: collapsedSize.width, height: collapsedSize.height)
+        var frame: NSRect
+        switch arrangement {
+        case .radial:
+            frame = NSRect(x: collapsedFrame.midX - size.width / 2, y: collapsedFrame.midY - size.height / 2,
+                           width: size.width, height: size.height)
+        case .row(let horizontal) where dock.anchor == .end:
+            // eingeklappt liegt am Ende → nach links bzw. nach oben auffächern
+            frame = horizontal
+                ? NSRect(x: collapsedFrame.maxX - size.width, y: collapsedFrame.maxY - size.height, width: size.width, height: size.height)
+                : NSRect(x: collapsedFrame.minX, y: collapsedFrame.minY, width: size.width, height: size.height)
+        default:
+            frame = NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height)
+        }
+        if let screen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(collapsedFrame) }) ?? NSScreen.main {
+            let vf = screen.visibleFrame
+            frame.origin.x = min(max(frame.origin.x, vf.minX), vf.maxX - frame.width)
+            frame.origin.y = min(max(frame.origin.y, vf.minY), vf.maxY - frame.height)
+        }
+        return frame
+    }
+
+    private func rebuildFan(panel: DockPanel, root: DockContainerView, dock: DockConfig) {
+        let style = store.effectiveStyle(for: dock)
+        let size = CGFloat(style.iconSize)
+        let horizontal = dock.orientation == .horizontal
+        root.horizontal = horizontal
+        let entries = dock.items.map { makeEntry($0, dock: dock, style: style, size: size, horizontal: horizontal) }
+        let fan = FanView(entries: entries, iconSize: size, spacing: CGFloat(style.spacing), padding: CGFloat(style.padding))
+        fan.handle.color = NSColor(hex: dock.symbolHex) ?? .systemBlue
+        fan.radiusOverride = CGFloat(dock.radius)
+        fan.anchorEnd = dock.anchor == .end && dock.expand == .line
+        if style.showTitle { fan.title = dock.name }
+        fan.toolTip = dock.name
+
+        let arrangement = currentArrangement(dock)
+        let frame = fanFrame(dock: dock, panel: panel, fan: fan, arrangement: arrangement)
+        panel.suppressMoveCallback = true
+        panel.setFrame(frame, display: false)
+        panel.suppressMoveCallback = false
+        root.setManualContent(background: fanBackground(style: style, arrangement: arrangement, size: frame.size), fan: fan)
+        root.applyMenu(dockMenu(dockID: dock.id))
+        fan.apply(arrangement, animated: false)
+        panel.hasShadow = style.shadow && style.background != .none
+        root.displayIfNeeded()
+        panel.invalidateShadow()
+    }
+
+    private var transitionTokens: [UUID: Int] = [:]
+
+    /// Weicher Übergang zwischen zwei Anordnungen: Das Fenster wird kurz so groß wie beide zusammen,
+    /// die Symbole gleiten an ihren neuen Platz, danach wird das Fenster auf die neue Größe gesetzt.
+    private func transition(_ id: UUID, to arrangement: FanArrangement) {
+        guard let index = store.index(of: id), let panel = panels[id],
+              let root = panel.contentView as? DockContainerView, let fan = root.fan, panel.isVisible else {
+            refresh(dockID: id, animate: false)
+            return
+        }
+        let dock = store.config.docks[index]
+        let style = store.effectiveStyle(for: dock)
+        let duration: TimeInterval = 0.45
+        let oldFrame = panel.frame
+        let newFrame = fanFrame(dock: dock, panel: panel, fan: fan, arrangement: arrangement)
+        let union = oldFrame.union(newFrame)
+        let token = (transitionTokens[id] ?? 0) + 1
+        transitionTokens[id] = token
+
+        panel.suppressMoveCallback = true
+        panel.setFrame(union, display: false)
+        fan.frame = root.bounds
+        // Inhalte bleiben optisch an Ort und Stelle
+        let oldOffset = NSPoint(x: oldFrame.minX - union.minX, y: union.maxY - oldFrame.maxY)
+        let newOffset = NSPoint(x: newFrame.minX - union.minX, y: union.maxY - newFrame.maxY)
+        fan.apply(fan.arrangement, offset: oldOffset, animated: false)
+
+        let oldBgRect = NSRect(x: oldFrame.minX - union.minX, y: oldFrame.minY - union.minY,
+                               width: oldFrame.width, height: oldFrame.height)
+        let newBgRect = NSRect(x: newFrame.minX - union.minX, y: newFrame.minY - union.minY,
+                               width: newFrame.width, height: newFrame.height)
+        let oldBg = root.currentBackground
+        oldBg?.frame = oldBgRect
+        let newBg = fanBackground(style: style, arrangement: arrangement, size: newFrame.size)
+        newBg.frame = oldBgRect
+        root.swapBackground(newBg, animated: true, duration: duration)
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.2, 1.0)
+            ctx.allowsImplicitAnimation = true
+            newBg.animator().frame = newBgRect
+            oldBg?.animator().frame = newBgRect
+        }
+        fan.apply(arrangement, offset: newOffset, animated: true, duration: duration)
+
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((duration + FanView.maxStagger + 0.05) * 1_000_000_000))
+            guard let self, self.transitionTokens[id] == token else { return }
+            panel.setFrame(newFrame, display: true)
+            newBg.frame = root.bounds
+            newBg.autoresizingMask = [.width, .height]
+            fan.frame = root.bounds
+            fan.apply(arrangement, animated: false)
+            panel.suppressMoveCallback = false
+            panel.invalidateShadow()
+            self.refreshRunning()
+        }
+    }
+
+    // MARK: Einklappen / Auffächern
+
+    private func hoverChanged(_ id: UUID, inside: Bool) {
+        guard let i = store.index(of: id),
+              store.config.docks[i].collapse != .never,
+              store.config.docks[i].mode == .pinned else { return }
+        collapseTasks[id]?.cancel()
+        collapseTasks[id] = nil
+        if inside {
+            guard !expanded.contains(id) else { return }
+            // kurz warten: Wer das eingeklappte Dock nur verschieben will, hält die Maustaste schon gedrückt
+            collapseTasks[id] = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self, !Task.isCancelled, !self.expanded.contains(id) else { return }
+                guard NSEvent.pressedMouseButtons == 0 else { return }
+                if let panel = self.panels[id], !NSMouseInRect(NSEvent.mouseLocation, panel.frame, false) { return }
+                guard let j = self.store.index(of: id) else { return }
+                let dock = self.store.config.docks[j]
+                self.expanded.insert(id)
+                if self.usesFan(dock) { self.transition(id, to: self.expandedArrangement(dock)) } else { self.refresh(dockID: id, animate: true) }
+            }
+        } else {
+            collapseTasks[id] = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                guard let self, !Task.isCancelled else { return }
+                if let panel = self.panels[id], NSMouseInRect(NSEvent.mouseLocation, panel.frame, false) { return }
+                self.expanded.remove(id)
+                if let j = self.store.index(of: id), self.usesFan(self.store.config.docks[j]) {
+                    self.transition(id, to: self.collapsedArrangement(self.store.config.docks[j]))
+                } else {
+                    self.refresh(dockID: id, animate: true)
+                }
+            }
+        }
+    }
+
+    /// Sofort auffächern (z. B. wenn eine Datei über das eingeklappte Dock gezogen wird)
+    private func expandNow(_ id: UUID) {
+        guard let i = store.index(of: id), !expanded.contains(id) else { return }
+        let dock = store.config.docks[i]
+        guard dock.collapse != .never, dock.mode == .pinned else { return }
+        collapseTasks[id]?.cancel()
+        collapseTasks[id] = nil
+        expanded.insert(id)
+        if usesFan(dock) { transition(id, to: expandedArrangement(dock)) } else { refresh(dockID: id, animate: true) }
+    }
+
+    private func refresh(dockID id: UUID, animate: Bool) {
+        guard let index = store.index(of: id), let panel = panels[id] else { return }
+        let dock = store.config.docks[index]
+        rebuild(panel: panel, dock: dock, animate: animate)
+        if !animate && !usesFan(dock) { place(panel: panel, dock: dock, index: index, force: false) }
+        refreshRunning()
+    }
+
+    // MARK: Position
+
+    private func place(panel: DockPanel, dock: DockConfig, index: Int, force: Bool) {
+        var target: NSPoint
+        if let x = dock.originX, let y = dock.originY {
+            target = NSPoint(x: x, y: y)
+        } else {
+            target = defaultTopLeft(for: panel, index: index)
+        }
+        // Liegt das Dock auf keinem angeschlossenen Bildschirm, vorübergehend auf den Hauptbildschirm.
+        // Die gespeicherte Position bleibt erhalten, damit es beim Wiederanschließen zurückkommt.
+        let rect = NSRect(x: target.x, y: target.y - panel.frame.height,
+                          width: panel.frame.width, height: panel.frame.height)
+        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) {
+            target = defaultTopLeft(for: panel, index: index)
+        }
+        // Ragt das Dock über den Bildschirmrand (z. B. beim Auffächern), vorübergehend hineinschieben
+        let w = panel.frame.width, h = panel.frame.height
+        if let screen = NSScreen.screens.first(where: {
+            $0.visibleFrame.intersects(NSRect(x: target.x, y: target.y - h, width: w, height: h))
+        }) {
+            let vf = screen.visibleFrame
+            target.x = min(max(target.x, vf.minX), vf.maxX - w)
+            target.y = min(max(target.y, vf.minY + h), vf.maxY)
+        }
+        let current = panel.topLeft
+        if force || abs(current.x - target.x) > 0.5 || abs(current.y - target.y) > 0.5 {
+            panel.setTopLeft(target)
+        }
+    }
+
+    private func defaultTopLeft(for panel: DockPanel, index: Int) -> NSPoint {
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return .zero }
+        let vf = screen.visibleFrame
+        let y = vf.maxY - 60 - CGFloat(index) * (panel.frame.height + 20)
+        return NSPoint(x: vf.midX - panel.frame.width / 2, y: max(y, vf.minY + panel.frame.height))
+    }
+
+    private func saveOrigin(_ point: NSPoint, for id: UUID) {
+        guard Date() > ignoreMovesUntil, let i = store.index(of: id) else { return }
+        var point = point
+        let dock = store.config.docks[i]
+        if usesFan(dock), dock.mode == .pinned, expanded.contains(id),
+           let panel = panels[id], let fan = (panel.contentView as? DockContainerView)?.fan {
+            // Gespeichert wird immer die Ecke des eingeklappten Docks
+            let c = fan.layout(for: collapsedArrangement(dock)).size
+            let f = panel.frame
+            switch expandedArrangement(dock) {
+            case .radial:
+                point = NSPoint(x: f.midX - c.width / 2, y: f.midY + c.height / 2)
+            case .row(let horizontal) where dock.anchor == .end:
+                point = horizontal ? NSPoint(x: f.maxX - c.width, y: f.maxY) : NSPoint(x: f.minX, y: f.minY + c.height)
+            default:
+                break
+            }
+        }
+        if store.config.docks[i].originX == Double(point.x),
+           store.config.docks[i].originY == Double(point.y) { return }
+        store.config.docks[i].originX = Double(point.x)
+        store.config.docks[i].originY = Double(point.y)
+    }
+
+    func move(dockID: UUID, to screen: NSScreen) {
+        guard let i = store.index(of: dockID), let panel = panels[dockID] else { return }
+        let vf = screen.visibleFrame
+        store.config.docks[i].originX = Double(vf.midX - panel.frame.width / 2)
+        store.config.docks[i].originY = Double(vf.maxY - 60)
+        if store.config.docks[i].mode == .pinned { store.config.docks[i].visible = true }
+        sync()
+    }
+
+    // MARK: Laufende Apps markieren
+
+    @objc private func appsChanged(_ note: Notification) {
+        refreshRunning()
+    }
+
+    @objc private func screensChanged(_ note: Notification) {
+        // macOS schiebt Fenster beim Ab-/Anstecken herum – diese Bewegungen nicht speichern
+        ignoreMovesUntil = Date().addingTimeInterval(3)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            self?.sync(forcePosition: true)
+        }
+    }
+
+    private func refreshRunning() {
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap {
+            $0.bundleURL?.standardizedFileURL.path
+        })
+        for (id, panel) in panels {
+            guard let root = panel.contentView as? DockContainerView else { continue }
+            var anyBadge = false
+            for icon in root.iconViews {
+                guard let item = icon.item, item.isApp else { continue }
+                icon.isRunning = running.contains(item.url.standardizedFileURL.path)
+                icon.badge = store.config.showBadges ? BadgeMonitor.shared.badge(forAppPath: item.path) : nil
+                if icon.badge != nil { anyBadge = true }
+            }
+            // Eingeklapptes Symbol: roter Punkt, wenn irgendeine App im Dock etwas Neues hat
+            root.fan?.handle.hasBadge = anyBadge
+            _ = id
+        }
+    }
+
+    // MARK: Tastenkürzel
+
+    private func registerHotKeysIfNeeded(force: Bool = false) {
+        func sig(_ c: HotKeyCombo?) -> String { c.map { "\($0.keyCode)-\($0.modifiers)" } ?? "none" }
+        let enabled = store.config.modules.docks
+        let signature = "\(enabled)|" + store.config.docks.map { "\($0.id.uuidString):\(sig($0.hotKey))" }.joined(separator: "|")
+            + "#" + sig(store.config.toggleAllHotKey)
+        guard force || signature != hotKeySignature else { return }
+        hotKeySignature = signature
+
+        guard enabled else {
+            HotKeyManager.shared.clear(group: "docks")
+            return
+        }
+        var bindings: [HotKeyManager.Binding] = []
+        for dock in store.config.docks {
+            guard let combo = dock.hotKey else { continue }
+            let id = dock.id
+            bindings.append(.init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [weak self] in
+                self?.toggleDock(id: id)
+            })
+        }
+        if let combo = store.config.toggleAllHotKey {
+            bindings.append(.init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [weak self] in
+                self?.toggleAll()
+            })
+        }
+        HotKeyManager.shared.set(group: "docks", bindings: bindings)
+    }
+
+    /// Während in den Einstellungen ein Kürzel aufgenommen wird, sind alle Kürzel aus.
+    func pauseHotKeys(_ paused: Bool) {
+        HotKeyManager.shared.suspended = paused
+    }
+
+    // MARK: Ein- und ausblenden
+
+    func isShown(id: UUID) -> Bool {
+        panels[id]?.isVisible ?? false
+    }
+
+    func toggleDock(id: UUID) {
+        guard let index = store.index(of: id) else { NSSound.beep(); return }
+        let dock = store.config.docks[index]
+        switch dock.mode {
+        case .pinned:
+            store.config.docks[index].visible.toggle()
+            sync()
+        case .popup:
+            if popupShown.contains(dock.id) { hidePopup(dock.id) } else { showPopup(dock.id) }
+        }
+    }
+
+    /// Ist irgendein Dock sichtbar, werden alle ausgeblendet – sonst alle festen eingeblendet.
+    func toggleAll() {
+        let anyVisible = store.config.docks.contains { $0.mode == .pinned && $0.visible } || !popupShown.isEmpty
+        for id in Array(popupShown) { hidePopup(id) }
+        var docks = store.config.docks
+        for i in docks.indices where docks[i].mode == .pinned {
+            docks[i].visible = !anyVisible
+        }
+        store.config.docks = docks
+        sync()
+    }
+
+    private func showPopup(_ id: UUID) {
+        guard let panel = panels[id] else { return }
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
+        var x = mouse.x - panel.frame.width / 2
+        var y = mouse.y + panel.frame.height / 2
+        if let vf = screen?.visibleFrame {
+            x = min(max(x, vf.minX + 8), vf.maxX - panel.frame.width - 8)
+            y = min(max(y, vf.minY + panel.frame.height + 8), vf.maxY - 8)
+        }
+        panel.setTopLeft(NSPoint(x: x, y: y))
+        if let fan = (panel.contentView as? DockContainerView)?.fan {
+            // Rund: genau um den Mauszeiger, die Symbole fliegen aus der Mitte heraus
+            var f = panel.frame
+            f.origin = NSPoint(x: mouse.x - f.width / 2, y: mouse.y - f.height / 2)
+            if let vf = screen?.visibleFrame {
+                f.origin.x = min(max(f.origin.x, vf.minX), vf.maxX - f.width)
+                f.origin.y = min(max(f.origin.y, vf.minY), vf.maxY - f.height)
+            }
+            panel.setFrame(f, display: false)
+            fan.burstFromCenter()
+            fan.apply(.radial, animated: true, duration: 0.32)
+        }
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.12
+            panel.animator().alphaValue = 1
+        }
+        popupShown.insert(id)
+        installOutsideClickMonitor()
+    }
+
+    func hidePopup(_ id: UUID) {
+        panels[id]?.orderOut(nil)
+        popupShown.remove(id)
+        if popupShown.isEmpty, let monitor = outsideClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            outsideClickMonitor = nil
+        }
+    }
+
+    private func installOutsideClickMonitor() {
+        guard outsideClickMonitor == nil else { return }
+        // Klick irgendwo anders (in einer anderen App) schließt offene Pop-up-Docks
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for id in Array(self.popupShown) { self.hidePopup(id) }
+            }
+        }
+    }
+
+    // MARK: Klicks auf Symbole
+
+    private func iconClicked(_ sender: IconView) {
+        // Zusammengeklappter Stapel: Klick klappt auf statt eine App zu starten
+        if sender.collapsedMode {
+            expandNow(sender.dockID)
+            return
+        }
+        guard let item = sender.item else { return }
+        let panel = sender.window as? DockPanel
+
+        if item.isFolder {
+            // Ordner: Inhalt als Menü aufklappen
+            let menu = FolderMenuProvider.shared.makeMenu(for: item.url)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        } else if item.isApp {
+            NSWorkspace.shared.openApplication(at: item.url,
+                                               configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
+        } else {
+            NSWorkspace.shared.open(item.url)
+        }
+        if let panel, panel.isPopup { hidePopup(panel.dockID) }
+    }
+
+    // MARK: Hinzufügen
+
+    func add(urls: [URL], to id: UUID, at index: Int? = nil) {
+        guard let i = store.index(of: id) else { return }
+        var items = store.config.docks[i].items
+        var pos = min(max(index ?? items.count, 0), items.count)
+        for url in urls where !items.contains(where: { $0.path == url.path }) {
+            items.insert(DockItem(path: url.path), at: pos)
+            pos += 1
+        }
+        store.config.docks[i].items = items
+    }
+
+    /// Eintrag per Drag & Drop umsortieren oder in ein anderes Dock verschieben
+    func moveItem(_ item: DockItem, from sourceID: UUID, to targetID: UUID, at index: Int) {
+        guard let s = store.index(of: sourceID), let t = store.index(of: targetID) else { return }
+        var docks = store.config.docks
+        guard let current = docks[s].items.firstIndex(where: { $0.id == item.id }) else { return }
+        let moved = docks[s].items.remove(at: current)
+        var pos = index
+        if s == t && current < index { pos -= 1 }
+        if s != t && !moved.isSeparator && docks[t].items.contains(where: { $0.path == moved.path }) {
+            store.config.docks = docks          // war schon im Ziel-Dock: nur aus der Quelle entfernen
+            return
+        }
+        pos = min(max(pos, 0), docks[t].items.count)
+        docks[t].items.insert(moved, at: pos)
+        store.config.docks = docks
+    }
+
+    /// Symbol aus dem Dock herausgezogen und daneben losgelassen → entfernen (wie im echten Dock)
+    private func removeDraggedOut(_ view: IconView) {
+        guard let item = view.item, let i = store.index(of: view.dockID) else { return }
+        // Liegt die Maus noch über einem Dock, nichts entfernen
+        let mouse = NSEvent.mouseLocation
+        if panels.values.contains(where: { $0.isVisible && NSMouseInRect(mouse, $0.frame, false) }) { return }
+        _ = NSSound(named: "Pop")?.play()
+        store.config.docks[i].items.removeAll { $0.id == item.id }
+    }
+
+    func addSeparator(to id: UUID, after itemID: UUID? = nil) {
+        guard let i = store.index(of: id) else { return }
+        if let itemID, let pos = store.config.docks[i].items.firstIndex(where: { $0.id == itemID }) {
+            store.config.docks[i].items.insert(.separator(), at: pos + 1)
+        } else {
+            store.config.docks[i].items.append(.separator())
+        }
+    }
+
+    func chooseApps(foldersOnly: Bool = false, _ completion: @escaping @MainActor ([URL]) -> Void) {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseFiles = !foldersOnly
+        panel.canChooseDirectories = true
+        panel.directoryURL = foldersOnly
+            ? FileManager.default.homeDirectoryForCurrentUser
+            : URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Hinzufügen"
+        panel.message = foldersOnly ? "Ordner für das Dock auswählen" : "Apps, Ordner oder Dateien für das Dock auswählen"
+        if panel.runModal() == .OK { completion(panel.urls) }
+    }
+
+    // MARK: Kontextmenüs
+
+    private func itemMenu(dockID: UUID, item: DockItem) -> NSMenu {
+        let menu = NSMenu()
+        let ref = ItemRef(dockID: dockID, itemID: item.id)
+
+        func add(_ title: String, _ action: Selector) {
+            let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = ref
+            menu.addItem(mi)
+        }
+        add("Nach vorne", #selector(moveItemForward(_:)))
+        add("Nach hinten", #selector(moveItemBackward(_:)))
+
+        let others = store.config.docks.filter { $0.id != dockID }
+        if !others.isEmpty {
+            let sub = NSMenu()
+            for other in others {
+                let mi = NSMenuItem(title: other.name, action: #selector(moveItemToDock(_:)), keyEquivalent: "")
+                mi.target = self
+                mi.representedObject = ItemRef(dockID: dockID, itemID: item.id, targetDockID: other.id)
+                sub.addItem(mi)
+            }
+            let parent = NSMenuItem(title: "In anderes Dock verschieben", action: nil, keyEquivalent: "")
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+        menu.addItem(.separator())
+        add("Trennstrich dahinter einfügen", #selector(insertSeparatorAfter(_:)))
+        if !item.isSeparator {
+            add("Im Finder zeigen", #selector(revealItem(_:)))
+        }
+        menu.addItem(.separator())
+        add(item.isSeparator ? "Trennstrich entfernen" : "Aus Dock entfernen", #selector(removeItem(_:)))
+        menu.addItem(.separator())
+        let settings = NSMenuItem(title: "Dock-Einstellungen …", action: #selector(showSettingsForItem(_:)), keyEquivalent: "")
+        settings.target = self
+        settings.representedObject = ref
+        menu.addItem(settings)
+        return menu
+    }
+
+    private func dockMenu(dockID: UUID) -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, state: Bool? = nil) {
+            let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = dockID
+            if let state { mi.state = state ? .on : .off }
+            menu.addItem(mi)
+        }
+        let dock = store.index(of: dockID).map { store.config.docks[$0] }
+
+        add("App hinzufügen …", #selector(addViaPanel(_:)))
+
+        let folderSub = NSMenu()
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let quickFolders: [(String, URL?)] = [
+            ("Dokumente", fm.urls(for: .documentDirectory, in: .userDomainMask).first),
+            ("Downloads", fm.urls(for: .downloadsDirectory, in: .userDomainMask).first),
+            ("Schreibtisch", fm.urls(for: .desktopDirectory, in: .userDomainMask).first),
+            ("Benutzerordner", home)
+        ]
+        for (title, url) in quickFolders {
+            guard let url else { continue }
+            let mi = NSMenuItem(title: title, action: #selector(addQuickFolder(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = [dockID.uuidString, url.path]
+            folderSub.addItem(mi)
+        }
+        folderSub.addItem(.separator())
+        let other = NSMenuItem(title: "Anderer Ordner …", action: #selector(addFolderViaPanel(_:)), keyEquivalent: "")
+        other.target = self
+        other.representedObject = dockID
+        folderSub.addItem(other)
+        let folderParent = NSMenuItem(title: "Ordner hinzufügen", action: nil, keyEquivalent: "")
+        folderParent.submenu = folderSub
+        menu.addItem(folderParent)
+
+        add("Trennstrich hinzufügen", #selector(appendSeparator(_:)))
+        menu.addItem(.separator())
+        add("Ausrichtung wechseln", #selector(toggleOrientation(_:)))
+        add("Immer im Vordergrund", #selector(toggleLevel(_:)), state: dock?.level == .front)
+        menu.addItem(.separator())
+        add("Dock ausblenden", #selector(hideDock(_:)))
+        add("Einstellungen …", #selector(showSettings(_:)))
+        return menu
+    }
+
+    private func locate(_ sender: NSMenuItem) -> (dock: Int, item: Int, ref: ItemRef)? {
+        guard let ref = sender.representedObject as? ItemRef,
+              let d = store.index(of: ref.dockID),
+              let i = store.config.docks[d].items.firstIndex(where: { $0.id == ref.itemID }) else { return nil }
+        return (d, i, ref)
+    }
+
+    @objc private func moveItemForward(_ sender: NSMenuItem) {
+        guard let loc = locate(sender), loc.item > 0 else { return }
+        store.config.docks[loc.dock].items.swapAt(loc.item, loc.item - 1)
+    }
+
+    @objc private func moveItemBackward(_ sender: NSMenuItem) {
+        guard let loc = locate(sender), loc.item < store.config.docks[loc.dock].items.count - 1 else { return }
+        store.config.docks[loc.dock].items.swapAt(loc.item, loc.item + 1)
+    }
+
+    @objc private func moveItemToDock(_ sender: NSMenuItem) {
+        guard let loc = locate(sender),
+              let targetID = loc.ref.targetDockID,
+              let t = store.index(of: targetID) else { return }
+        var docks = store.config.docks
+        let item = docks[loc.dock].items.remove(at: loc.item)
+        if item.isSeparator || !docks[t].items.contains(where: { $0.path == item.path }) {
+            docks[t].items.append(item)
+        }
+        store.config.docks = docks
+    }
+
+    @objc private func insertSeparatorAfter(_ sender: NSMenuItem) {
+        guard let loc = locate(sender) else { return }
+        addSeparator(to: loc.ref.dockID, after: loc.ref.itemID)
+    }
+
+    @objc private func revealItem(_ sender: NSMenuItem) {
+        guard let loc = locate(sender) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([store.config.docks[loc.dock].items[loc.item].url])
+    }
+
+    @objc private func removeItem(_ sender: NSMenuItem) {
+        guard let loc = locate(sender) else { return }
+        store.config.docks[loc.dock].items.remove(at: loc.item)
+    }
+
+    private func dockIndex(_ sender: NSMenuItem) -> Int? {
+        guard let id = sender.representedObject as? UUID else { return nil }
+        return store.index(of: id)
+    }
+
+    @objc private func addViaPanel(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        chooseApps { [weak self] urls in self?.add(urls: urls, to: id) }
+    }
+
+    @objc private func addFolderViaPanel(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        chooseApps(foldersOnly: true) { [weak self] urls in self?.add(urls: urls, to: id) }
+    }
+
+    @objc private func addQuickFolder(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2,
+              let id = UUID(uuidString: pair[0]) else { return }
+        add(urls: [URL(fileURLWithPath: pair[1])], to: id)
+    }
+
+    @objc private func appendSeparator(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        addSeparator(to: id)
+    }
+
+    @objc private func toggleOrientation(_ sender: NSMenuItem) {
+        guard let i = dockIndex(sender) else { return }
+        store.config.docks[i].orientation = store.config.docks[i].orientation == .horizontal ? .vertical : .horizontal
+    }
+
+    @objc private func toggleLevel(_ sender: NSMenuItem) {
+        guard let i = dockIndex(sender) else { return }
+        store.config.docks[i].level = store.config.docks[i].level == .front ? .desktop : .front
+    }
+
+    @objc private func hideDock(_ sender: NSMenuItem) {
+        guard let i = dockIndex(sender) else { return }
+        let dock = store.config.docks[i]
+        if dock.mode == .popup {
+            hidePopup(dock.id)
+        } else {
+            store.config.docks[i].visible = false
+        }
+        sync()
+    }
+
+    @objc private func showSettingsForItem(_ sender: NSMenuItem) {
+        if let ref = sender.representedObject as? ItemRef { SettingsSelection.shared.id = ref.dockID }
+        openSettings?()
+    }
+
+    @objc private func showSettings(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? UUID { SettingsSelection.shared.id = id }
+        openSettings?()
+    }
+}

@@ -1,0 +1,69 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version lesen
+        id: v
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Dost $VERSION"
+
+      - name: Swift-Version
+        run: swift --version
+
+      - name: Bauen (Apple Silicon)
+        run: swift build -c release --arch arm64 2>&1 | tee build.log
+
+      - name: App zusammensetzen
+        run: |
+          BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
+          APP="build/Dost.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp "$BIN_DIR/Dost" "$APP/Contents/MacOS/Dost"
+          cp Info.plist "$APP/Contents/Info.plist"
+          iconutil -c icns Icon/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose "$APP"
+
+      - name: DMG erzeugen
+        run: |
+          V=${{ steps.v.outputs.version }}
+          STAGE="build/dmg"
+          rm -rf "$STAGE" && mkdir -p "$STAGE" Fertig
+          cp -R build/Dost.app "$STAGE/"
+          ln -s /Applications "$STAGE/Programme"
+          cp "Bitte zuerst lesen.txt" "$STAGE/"
+          hdiutil create -volname "Dost $V" -srcfolder "$STAGE" -ov -format UDZO "Fertig/Dost_v$V.dmg"
+          ls -la Fertig
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dost_v${{ steps.v.outputs.version }}
+          path: Fertig/Dost_v${{ steps.v.outputs.version }}.dmg
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.v.outputs.version }}
+          FILE="Fertig/Dost_v$V.dmg"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" "$FILE" --clobber
+          else
+            gh release create "v$V" "$FILE" --title "Dost $V" \
+              --notes "Dost – Dock your Stuff · Version $V. DMG laden, Dost auf „Programme“ ziehen, beim ersten Start einmal „Dennoch öffnen“ (Systemeinstellungen → Datenschutz & Sicherheit). Nur für den privaten Gebrauch."
+          fi

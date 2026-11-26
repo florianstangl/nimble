@@ -1,0 +1,132 @@
+import SwiftUI
+import AppKit
+
+// MARK: - Module (Willkommen + Reiter „Module“)
+
+struct ModuleInfo: Identifiable {
+    let id: String
+    let title: String
+    let symbol: String
+    let text: String
+}
+
+enum ModuleCatalog {
+    static let all: [ModuleInfo] = [
+        ModuleInfo(id: "docks", title: "Docks", symbol: "dock.rectangle",
+                   text: "Zusätzliche Docks für Arbeit, KI oder Admin – fest am Rand, als Stapel oder als Pop-up an der Maus. Jedes Dock mit eigenem Kürzel."),
+        ModuleInfo(id: "clipboard", title: "Zwischenablage", symbol: "doc.on.clipboard",
+                   text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder STRG antippen."),
+        ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
+                   text: "CPU, GPU, RAM, Festplatte und Akku in der Menüleiste, als Kachel auf dem Schreibtisch und in der Systemkonsole."),
+        ModuleInfo(id: "motion", title: "Bewegung", symbol: "computermouse",
+                   text: "Zählt Klicks, Scrollen, Mausweg und Tastenanschläge – nur die Anzahl, nie den Inhalt – mit Tages- und Wochenstatistik.")
+    ]
+}
+
+extension ModulesConfig {
+    func isOn(_ id: String) -> Bool {
+        switch id {
+        case "docks": return docks
+        case "clipboard": return clipboard
+        case "system": return system
+        default: return motion
+        }
+    }
+
+    mutating func set(_ id: String, _ on: Bool) {
+        switch id {
+        case "docks": docks = on
+        case "clipboard": clipboard = on
+        case "system": system = on
+        default: motion = on
+        }
+    }
+}
+
+struct ModuleToggleRow: View {
+    @ObservedObject var store: DockStore
+    let info: ModuleInfo
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: info.symbol)
+                .font(.system(size: 22))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(info.title).font(.headline)
+                Text(info.text)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 10)
+            Toggle("", isOn: Binding(
+                get: { store.config.modules.isOn(info.id) },
+                set: { store.config.modules.set(info.id, $0) }
+            ))
+            .toggleStyle(.switch)
+            .labelsHidden()
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct ModulesSettingsView: View {
+    @ObservedObject var store: DockStore
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(ModuleCatalog.all) { ModuleToggleRow(store: store, info: $0) }
+            } footer: {
+                Text("Ausgeschaltete Module laufen gar nicht – kein Fenster, kein Kürzel, keine Rechenzeit. Deine Einstellungen bleiben erhalten.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Willkommensfenster
+
+struct WelcomeView: View {
+    @ObservedObject var store: DockStore
+    let onDone: @MainActor () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                if let icon = NSApp.applicationIconImage {
+                    Image(nsImage: icon).resizable().frame(width: 64, height: 64)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Willkommen bei Dost").font(.largeTitle.bold())
+                    Text("Dock your Stuff").font(.title3).foregroundStyle(.secondary)
+                }
+            }
+            Text("Wähle aus, was Dost für dich tun soll. Du kannst das jederzeit in den Einstellungen unter „Module“ ändern.")
+                .foregroundStyle(.secondary)
+            VStack(spacing: 10) {
+                ForEach(ModuleCatalog.all) { info in
+                    ModuleToggleRow(store: store, info: info)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.primary.opacity(0.05)))
+                }
+            }
+            HStack {
+                Text("Dost wohnt oben in der Menüleiste.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Los geht’s") { onDone() }
+                    .keyboardShortcut(.defaultAction)
+                    .controlSize(.large)
+            }
+        }
+        .padding(28)
+        .frame(width: 600)
+    }
+}

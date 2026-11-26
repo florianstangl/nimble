@@ -1,0 +1,24 @@
+DOST – Dock your Stuff
+Nur für den privaten Gebrauch.
+
+INSTALLIEREN
+1. Dost.app auf den Ordner „Programme“ (in diesem Fenster) ziehen.
+2. Dost aus „Programme“ starten.
+
+BEIM ALLERERSTEN START erscheint vermutlich: „Dost wurde nicht geöffnet“.
+Das ist normal – die App ist privat gebaut und nicht bei Apple registriert.
+So erlaubst du sie einmalig:
+   • Auf „Fertig“ klicken.
+   • Systemeinstellungen öffnen → „Datenschutz & Sicherheit“ → ganz nach unten scrollen.
+   • Bei „Dost wurde blockiert …“ auf „Dennoch öffnen“ klicken und bestätigen.
+Danach startet Dost ganz normal.
+
+BEDIENEN
+• Beim ersten Start wählst du die Module: Docks, Zwischenablage, Systemwerte, Bewegung.
+• Oben in der Menüleiste erscheint ein Dock-Symbol → „Einstellungen …“
+• Zwischenablage: ⌃⌥V oder STRG kurz antippen. Für direktes Einfügen und #Kürzel
+  braucht Dost die Berechtigung „Bedienungshilfen“ (Systemeinstellungen → Datenschutz & Sicherheit).
+
+UPDATES
+Neue Version als .dmg bekommen → Menüleisten-Symbol → „Update installieren …“
+→ die neue .dmg auswählen → fertig. Dost startet von selbst neu.

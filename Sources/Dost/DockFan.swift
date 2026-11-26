@@ -1,0 +1,432 @@
+import AppKit
+
+/// Anordnungen eines Fächer-Docks
+enum FanArrangement: Equatable {
+    case row(horizontal: Bool)      // aufgefächert in einer Reihe
+    case pile(horizontal: Bool)     // eingeklappt als Stapel
+    case single                     // eingeklappt zu einem neutralen Symbol
+    case radial                     // rund um die Mitte aufgefächert
+}
+
+/// Ergebnis einer Layout-Berechnung
+struct FanLayout {
+    var size: NSSize
+    var frames: [NSRect]
+    var rotations: [CGFloat]
+    var alphas: [CGFloat]
+    var handleFrame: NSRect
+    var handleAlpha: CGFloat
+}
+
+/// Hält dieselben Symbole in allen Anordnungen – so können sie weich von einer in die andere gleiten.
+final class FanView: NSView {
+    private(set) var entries: [NSView] = []
+    let handle = DockHandleView(frame: .zero)
+    private(set) var arrangement: FanArrangement = .row(horizontal: true)
+
+    var iconSize: CGFloat = 48
+    var spacing: CGFloat = 6
+    var padding: CGFloat = 6
+    /// Kreis-Radius, 0 = automatisch
+    var radiusOverride: CGFloat = 0
+
+    private var settled: FanLayout?
+    private var settledOffset = NSPoint.zero
+    private var hovered: IconView?
+    private let nameLabel = NSTextField(labelWithString: "")
+    private let namePill = NSView()
+    private var trackingArea: NSTrackingArea?
+    private var clearHoverTask: Task<Void, Never>?
+    /// Zusammengeklappt liegt am Ende (rechts/unten): dann liegt das letzte Symbol oben auf dem Stapel
+    var anchorEnd = false {
+        didSet { orderSubviewsForPile() }
+    }
+    /// Name des Docks unter dem zusammengeklappten Stapel/Knopf (nil = nicht anzeigen)
+    var title: String? {
+        didSet {
+            titleLabel.stringValue = title ?? ""
+        }
+    }
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let titleHeight: CGFloat = 16
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    var isLinear: Bool {
+        if case .row = arrangement { return true }
+        return false
+    }
+
+    convenience init(entries: [NSView], iconSize: CGFloat, spacing: CGFloat, padding: CGFloat) {
+        self.init(frame: .zero)
+        wantsLayer = true
+        self.iconSize = iconSize
+        self.spacing = spacing
+        self.padding = padding
+        self.entries = entries
+        addSubview(handle)
+        namePill.wantsLayer = true
+        namePill.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.62).cgColor
+        namePill.alphaValue = 0
+        addSubview(namePill)
+        nameLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        nameLabel.textColor = .white
+        nameLabel.alignment = .center
+        nameLabel.maximumNumberOfLines = 2
+        nameLabel.lineBreakMode = .byTruncatingTail
+        namePill.addSubview(nameLabel)
+        titleLabel.font = .systemFont(ofSize: 10, weight: .semibold)
+        titleLabel.textColor = .secondaryLabelColor
+        titleLabel.alignment = .center
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.alphaValue = 0
+        addSubview(titleLabel)
+        // in umgekehrter Reihenfolge einfügen: das erste Symbol liegt beim Stapel obenauf
+        for view in entries.reversed() {
+            view.removeConstraints(view.constraints)
+            view.translatesAutoresizingMaskIntoConstraints = true
+            view.wantsLayer = true
+            addSubview(view)
+        }
+        orderSubviewsForPile()
+    }
+
+    /// Reihenfolge der Ebenen: Was beim Stapel oben liegen soll, kommt zuletzt
+    private func orderSubviewsForPile() {
+        let ordered = anchorEnd ? entries : Array(entries.reversed())
+        for view in ordered {
+            view.removeFromSuperview()
+            addSubview(view, positioned: .below, relativeTo: namePill)
+        }
+    }
+
+    // MARK: Maus im Kreis: Auswahl über den Winkel (stabil, kein Hin- und Herspringen)
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard isRadial, let layout = settled else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
+        let distance = hypot(p.x - center.x, p.y - center.y)
+        let icons = iconIndices
+        guard !icons.isEmpty else { return }
+        // In der Mitte nichts auswählen – dort steht der Name
+        if distance < iconSize * 0.55 { scheduleClearHover(); return }
+        var angle = atan2(p.y - center.y, p.x - center.x) + .pi / 2
+        if angle < 0 { angle += 2 * .pi }
+        let step = 2 * .pi / CGFloat(icons.count)
+        let rank = Int(((angle + step / 2) / step).rounded(.down)) % icons.count
+        if let icon = entries[icons[rank]] as? IconView, icon !== hovered {
+            setHovered(icon)
+        } else {
+            clearHoverTask?.cancel()
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if isRadial { scheduleClearHover() }
+    }
+
+    private func scheduleClearHover() {
+        guard hovered != nil else { return }
+        clearHoverTask?.cancel()
+        clearHoverTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.setHovered(nil)
+        }
+    }
+
+    // MARK: Hervorheben im Kreis
+
+    private var isRadial: Bool { arrangement == .radial }
+
+    private func setHovered(_ icon: IconView?) {
+        clearHoverTask?.cancel()
+        guard isRadial, let layout = settled else { return }
+        hovered = icon
+        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
+        if let item = icon?.item {
+            nameLabel.stringValue = item.name
+            let font = nameLabel.font ?? .systemFont(ofSize: 11)
+            let textWidth = (item.name as NSString).size(withAttributes: [.font: font]).width
+            let maxW = max(70, layout.size.width - iconSize * 2.4)
+            let w = min(textWidth + 20, maxW)
+            namePill.frame = NSRect(x: center.x - w / 2, y: center.y - 11, width: w, height: 22)
+            namePill.layer?.cornerRadius = 11
+            nameLabel.frame = NSRect(x: 8, y: 3, width: w - 16, height: 16)
+        }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.allowsImplicitAnimation = true
+            for (i, view) in entries.enumerated() {
+                let base = layout.frames[i].offsetBy(dx: settledOffset.x, dy: settledOffset.y)
+                var target = base
+                if view === hovered {
+                    // größer und ein Stück nach außen
+                    let dx = base.midX - center.x, dy = base.midY - center.y
+                    let len = max(hypot(dx, dy), 1)
+                    let grow = iconSize * 0.16
+                    target = base.insetBy(dx: -grow, dy: -grow * (base.height / base.width))
+                        .offsetBy(dx: dx / len * 7, dy: dy / len * 7)
+                }
+                view.animator().frame = target
+            }
+            handle.animator().alphaValue = hovered == nil ? layout.handleAlpha : 0
+            namePill.animator().alphaValue = hovered == nil ? 0 : 1
+        }
+    }
+
+    /// Einfügeposition im Kreis: Winkel der Maus um die Mitte → Platz zwischen den Symbolen
+    func radialInsertion(at point: NSPoint) -> (index: Int, marker: NSPoint)? {
+        guard isRadial, let layout = settled else { return nil }
+        let icons = iconIndices
+        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
+        var angle = atan2(point.y - center.y, point.x - center.x) + .pi / 2
+        if angle < 0 { angle += 2 * .pi }
+        let count = max(icons.count, 1)
+        let step = 2 * .pi / CGFloat(count)
+        // Rang = Anzahl der Symbole, deren Winkel vor der Maus liegt (im Uhrzeigersinn ab oben)
+        let rank = min(Int((angle / step).rounded(.up)), icons.count)
+        let index = rank < icons.count ? icons[rank] : entries.count
+        // Markierung genau zwischen den beiden Nachbarn
+        let markerAngle = -CGFloat.pi / 2 + step * (CGFloat(rank) - 0.5)
+        let r = radius(for: icons.count)
+        let marker = NSPoint(x: center.x + cos(markerAngle) * r, y: center.y + sin(markerAngle) * r)
+        return (index, marker)
+    }
+
+    private func radius(for count: Int) -> CGFloat {
+        if radiusOverride > 0 { return radiusOverride }
+        return max(iconSize * 0.95, CGFloat(max(count, 1)) * (iconSize + spacing + 4) / (2 * .pi))
+    }
+
+    private func entrySize(_ view: NSView, horizontal: Bool) -> NSSize {
+        if view is SeparatorView {
+            return horizontal ? NSSize(width: 9, height: iconSize) : NSSize(width: iconSize, height: 9)
+        }
+        return NSSize(width: iconSize, height: iconSize + IconView.dotSpace)
+    }
+
+    private var iconIndices: [Int] {
+        entries.indices.filter { !(entries[$0] is SeparatorView) }
+    }
+
+    /// Größe und Positionen für eine Anordnung
+    func layout(for arrangement: FanArrangement) -> FanLayout {
+        let n = entries.count
+        var frames = Array(repeating: NSRect.zero, count: n)
+        var rotations = Array(repeating: CGFloat(0), count: n)
+        var alphas = Array(repeating: CGFloat(1), count: n)
+        let cellH = iconSize + IconView.dotSpace
+
+        switch arrangement {
+        case .row(let horizontal):
+            var x = padding, y = padding
+            var maxW: CGFloat = 0, maxH: CGFloat = 0
+            for (i, view) in entries.enumerated() {
+                let s = entrySize(view, horizontal: horizontal)
+                if horizontal {
+                    frames[i] = NSRect(x: x, y: padding + (cellH - s.height) / 2 * (view is SeparatorView ? 0 : 1), width: s.width, height: s.height)
+                    x += s.width + spacing
+                    maxH = max(maxH, s.height)
+                } else {
+                    frames[i] = NSRect(x: padding + (iconSize - s.width) / 2, y: y, width: s.width, height: s.height)
+                    y += s.height + spacing
+                    maxW = max(maxW, s.width)
+                }
+            }
+            let size = horizontal
+                ? NSSize(width: max(x - spacing, padding) + padding, height: max(maxH, cellH) + padding * 2)
+                : NSSize(width: max(maxW, iconSize) + padding * 2, height: max(y - spacing, padding) + padding)
+            let handleFrame = NSRect(x: padding, y: padding, width: iconSize, height: iconSize)
+            return FanLayout(size: size, frames: frames, rotations: rotations, alphas: alphas,
+                             handleFrame: handleFrame, handleAlpha: 0)
+
+        case .pile(let horizontal):
+            let icons = iconIndices
+            let k = min(4, icons.count)
+            let offset = iconSize * 0.16
+            let tilt: [CGFloat] = [-8, 6, -4, 9]
+            let spread = offset * CGFloat(max(k - 1, 0))
+            let width = padding * 2 + iconSize + (horizontal ? spread : 0) + iconSize * 0.12
+            let height = padding * 2 + cellH + (horizontal ? 0 : spread) + iconSize * 0.08 + (title != nil ? titleHeight : 0)
+            for (i, _) in entries.enumerated() { alphas[i] = 0 }
+            let pileOrder = anchorEnd ? Array(icons.reversed()) : icons
+            for (rank, idx) in pileOrder.enumerated() {
+                let r = CGFloat(min(rank, max(k - 1, 0)))
+                frames[idx] = NSRect(x: padding + iconSize * 0.06 + (horizontal ? offset * r : 0),
+                                     y: padding + iconSize * 0.04 + (horizontal ? 0 : offset * r),
+                                     width: iconSize, height: cellH)
+                rotations[idx] = rank < k ? tilt[rank % tilt.count] : 0
+                alphas[idx] = rank < k ? 1 : 0
+            }
+            for i in entries.indices where entries[i] is SeparatorView {
+                frames[i] = NSRect(x: padding, y: padding, width: 1, height: 1)
+            }
+            return FanLayout(size: NSSize(width: width, height: height), frames: frames, rotations: rotations,
+                             alphas: alphas, handleFrame: NSRect(x: padding, y: padding, width: iconSize, height: iconSize),
+                             handleAlpha: 0)
+
+        case .single:
+            let h = max(26, iconSize * 0.72)
+            let titleExtra: CGFloat = title != nil ? titleHeight : 0
+            let size = NSSize(width: max(h + padding * 2, title != nil ? 70 : 0), height: h + padding * 2 + titleExtra)
+            let center = NSPoint(x: size.width / 2, y: padding + h / 2)
+            for i in entries.indices {
+                let s = entrySize(entries[i], horizontal: true)
+                frames[i] = NSRect(x: center.x - s.width / 2, y: center.y - s.height / 2, width: s.width, height: s.height)
+                alphas[i] = 0
+                rotations[i] = 0
+            }
+            return FanLayout(size: size, frames: frames, rotations: rotations, alphas: alphas,
+                             handleFrame: NSRect(x: center.x - h / 2, y: padding, width: h, height: h), handleAlpha: 1)
+
+        case .radial:
+            let icons = iconIndices
+            let count = max(icons.count, 1)
+            let radius = self.radius(for: count)
+            let side = (radius + iconSize / 2 + IconView.dotSpace + padding) * 2
+            let center = NSPoint(x: side / 2, y: side / 2)
+            for i in entries.indices {
+                let s = entrySize(entries[i], horizontal: true)
+                frames[i] = NSRect(x: center.x - s.width / 2, y: center.y - s.height / 2, width: s.width, height: s.height)
+                alphas[i] = 0
+            }
+            for (rank, idx) in icons.enumerated() {
+                // oben beginnen, im Uhrzeigersinn
+                let angle = -CGFloat.pi / 2 + 2 * .pi * CGFloat(rank) / CGFloat(count)
+                let cx = center.x + cos(angle) * radius
+                let cy = center.y + sin(angle) * radius
+                frames[idx] = NSRect(x: cx - iconSize / 2, y: cy - cellH / 2, width: iconSize, height: cellH)
+                alphas[idx] = 1
+            }
+            let h = max(22, iconSize * 0.5)
+            return FanLayout(size: NSSize(width: side, height: side), frames: frames, rotations: rotations,
+                             alphas: alphas, handleFrame: NSRect(x: center.x - h / 2, y: center.y - h / 2, width: h, height: h),
+                             handleAlpha: 0.9)
+        }
+    }
+
+    /// Wendet eine Anordnung an. `offset` verschiebt alles (für Animationen in einem größeren Fenster).
+    /// Längste zusätzliche Verzögerung beim gestaffelten Aus-/Einrollen
+    static let maxStagger: TimeInterval = 0.22
+
+    func apply(_ arrangement: FanArrangement, offset: NSPoint = .zero, animated: Bool, duration: TimeInterval = 0.28) {
+        let previous = self.arrangement
+        self.arrangement = arrangement
+        let l = layout(for: arrangement)
+        settled = l
+        settledOffset = offset
+        hovered = nil
+        namePill.alphaValue = 0
+
+        // Mode für die Symbole: zusammengeklappt → Ziehen bewegt das Dock, Klick klappt auf
+        let collapsed: Bool
+        switch arrangement {
+        case .pile, .single: collapsed = true
+        default: collapsed = false
+        }
+        for case let icon as IconView in entries { icon.collapsedMode = collapsed }
+
+        // Aus dem Stapel heraus (oder hinein): nacheinander, beginnend am Ankerende
+        var delays = Array(repeating: TimeInterval(0), count: entries.count)
+        let isPile: (FanArrangement) -> Bool = { if case .pile = $0 { return true } else { return false } }
+        if animated, isPile(previous) != isPile(arrangement), case .row = (isPile(arrangement) ? previous : arrangement) {
+            let order = anchorEnd ? Array(entries.indices.reversed()) : Array(entries.indices)
+            let step = Self.maxStagger / Double(max(order.count - 1, 1))
+            for (rank, idx) in order.enumerated() {
+                // Aufklappen: nächstes Symbol zuerst. Zuklappen: entferntestes zuerst.
+                delays[idx] = isPile(arrangement) ? Double(order.count - 1 - rank) * step : Double(rank) * step
+            }
+        }
+
+        let change = {
+            for (i, view) in self.entries.enumerated() {
+                let f = l.frames[i].offsetBy(dx: offset.x, dy: offset.y)
+                if animated && delays[i] > 0 {
+                    let alpha = l.alphas[i], tilt = l.rotations[i], delay = delays[i]
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                        NSAnimationContext.runAnimationGroup { ctx in
+                            ctx.duration = duration
+                            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.2, 1.0)
+                            ctx.allowsImplicitAnimation = true
+                            view.animator().frame = f
+                            view.animator().alphaValue = alpha
+                            (view as? IconView)?.animator().tilt = tilt
+                        }
+                    }
+                } else if animated {
+                    view.animator().frame = f
+                    view.animator().alphaValue = l.alphas[i]
+                    (view as? IconView)?.animator().tilt = l.rotations[i]
+                } else {
+                    view.frame = f
+                    view.alphaValue = l.alphas[i]
+                    (view as? IconView)?.tilt = l.rotations[i]
+                }
+            }
+            let hf = l.handleFrame.offsetBy(dx: offset.x, dy: offset.y)
+            let showTitle: Bool
+            switch arrangement {
+            case .pile, .single: showTitle = self.title != nil
+            default: showTitle = false
+            }
+            let tf = NSRect(x: offset.x + 2, y: offset.y + l.size.height - self.padding - self.titleHeight + 2,
+                            width: l.size.width - 4, height: self.titleHeight)
+            self.titleLabel.frame = tf
+            if animated {
+                self.titleLabel.animator().alphaValue = showTitle ? 1 : 0
+            } else {
+                self.titleLabel.alphaValue = showTitle ? 1 : 0
+            }
+            if animated {
+                self.handle.animator().frame = hf
+                self.handle.animator().alphaValue = l.handleAlpha
+            } else {
+                self.handle.frame = hf
+                self.handle.alphaValue = l.handleAlpha
+            }
+        }
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = duration
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.2, 1.0)   // sanft an- und auslaufend
+                ctx.allowsImplicitAnimation = true
+                change()
+            }
+        } else {
+            change()
+        }
+    }
+
+    /// Alle Symbole unsichtbar in die Mitte setzen (Startpunkt für das runde Aufspringen)
+    func burstFromCenter() {
+        let c = NSPoint(x: bounds.midX, y: bounds.midY)
+        for view in entries {
+            let s = view.frame.size
+            view.frame = NSRect(x: c.x - s.width / 2, y: c.y - s.height / 2, width: s.width, height: s.height)
+            view.alphaValue = 0
+            (view as? IconView)?.tilt = 0
+        }
+    }
+
+    /// Verschiebt alle Elemente ohne Animation (wenn sich das Fenster unter ihnen verschiebt)
+    func shiftAll(by delta: NSPoint) {
+        for view in entries {
+            view.setFrameOrigin(NSPoint(x: view.frame.origin.x + delta.x, y: view.frame.origin.y + delta.y))
+        }
+        handle.setFrameOrigin(NSPoint(x: handle.frame.origin.x + delta.x, y: handle.frame.origin.y + delta.y))
+    }
+}

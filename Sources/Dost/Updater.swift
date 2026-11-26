@@ -1,0 +1,186 @@
+import AppKit
+import UniformTypeIdentifiers
+
+/// Einfaches Update: Datei auswählen (.dmg, .zip oder .app) → prüfen → ersetzen → neu starten.
+@MainActor
+enum Updater {
+    static var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+    static var currentBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+    }
+    static var versionLine: String {
+        "Dost – Dock your Stuff · Version \(currentVersion) · Nur für den privaten Gebrauch"
+    }
+
+    private enum UpdateError: LocalizedError {
+        case message(String)
+        var errorDescription: String? {
+            if case .message(let text) = self { return text }
+            return nil
+        }
+    }
+
+    // MARK: Ablauf
+
+    static func chooseAndInstall() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = "Dost aktualisieren"
+        panel.message = "Wähle die neue Dost-Datei aus, z. B. „Dost_v0.7.dmg“."
+        panel.prompt = "Installieren"
+        panel.allowedContentTypes = [.diskImage, .zip, .applicationBundle]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        install(from: url)
+    }
+
+    static func install(from url: URL) {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("DostUpdate-\(UUID().uuidString)")
+        var mountPoint: URL?
+
+        func cleanUp() {
+            if let mountPoint { run("/usr/bin/hdiutil", ["detach", mountPoint.path, "-quiet", "-force"]) }
+            try? fm.removeItem(at: work)
+        }
+
+        do {
+            try fm.createDirectory(at: work, withIntermediateDirectories: true)
+
+            // 1. Neue App finden
+            var sourceApp: URL?
+            switch url.pathExtension.lowercased() {
+            case "dmg":
+                let mp = work.appendingPathComponent("mnt")
+                try fm.createDirectory(at: mp, withIntermediateDirectories: true)
+                guard run("/usr/bin/hdiutil", ["attach", url.path, "-nobrowse", "-readonly",
+                                               "-noautoopen", "-mountpoint", mp.path]) == 0 else {
+                    throw UpdateError.message("Die DMG-Datei ließ sich nicht öffnen.")
+                }
+                mountPoint = mp
+                sourceApp = findApp(in: mp)
+            case "zip":
+                let unzipped = work.appendingPathComponent("zip")
+                guard run("/usr/bin/ditto", ["-x", "-k", url.path, unzipped.path]) == 0 else {
+                    throw UpdateError.message("Die ZIP-Datei ließ sich nicht entpacken.")
+                }
+                sourceApp = findApp(in: unzipped)
+                if sourceApp == nil && containsSourceCode(unzipped) {
+                    throw UpdateError.message("Diese ZIP enthält den Quellcode, keine fertige App.\n\nLade die fertige DMG von GitHub (Releases) oder bau sie mit build.sh. Danach liegt die fertige DMG im Ordner „Fertig“ – die kannst du hier auswählen.")
+                }
+            case "app":
+                sourceApp = url
+            default:
+                break
+            }
+
+            guard let app = sourceApp else {
+                throw UpdateError.message("In der Datei wurde keine Dost-App gefunden.")
+            }
+
+            // 2. Prüfen, ob es wirklich Dost ist
+            guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any],
+                  info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
+                throw UpdateError.message("Das ist keine Dost-App.")
+            }
+            let newVersion = info["CFBundleShortVersionString"] as? String ?? "?"
+            let newBuild = Int(info["CFBundleVersion"] as? String ?? "") ?? 0
+            let oldBuild = Int(currentBuild) ?? 0
+
+            // 3. Nachfragen
+            let alert = NSAlert()
+            if newBuild > oldBuild {
+                alert.messageText = "Dost \(newVersion) installieren?"
+            } else if newBuild == oldBuild {
+                alert.messageText = "Version \(newVersion) ist bereits installiert. Trotzdem neu installieren?"
+            } else {
+                alert.messageText = "Ältere Version \(newVersion) installieren?"
+            }
+            alert.informativeText = "Installiert: \(currentVersion)\nAusgewählt: \(newVersion)\n\nDost startet danach automatisch neu. Deine Docks und Einstellungen bleiben erhalten."
+            alert.addButton(withTitle: "Installieren")
+            alert.addButton(withTitle: "Abbrechen")
+            guard alert.runModal() == .alertFirstButtonReturn else {
+                cleanUp()
+                return
+            }
+
+            // 4. Neben die laufende App kopieren und austauschen
+            let target = Bundle.main.bundleURL
+            let staged = target.deletingLastPathComponent().appendingPathComponent(".Dost-Update.app")
+            try? fm.removeItem(at: staged)
+            do {
+                try fm.copyItem(at: app, to: staged)
+            } catch {
+                throw UpdateError.message("Keine Schreibrechte für „\(target.deletingLastPathComponent().path)“.\n\n\(error.localizedDescription)")
+            }
+            run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", staged.path])   // keine Gatekeeper-Warnung beim Neustart
+            _ = try fm.replaceItemAt(target, withItemAt: staged)
+            cleanUp()
+
+            // 5. Neu starten
+            relaunch(target)
+        } catch {
+            cleanUp()
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Update nicht möglich"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    // MARK: Hilfsfunktionen
+
+    private static func findApp(in folder: URL) -> URL? {
+        let fm = FileManager.default
+        guard let en = fm.enumerator(at: folder, includingPropertiesForKeys: nil,
+                                     options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return nil }
+        for case let url as URL in en {
+            if url.pathExtension == "app" {
+                let plist = url.appendingPathComponent("Contents/Info.plist")
+                if let info = NSDictionary(contentsOf: plist),
+                   info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier {
+                    return url
+                }
+                en.skipDescendants()
+            } else if en.level > 3 {
+                en.skipDescendants()
+            }
+        }
+        return nil
+    }
+
+    private static func containsSourceCode(_ folder: URL) -> Bool {
+        guard let en = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return false }
+        for case let url as URL in en where url.lastPathComponent == "Package.swift" { return true }
+        return false
+    }
+
+    @discardableResult
+    private static func run(_ tool: String, _ arguments: [String]) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        } catch {
+            return -1
+        }
+    }
+
+    private static func relaunch(_ appURL: URL) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", appURL.path]
+        try? process.run()
+        NSApp.terminate(nil)
+    }
+}

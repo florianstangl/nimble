@@ -1,0 +1,423 @@
+import Foundation
+import Carbon
+
+enum DockOrientation: String, Codable, CaseIterable, Identifiable {
+    case horizontal, vertical
+    var id: String { rawValue }
+    var label: String { self == .horizontal ? "Waagerecht" : "Senkrecht" }
+}
+
+enum DockMode: String, Codable, CaseIterable, Identifiable {
+    case pinned, popup
+    var id: String { rawValue }
+    var label: String { self == .pinned ? "Fest platziert" : "Pop-up an der Maus" }
+}
+
+enum DockLevel: String, Codable, CaseIterable, Identifiable {
+    case front, desktop
+    var id: String { rawValue }
+    var label: String { self == .front ? "Immer im Vordergrund" : "Auf dem Schreibtisch (hinter Fenstern)" }
+}
+
+enum DockCollapse: String, Codable, CaseIterable, Identifiable {
+    case never, icon, stack
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .never: return "Nie"
+        case .icon: return "Zu einem neutralen Symbol"
+        case .stack: return "Als Stapel (fächert beim Drüberfahren auf)"
+        }
+    }
+}
+
+enum DockExpand: String, Codable, CaseIterable, Identifiable {
+    case line, radial
+    var id: String { rawValue }
+    var label: String { self == .line ? "In einer Reihe" : "Rund um die Mitte (kürzeste Mauswege)" }
+}
+
+/// Wo das eingeklappte Dock liegt – das Auffächern geht in die andere Richtung
+enum DockAnchor: String, Codable, CaseIterable, Identifiable {
+    case start, end
+    var id: String { rawValue }
+    func label(horizontal: Bool) -> String {
+        switch (self, horizontal) {
+        case (.start, true): return "Links (fächert nach rechts auf)"
+        case (.end, true): return "Rechts (fächert nach links auf)"
+        case (.start, false): return "Oben (fächert nach unten auf)"
+        case (.end, false): return "Unten (fächert nach oben auf)"
+        }
+    }
+}
+
+enum DockBackground: String, Codable, CaseIterable, Identifiable {
+    case liquidGlass, frosted, dark, solid, none
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .liquidGlass: return "Liquid Glass"
+        case .frosted: return "Milchglas (hell/dunkel automatisch)"
+        case .dark: return "Dunkles Glas"
+        case .solid: return "Einfarbig"
+        case .none: return "Unsichtbar (nur Symbole)"
+        }
+    }
+}
+
+// MARK: - Tastenkürzel
+
+struct HotKeyCombo: Codable, Equatable {
+    var keyCode: Int
+    var modifiers: Int      // Carbon-Modifier (controlKey, optionKey, shiftKey, cmdKey)
+    var keyLabel: String
+
+    var display: String {
+        var s = ""
+        if modifiers & controlKey != 0 { s += "⌃" }
+        if modifiers & optionKey != 0 { s += "⌥" }
+        if modifiers & shiftKey != 0 { s += "⇧" }
+        if modifiers & cmdKey != 0 { s += "⌘" }
+        return s + keyLabel
+    }
+
+    static let digitKeyCodes: [Int] = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
+                                       kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
+
+    /// ⌃⌥1 … ⌃⌥9
+    static func controlOptionDigit(_ n: Int) -> HotKeyCombo? {
+        guard (1...9).contains(n) else { return nil }
+        return HotKeyCombo(keyCode: digitKeyCodes[n - 1], modifiers: controlKey | optionKey, keyLabel: "\(n)")
+    }
+
+    static let toggleAllDefault = HotKeyCombo(keyCode: kVK_ANSI_0, modifiers: controlKey | optionKey, keyLabel: "0")
+}
+
+// MARK: - Inhalt eines Docks
+
+enum DockItemKind: String, Codable {
+    case item, separator
+}
+
+struct DockItem: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var kind: DockItemKind = .item
+    var path: String = ""
+
+    init(path: String) {
+        self.path = path
+    }
+
+    static func separator() -> DockItem {
+        var s = DockItem(path: "")
+        s.kind = .separator
+        return s
+    }
+
+    enum CodingKeys: String, CodingKey { case id, kind, path }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decodeIfPresent(DockItemKind.self, forKey: .kind) ?? .item
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+    }
+
+    var isSeparator: Bool { kind == .separator }
+    var url: URL { URL(fileURLWithPath: path) }
+    var name: String { isSeparator ? "Trennstrich" : url.deletingPathExtension().lastPathComponent }
+    var exists: Bool { isSeparator || FileManager.default.fileExists(atPath: path) }
+    var isApp: Bool { url.pathExtension == "app" }
+    var isFolder: Bool {
+        guard !isSeparator, !isApp else { return false }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+    }
+}
+
+// MARK: - Design (Größe & Aussehen) – pro Dock oder global für alle
+
+struct DockStyle: Codable, Equatable {
+    var iconSize: Double = 48
+    var iconZoom: Double = 1.15      // vergrößert das Symbol innerhalb seines Platzes
+    var padding: Double = 6
+    var spacing: Double = 6
+    var showTitle: Bool = false
+    var background: DockBackground = .liquidGlass
+    var backgroundOpacity: Double = 1.0
+    var tintHex: String = "#FFFFFF"
+    var tintStrength: Double = 0.0
+    var cornerRadius: Double = 18
+    var border: Bool = false
+    var shadow: Bool = false
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case iconSize, iconZoom, padding, spacing, showTitle
+        case background, backgroundOpacity, tintHex, tintStrength, cornerRadius, border, shadow
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = DockStyle()
+        iconSize = try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? d.iconSize
+        iconZoom = try c.decodeIfPresent(Double.self, forKey: .iconZoom) ?? d.iconZoom
+        padding = try c.decodeIfPresent(Double.self, forKey: .padding) ?? d.padding
+        spacing = try c.decodeIfPresent(Double.self, forKey: .spacing) ?? d.spacing
+        showTitle = try c.decodeIfPresent(Bool.self, forKey: .showTitle) ?? d.showTitle
+        background = try c.decodeIfPresent(DockBackground.self, forKey: .background) ?? d.background
+        backgroundOpacity = try c.decodeIfPresent(Double.self, forKey: .backgroundOpacity) ?? d.backgroundOpacity
+        tintHex = try c.decodeIfPresent(String.self, forKey: .tintHex) ?? d.tintHex
+        tintStrength = try c.decodeIfPresent(Double.self, forKey: .tintStrength) ?? d.tintStrength
+        cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? d.cornerRadius
+        border = try c.decodeIfPresent(Bool.self, forKey: .border) ?? d.border
+        shadow = try c.decodeIfPresent(Bool.self, forKey: .shadow) ?? d.shadow
+    }
+}
+
+// MARK: - Ein Dock
+
+struct DockConfig: Codable, Identifiable {
+    var id: UUID = UUID()
+    var name: String
+    var items: [DockItem] = []
+    var orientation: DockOrientation = .horizontal
+    var mode: DockMode = .pinned
+    var level: DockLevel = .front
+    var hotKey: HotKeyCombo? = nil
+    var visible: Bool = true
+    var useGlobalStyle: Bool = true
+    var style = DockStyle()
+    var collapse: DockCollapse = .never
+    var expand: DockExpand = .line
+    var anchor: DockAnchor = .start
+    var radius: Double = 0              // Kreis-Radius in pt, 0 = automatisch
+    var symbolHex: String = "#3B82F6"
+
+    /// Obere linke Ecke in globalen Bildschirmkoordinaten
+    var originX: Double? = nil
+    var originY: Double? = nil
+
+    init(name: String, items: [DockItem] = []) {
+        self.name = name
+        self.items = items
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, items, orientation, mode, level, hotKey, visible, useGlobalStyle, style, collapse, expand, anchor, radius, symbolHex, originX, originY
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = DockConfig(name: "Dock")
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
+        items = try c.decodeIfPresent([DockItem].self, forKey: .items) ?? []
+        orientation = try c.decodeIfPresent(DockOrientation.self, forKey: .orientation) ?? d.orientation
+        mode = try c.decodeIfPresent(DockMode.self, forKey: .mode) ?? d.mode
+        level = try c.decodeIfPresent(DockLevel.self, forKey: .level) ?? d.level
+        hotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey)
+        visible = try c.decodeIfPresent(Bool.self, forKey: .visible) ?? d.visible
+        useGlobalStyle = try c.decodeIfPresent(Bool.self, forKey: .useGlobalStyle) ?? true
+        collapse = try c.decodeIfPresent(DockCollapse.self, forKey: .collapse) ?? .never
+        expand = try c.decodeIfPresent(DockExpand.self, forKey: .expand) ?? .line
+        anchor = try c.decodeIfPresent(DockAnchor.self, forKey: .anchor) ?? .start
+        radius = try c.decodeIfPresent(Double.self, forKey: .radius) ?? 0
+        symbolHex = try c.decodeIfPresent(String.self, forKey: .symbolHex) ?? "#3B82F6"
+        originX = try c.decodeIfPresent(Double.self, forKey: .originX)
+        originY = try c.decodeIfPresent(Double.self, forKey: .originY)
+        if let saved = try c.decodeIfPresent(DockStyle.self, forKey: .style) {
+            style = saved
+        } else {
+            // Version 0.2 hat die Design-Werte direkt im Dock gespeichert
+            style = try DockStyle(from: decoder)
+        }
+    }
+}
+
+// MARK: - Systemwerte (Menüleiste, Kachel) und Bewegungs-Tracker
+
+struct StatsConfig: Codable {
+    var menuBar: Bool = true
+    var showCPU: Bool = true
+    var showGPU: Bool = true
+    var showRAM: Bool = true
+    var showDisk: Bool = true
+    var showBattery: Bool = true
+    var colorful: Bool = false
+    var consoleColorful: Bool = true
+    var consoleSpeed: Double = 8          // Zeilen pro Sekunde
+    var tileVisible: Bool = false
+    var tileLevel: DockLevel = .front
+    var tileX: Double? = nil
+    var tileY: Double? = nil
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case menuBar, showCPU, showGPU, showRAM, showDisk, showBattery, colorful, consoleColorful, consoleSpeed
+        case tileVisible, tileLevel, tileX, tileY
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = StatsConfig()
+        menuBar = try c.decodeIfPresent(Bool.self, forKey: .menuBar) ?? d.menuBar
+        showCPU = try c.decodeIfPresent(Bool.self, forKey: .showCPU) ?? d.showCPU
+        showGPU = try c.decodeIfPresent(Bool.self, forKey: .showGPU) ?? d.showGPU
+        showRAM = try c.decodeIfPresent(Bool.self, forKey: .showRAM) ?? d.showRAM
+        showDisk = try c.decodeIfPresent(Bool.self, forKey: .showDisk) ?? d.showDisk
+        showBattery = try c.decodeIfPresent(Bool.self, forKey: .showBattery) ?? d.showBattery
+        colorful = try c.decodeIfPresent(Bool.self, forKey: .colorful) ?? d.colorful
+        consoleColorful = try c.decodeIfPresent(Bool.self, forKey: .consoleColorful) ?? d.consoleColorful
+        consoleSpeed = try c.decodeIfPresent(Double.self, forKey: .consoleSpeed) ?? d.consoleSpeed
+        tileVisible = try c.decodeIfPresent(Bool.self, forKey: .tileVisible) ?? d.tileVisible
+        tileLevel = try c.decodeIfPresent(DockLevel.self, forKey: .tileLevel) ?? d.tileLevel
+        tileX = try c.decodeIfPresent(Double.self, forKey: .tileX)
+        tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
+    }
+}
+
+struct TrackerConfig: Codable {
+    var enabled: Bool = true
+    var countKeys: Bool = true
+    var tileVisible: Bool = false
+    var tileX: Double? = nil
+    var tileY: Double? = nil
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey { case enabled, countKeys, tileVisible, tileX, tileY }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        countKeys = try c.decodeIfPresent(Bool.self, forKey: .countKeys) ?? true
+        tileVisible = try c.decodeIfPresent(Bool.self, forKey: .tileVisible) ?? false
+        tileX = try c.decodeIfPresent(Double.self, forKey: .tileX)
+        tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
+    }
+}
+
+// MARK: - Module
+
+struct ModulesConfig: Codable, Equatable {
+    var docks: Bool = true
+    var system: Bool = true
+    var motion: Bool = true
+    var clipboard: Bool = true
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey { case docks, system, motion, clipboard }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        docks = try c.decodeIfPresent(Bool.self, forKey: .docks) ?? true
+        system = try c.decodeIfPresent(Bool.self, forKey: .system) ?? true
+        motion = try c.decodeIfPresent(Bool.self, forKey: .motion) ?? true
+        clipboard = try c.decodeIfPresent(Bool.self, forKey: .clipboard) ?? true
+    }
+}
+
+// MARK: - Zwischenablage (Einstellungen; Inhalte liegen in clipboard.json)
+
+struct ClipboardConfig: Codable {
+    var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, keyLabel: "V")
+    var controlTap: Bool = true            // STRG kurz antippen öffnet das Fenster
+    var pasteDirectly: Bool = true         // ausgewählten Eintrag gleich einfügen (sonst nur kopieren)
+    var historyLimit: Double = 200
+    var keepImages: Bool = true
+    var expandAbbreviations: Bool = true   // #kürzel in jeder App ersetzen
+    var excludedApps: [String] = [
+        "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
+        "com.apple.keychainaccess", "com.apple.Passwords"
+    ]
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, excludedApps }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ClipboardConfig()
+        if c.contains(.hotKey) {
+            hotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey)
+        } else {
+            hotKey = d.hotKey
+        }
+        controlTap = try c.decodeIfPresent(Bool.self, forKey: .controlTap) ?? d.controlTap
+        pasteDirectly = try c.decodeIfPresent(Bool.self, forKey: .pasteDirectly) ?? d.pasteDirectly
+        historyLimit = try c.decodeIfPresent(Double.self, forKey: .historyLimit) ?? d.historyLimit
+        keepImages = try c.decodeIfPresent(Bool.self, forKey: .keepImages) ?? d.keepImages
+        expandAbbreviations = try c.decodeIfPresent(Bool.self, forKey: .expandAbbreviations) ?? d.expandAbbreviations
+        excludedApps = try c.decodeIfPresent([String].self, forKey: .excludedApps) ?? d.excludedApps
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(hotKey, forKey: .hotKey)          // nil bewusst speichern
+        try c.encode(controlTap, forKey: .controlTap)
+        try c.encode(pasteDirectly, forKey: .pasteDirectly)
+        try c.encode(historyLimit, forKey: .historyLimit)
+        try c.encode(keepImages, forKey: .keepImages)
+        try c.encode(expandAbbreviations, forKey: .expandAbbreviations)
+        try c.encode(excludedApps, forKey: .excludedApps)
+    }
+}
+
+struct AppConfig: Codable {
+    var version: Int = 3
+    var docks: [DockConfig] = []
+    var toggleAllHotKey: HotKeyCombo? = HotKeyCombo.toggleAllDefault
+    var globalStyle = DockStyle()
+    var showBadges: Bool = true
+    var stats = StatsConfig()
+    var tracker = TrackerConfig()
+    var loginItemOffered = false
+    var modules = ModulesConfig()
+    var welcomeShown = false
+    var clipboard = ClipboardConfig()
+
+    init(docks: [DockConfig] = []) {
+        self.docks = docks
+    }
+
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, tracker, loginItemOffered, modules, welcomeShown, clipboard }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        docks = try c.decodeIfPresent([DockConfig].self, forKey: .docks) ?? []
+        globalStyle = try c.decodeIfPresent(DockStyle.self, forKey: .globalStyle) ?? DockStyle()
+        showBadges = try c.decodeIfPresent(Bool.self, forKey: .showBadges) ?? true
+        stats = try c.decodeIfPresent(StatsConfig.self, forKey: .stats) ?? StatsConfig()
+        tracker = try c.decodeIfPresent(TrackerConfig.self, forKey: .tracker) ?? TrackerConfig()
+        loginItemOffered = try c.decodeIfPresent(Bool.self, forKey: .loginItemOffered) ?? false
+        modules = try c.decodeIfPresent(ModulesConfig.self, forKey: .modules) ?? ModulesConfig()
+        welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
+        clipboard = try c.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? ClipboardConfig()
+        if c.contains(.toggleAllHotKey) {
+            toggleAllHotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .toggleAllHotKey)
+        } else {
+            toggleAllHotKey = HotKeyCombo.toggleAllDefault
+        }
+    }
+
+    // nil bewusst als null speichern, damit ein gelöschtes Kürzel gelöscht bleibt
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(version, forKey: .version)
+        try c.encode(docks, forKey: .docks)
+        try c.encode(toggleAllHotKey, forKey: .toggleAllHotKey)
+        try c.encode(globalStyle, forKey: .globalStyle)
+        try c.encode(showBadges, forKey: .showBadges)
+        try c.encode(stats, forKey: .stats)
+        try c.encode(tracker, forKey: .tracker)
+        try c.encode(loginItemOffered, forKey: .loginItemOffered)
+        try c.encode(modules, forKey: .modules)
+        try c.encode(welcomeShown, forKey: .welcomeShown)
+        try c.encode(clipboard, forKey: .clipboard)
+    }
+}
