@@ -4,7 +4,7 @@ app = defines.get("app", "build/Dost.app")          # noqa: F821
 bg = defines.get("bg", "build/hintergrund.tiff")     # noqa: F821
 extra = defines.get("extra", "Installer")            # noqa: F821
 
-format = "UDRW"          # beschreibbar – Symbole werden danach gesetzt, dann wird komprimiert
+format = "RAW"           # beschreibbar – Symbole werden danach gesetzt, dann wird komprimiert
 filesystem = "HFS+"
 size = "40M"
 files = [
