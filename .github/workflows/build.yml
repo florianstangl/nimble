@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
@@ -41,15 +41,39 @@ jobs:
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
 
-      - name: DMG erzeugen
+      - name: DMG erzeugen (mit Anleitung im Fenster)
         run: |
           V=${{ steps.v.outputs.version }}
+          mkdir -p Fertig
+          OUT="Fertig/Dost_v$V.dmg"
+          rm -f "$OUT"
           STAGE="build/dmg"
-          rm -rf "$STAGE" && mkdir -p "$STAGE" Fertig
+          rm -rf "$STAGE" && mkdir -p "$STAGE"
           cp -R build/Dost.app "$STAGE/"
           ln -s /Applications "$STAGE/Programme"
-          cp "Bitte zuerst lesen.txt" "$STAGE/"
-          hdiutil create -volname "Dost $V" -srcfolder "$STAGE" -ov -format UDZO "Fertig/Dost_v$V.dmg"
+          cp Installer/Anleitung.txt "$STAGE/"
+          # Hintergrund für Retina und normale Bildschirme
+          tiffutil -cathidpicheck Installer/dmg-hintergrund.png Installer/dmg-hintergrund@2x.png -out build/hintergrund.tiff
+          brew install --quiet create-dmg || true
+          if command -v create-dmg >/dev/null && create-dmg \
+              --volname "Dost $V" \
+              --background build/hintergrund.tiff \
+              --window-pos 200 120 \
+              --window-size 660 560 \
+              --icon-size 96 \
+              --text-size 13 \
+              --icon "Dost.app" 165 150 \
+              --hide-extension "Dost.app" \
+              --icon "Programme" 495 150 \
+              --icon "Anleitung.txt" 596 58 \
+              --no-internet-enable \
+              "$OUT" "$STAGE"; then
+            echo "DMG mit gestaltetem Fenster erstellt"
+          else
+            echo "::warning::create-dmg fehlgeschlagen – einfache DMG"
+            rm -f "$OUT"
+            hdiutil create -volname "Dost $V" -srcfolder "$STAGE" -ov -format UDZO "$OUT"
+          fi
           ls -la Fertig
 
       - uses: actions/upload-artifact@v4
@@ -63,9 +87,29 @@ jobs:
         run: |
           V=${{ steps.v.outputs.version }}
           FILE="Fertig/Dost_v$V.dmg"
+          cat > build/notes.md <<EOF
+          ## Dost $V – Dock your Stuff
+
+          **Installieren**
+          1. \`Dost_v$V.dmg\` herunterladen und öffnen.
+          2. Dost auf „Programme“ ziehen.
+
+          **Beim ersten Start (einmalig)**
+          1. Dost in „Programme“ doppelklicken. macOS meldet „Dost“ wurde nicht geöffnet → **Fertig** klicken.
+          2. **Systemeinstellungen → Datenschutz & Sicherheit** → ganz nach unten → bei Dost **Dennoch öffnen**.
+          3. Mit Passwort oder Touch ID bestätigen, dann noch einmal **Öffnen**.
+
+          **Startet trotzdem nichts?** Terminal öffnen und eingeben:
+          \`\`\`
+          xattr -cr /Applications/Dost.app && open -a Dost
+          \`\`\`
+
+          Updates: Menüleisten-Symbol → „Update installieren …“. Nur für den privaten Gebrauch.
+          EOF
+          sed -i '' 's/^          //' build/notes.md
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" "$FILE" --clobber
           else
             gh release create "v$V" "$FILE" --title "Dost $V" \
-              --notes "Dost – Dock your Stuff · Version $V. DMG laden, Dost auf „Programme“ ziehen, beim ersten Start einmal „Dennoch öffnen“ (Systemeinstellungen → Datenschutz & Sicherheit). Nur für den privaten Gebrauch."
+              --notes-file build/notes.md
           fi

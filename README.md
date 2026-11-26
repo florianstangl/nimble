@@ -3,11 +3,12 @@
 Extra-Docks, Zwischenablage mit Verlauf und #Textbausteinen, Systemwerte in der Menüleiste und ein Bewegungszähler – in einer schlanken Menüleisten-App für macOS (Apple Silicon, ab macOS 14). Jedes Modul lässt sich einzeln ein- und ausschalten. Nur für den privaten Gebrauch.
 
 ## Installieren
-1. Unter **Releases** die neueste `Dost_vX.Y.dmg` laden.
-2. Dost auf **Programme** ziehen und starten.
-3. Beim allerersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+1. Unter **Releases** die neueste `Dost_vX.Y.dmg` laden und öffnen.
+2. Dost auf **Programme** ziehen. Das DMG-Fenster zeigt die nächsten Schritte.
+3. **Beim ersten Start (einmalig):** Dost doppelklicken → Meldung „wurde nicht geöffnet“ → **Fertig** → Systemeinstellungen → **Datenschutz & Sicherheit** → ganz nach unten → **Dennoch öffnen** → bestätigen.
+4. Startet trotzdem nichts? Im Terminal: `xattr -cr /Applications/Dost.app && open -a Dost`
 
-Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen.
+Dost ist nicht bei Apple notarisiert, deshalb dieser einmalige Schritt. Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen.
 
 ## Module
 | Modul | Was es macht |

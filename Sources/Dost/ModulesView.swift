@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 // MARK: - Module (Willkommen + Reiter „Module“)
 
@@ -94,6 +95,7 @@ struct ModulesSettingsView: View {
 struct WelcomeView: View {
     @ObservedObject var store: DockStore
     let onDone: @MainActor () -> Void
+    @StateObject private var permission = PermissionState()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -116,6 +118,7 @@ struct WelcomeView: View {
                             .fill(Color.primary.opacity(0.05)))
                 }
             }
+            permissionBox
             HStack {
                 Text("Dost wohnt oben in der Menüleiste.")
                     .font(.caption)
@@ -128,5 +131,38 @@ struct WelcomeView: View {
         }
         .padding(28)
         .frame(width: 600)
+        .onReceive(Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()) { _ in
+            permission.refresh()
+        }
+    }
+
+    /// Hinweis auf „Bedienungshilfen“ – nötig für Einfügen, #Kürzel, Hinweis-Punkte und Tastenzähler
+    private var permissionBox: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: permission.granted ? "checkmark.seal.fill" : "hand.raised.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(permission.granted ? Color.green : Color.orange)
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(permission.granted ? "Bedienungshilfen erlaubt" : "Noch ein Schritt: „Bedienungshilfen“ erlauben")
+                    .font(.headline)
+                if !permission.granted {
+                    Text("Damit Dost Einträge direkt einfügen, #Kürzel ersetzen und Hinweis-Punkte zeigen kann. Klicke auf „Erlauben …“, schalte in der Liste „Dost“ ein und komm hierher zurück.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 10)
+            if !permission.granted {
+                Button("Erlauben …") {
+                    BadgeMonitor.requestPermission()
+                    BadgeMonitor.openPrivacySettings()
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill((permission.granted ? Color.green : Color.orange).opacity(0.08)))
     }
 }
