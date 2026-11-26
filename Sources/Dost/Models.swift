@@ -32,29 +32,9 @@ enum DockCollapse: String, Codable, CaseIterable, Identifiable {
 }
 
 enum DockExpand: String, Codable, CaseIterable, Identifiable {
-    case line, radial, fan, rail
+    case line, radial
     var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .line: return "In einer Reihe"
-        case .radial: return "Rund um die Mitte (kürzeste Mauswege)"
-        case .fan: return "Als Fächer wie Spielkarten (weicht dem Bildschirmrand aus)"
-        case .rail: return "Als Plattenregal (Kacheln stehen hochkant, die unter der Maus kippt nach vorn)"
-        }
-    }
-}
-
-/// Wie der eingeklappte Stapel aussieht
-enum PileStyle: String, Codable, CaseIterable, Identifiable {
-    case neat, loose, tower
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .neat: return "Ordentlich"
-        case .loose: return "Locker nebeneinander"
-        case .tower: return "Hoher Turm"
-        }
-    }
+    var label: String { self == .line ? "In einer Reihe" : "Rund um die Mitte (kürzeste Mauswege)" }
 }
 
 /// Wo das eingeklappte Dock liegt – das Auffächern geht in die andere Richtung
@@ -213,7 +193,6 @@ struct DockConfig: Codable, Identifiable {
     var expand: DockExpand = .line
     var anchor: DockAnchor = .start
     var radius: Double = 0              // Kreis-Radius in pt, 0 = automatisch
-    var pileStyle: PileStyle = .neat
     var symbolHex: String = "#3B82F6"
 
     /// Obere linke Ecke in globalen Bildschirmkoordinaten
@@ -226,7 +205,7 @@ struct DockConfig: Codable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, items, orientation, mode, level, hotKey, visible, useGlobalStyle, style, collapse, expand, anchor, radius, pileStyle, symbolHex, originX, originY
+        case id, name, items, orientation, mode, level, hotKey, visible, useGlobalStyle, style, collapse, expand, anchor, radius, symbolHex, originX, originY
     }
 
     init(from decoder: Decoder) throws {
@@ -245,7 +224,6 @@ struct DockConfig: Codable, Identifiable {
         expand = try c.decodeIfPresent(DockExpand.self, forKey: .expand) ?? .line
         anchor = try c.decodeIfPresent(DockAnchor.self, forKey: .anchor) ?? .start
         radius = try c.decodeIfPresent(Double.self, forKey: .radius) ?? 0
-        pileStyle = try c.decodeIfPresent(PileStyle.self, forKey: .pileStyle) ?? .neat
         symbolHex = try c.decodeIfPresent(String.self, forKey: .symbolHex) ?? "#3B82F6"
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)

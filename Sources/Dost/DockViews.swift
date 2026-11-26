@@ -344,19 +344,9 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
 
     /// Neigung in Grad (für den Stapel) – animierbar
     @objc dynamic var tilt: CGFloat = 0 { didSet { needsDisplay = true } }
-    /// Drehung um die senkrechte Achse in Grad (Kleiderstange) – 0 = von vorn, ±80 = fast von der Seite
-    @objc dynamic var turn: CGFloat = 0 { didSet { if abs(turn - oldValue) > 0.05 { needsDisplay = true } } }
-    private let turnCache = IconProjector.Cache()
-    private var cachedSideColor: NSColor?
-    private var sideColor: NSColor {
-        if let cachedSideColor { return cachedSideColor }
-        let c = image.map(IconProjector.averageColor(of:)) ?? .gray
-        cachedSideColor = c
-        return c
-    }
 
     override class func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
-        if key == "tilt" || key == "turn" { return CABasicAnimation() }
+        if key == "tilt" { return CABasicAnimation() }
         return super.defaultAnimation(forKey: key)
     }
 
@@ -410,28 +400,6 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
 
     override func draw(_ dirtyRect: NSRect) {
         // Größe aus dem aktuellen Rahmen – so wird das Symbol beim Vergrößern (Kreis) mitgezogen
-        if abs(turn) > 0.5, let image {
-            // Kleiderstange: dicke, gedrehte Kachel
-            let s = iconSize
-            NSGraphicsContext.saveGraphicsState()
-            if tilt != 0 {
-                // Regal: Platte kippt um ihre Unterkante zur Seite
-                let t = NSAffineTransform()
-                t.translateX(by: bounds.midX, yBy: s)
-                t.rotate(byDegrees: tilt)
-                t.translateX(by: -bounds.midX, yBy: -s)
-                t.concat()
-            }
-            IconProjector.draw(image: image, side: s, degrees: turn, center: NSPoint(x: bounds.midX, y: s / 2),
-                               color: sideColor, scale: window?.backingScaleFactor ?? 2, cache: turnCache,
-                               alpha: dragging ? 0.35 : 1)
-            NSGraphicsContext.restoreGraphicsState()
-            if isRunning {
-                NSColor.labelColor.withAlphaComponent(0.7).setFill()
-                NSBezierPath(ovalIn: NSRect(x: bounds.midX - 2, y: s + 1.5, width: 4, height: 4)).fill()
-            }
-            return
-        }
         let side = bounds.width
         let iconRect = NSRect(x: 0, y: 0, width: side, height: side)
         if hovering {
