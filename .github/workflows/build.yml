@@ -56,9 +56,17 @@ jobs:
           # Die Hilfe bekommt ein kleines Fragezeichen-Symbol
           swift Installer/icons.swift "$EXTRA/Hilfe.txt" questionmark 0.34 8E8E93
           ls -la@ "$EXTRA"
-          python3 -m dmgbuild -s Installer/dmg-settings.py \
-            -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$EXTRA" \
-            "Dost $V" "$OUT"
+          # dmgbuild scheitert gelegentlich beim Aushängen – bis zu drei Versuche
+          for try in 1 2 3; do
+            rm -f "$OUT"
+            if python3 -m dmgbuild -s Installer/dmg-settings.py \
+                -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$EXTRA" \
+                --detach-retries 10 "Dost $V" "$OUT"; then break; fi
+            echo "::warning::dmgbuild Versuch $try fehlgeschlagen"
+            hdiutil info | grep -o '/dev/disk[0-9]*' | sort -u | xargs -n1 hdiutil detach -force 2>/dev/null || true
+            sleep 5
+          done
+          test -f "$OUT"
           ls -la Fertig
 
       - uses: actions/upload-artifact@v4
