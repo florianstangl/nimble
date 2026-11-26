@@ -10,8 +10,7 @@ Dost ist nicht bei Apple registriert. macOS meldet deshalb:
 „Dost“ wurde nicht geöffnet.
 So erlaubst du die App:
    1. Auf „Fertig“ klicken.
-   2. Im Dost-Fenster auf „Freigabe“ klicken (oder: Systemeinstellungen →
-      „Datenschutz & Sicherheit“) → ganz nach unten scrollen.
+   2. Systemeinstellungen öffnen → „Datenschutz & Sicherheit“ → ganz nach unten scrollen.
    3. Bei „Dost wurde blockiert …“ auf „Dennoch öffnen“ klicken.
    4. Mit Passwort oder Touch ID bestätigen, dann noch einmal „Öffnen“.
 Danach startet Dost ganz normal – auch nach jedem Neustart.

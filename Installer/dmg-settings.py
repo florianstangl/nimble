@@ -10,10 +10,9 @@ size = None
 files = [
     app,
     f"{extra}/Hilfe.txt",
-    f"{extra}/Freigabe.webloc",
 ]
 symlinks = {"Programme": "/Applications"}
-hide_extensions = ["Dost.app", "Hilfe.txt", "Freigabe.webloc"]
+hide_extensions = ["Dost.app", "Hilfe.txt"]
 
 background = bg
 show_status_bar = False
@@ -21,15 +20,14 @@ show_tab_view = False
 show_toolbar = False
 show_pathbar = False
 show_sidebar = False
-window_rect = ((200, 120), (680, 590))
+window_rect = ((200, 120), (640, 540))   # etwas höher als das Bild: Platz für Pfad-/Statusleiste
 default_view = "icon-view"
 show_icon_preview = False
 arrange_by = None
 icon_size = 72
 text_size = 12
 icon_locations = {
-    "Dost.app": (180, 150),
-    "Programme": (500, 150),
-    "Hilfe.txt": (606, 40),
-    "Freigabe.webloc": (577, 362),
+    "Dost.app": (170, 128),
+    "Programme": (470, 128),
+    "Hilfe.txt": (588, 34),
 }
