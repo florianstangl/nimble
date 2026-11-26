@@ -25,7 +25,9 @@ jobs:
         run: swift --version
 
       - name: Bauen (Apple Silicon)
-        run: swift build -c release --arch arm64 2>&1 | tee build.log
+        run: |
+          set -o pipefail
+          swift build -c release --arch arm64 2>&1 | tee build.log
 
       - name: App zusammensetzen
         run: |

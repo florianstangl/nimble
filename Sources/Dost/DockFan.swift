@@ -358,14 +358,14 @@ final class FanView: NSView {
                     let alpha = l.alphas[i], tilt = l.rotations[i], delay = delays[i]
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                        NSAnimationContext.runAnimationGroup { ctx in
+                        NSAnimationContext.runAnimationGroup({ ctx in
                             ctx.duration = duration
                             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.2, 1.0)
                             ctx.allowsImplicitAnimation = true
                             view.animator().frame = f
                             view.animator().alphaValue = alpha
                             (view as? IconView)?.animator().tilt = tilt
-                        }
+                        }, completionHandler: nil)
                     }
                 } else if animated {
                     view.animator().frame = f
