@@ -56,8 +56,12 @@ jobs:
             "Dost $V" "$RO"
           hdiutil convert "$RO" -format UDRW -o "$RW"
           # Eigene kleine Symbole für Hilfe und Links setzen
-          MNT=$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | grep -o '/Volumes/.*' | head -1)
+          MNT="$PWD/build/mnt"
+          mkdir -p "$MNT"
+          hdiutil attach -readwrite -noverify -noautoopen -nobrowse -mountpoint "$MNT" "$RW"
           echo "Eingehängt: $MNT"
+          ls -la "$MNT"
+          df -h "$MNT"
           swift Installer/icons.swift \
             "$MNT/Hilfe.txt" questionmark 0.34 8E8E93 \
             "$MNT/Freigabe öffnen.webloc" lock.open.fill 0.62 007AFF \
