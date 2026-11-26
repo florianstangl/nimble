@@ -54,23 +54,14 @@ jobs:
           cp Installer/Anleitung.txt "$STAGE/"
           # Hintergrund für Retina und normale Bildschirme
           tiffutil -cathidpicheck Installer/dmg-hintergrund.png Installer/dmg-hintergrund@2x.png -out build/hintergrund.tiff
-          brew install --quiet create-dmg || true
-          if command -v create-dmg >/dev/null && create-dmg \
-              --volname "Dost $V" \
-              --background "$PWD/build/hintergrund.tiff" \
-              --window-pos 200 120 \
-              --window-size 660 560 \
-              --icon-size 96 \
-              --text-size 13 \
-              --icon "Dost.app" 165 150 \
-              --hide-extension "Dost.app" \
-              --icon "Programme" 495 150 \
-              --icon "Anleitung.txt" 596 58 \
-              --no-internet-enable \
-              "$OUT" "$STAGE"; then
+          python3 -m pip install --quiet --break-system-packages dmgbuild || python3 -m pip install --quiet --user dmgbuild || true
+          export PATH="$PATH:$(python3 -m site --user-base)/bin"
+          if python3 -m dmgbuild -s Installer/dmg-settings.py \
+              -D app="$STAGE/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D readme="$PWD/Installer/Anleitung.txt" \
+              "Dost $V" "$OUT"; then
             echo "DMG mit gestaltetem Fenster erstellt"
           else
-            echo "::warning::create-dmg fehlgeschlagen – einfache DMG"
+            echo "::warning::dmgbuild fehlgeschlagen – einfache DMG"
             rm -f "$OUT"
             hdiutil create -volname "Dost $V" -srcfolder "$STAGE" -ov -format UDZO "$OUT"
           fi
