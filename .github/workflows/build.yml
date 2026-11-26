@@ -52,14 +52,9 @@ jobs:
           # Hilfsdateien kopieren und mit eigenen kleinen Symbolen versehen (ditto in dmgbuild übernimmt sie)
           EXTRA="$PWD/build/extra"
           rm -rf "$EXTRA" && mkdir -p "$EXTRA"
-          cp Installer/Hilfe.txt "Installer/Freigabe öffnen.webloc" "Installer/Terminal öffnen.webloc" "$EXTRA/"
-          swift Installer/icons.swift \
-            "$EXTRA/Hilfe.txt" questionmark 0.34 8E8E93 \
-            "$EXTRA/Freigabe öffnen.webloc" lock.open.fill 0.62 007AFF \
-            "$EXTRA/Terminal öffnen.webloc" terminal.fill 0.62 1C1C1E
-          for f in "Hilfe.txt" "Freigabe öffnen.webloc" "Terminal öffnen.webloc"; do
-            SetFile -a E "$EXTRA/$f" || echo "::warning::Endung nicht ausgeblendet: $f"
-          done
+          cp Installer/Hilfe.txt Installer/Freigabe.webloc "$EXTRA/"
+          # Nur die Hilfe bekommt ein eigenes Symbol – ein eigenes Symbol macht .webloc-Links unlesbar
+          swift Installer/icons.swift "$EXTRA/Hilfe.txt" questionmark 0.34 8E8E93
           ls -la@ "$EXTRA"
           python3 -m dmgbuild -s Installer/dmg-settings.py \
             -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$EXTRA" \
@@ -86,7 +81,7 @@ jobs:
 
           **Beim ersten Start (einmalig)**
           1. Dost in „Programme“ doppelklicken. macOS meldet „Dost“ wurde nicht geöffnet → **Fertig** klicken.
-          2. Im DMG-Fenster auf **Freigabe öffnen** klicken (oder Systemeinstellungen → **Datenschutz & Sicherheit**) → ganz nach unten → bei Dost **Dennoch öffnen**.
+          2. Im DMG-Fenster auf **Freigabe** klicken (oder Systemeinstellungen → **Datenschutz & Sicherheit**) → ganz nach unten → bei Dost **Dennoch öffnen**.
           3. Mit Passwort oder Touch ID bestätigen, dann noch einmal **Öffnen**.
 
           **Startet trotzdem nichts?** Terminal öffnen und eingeben:

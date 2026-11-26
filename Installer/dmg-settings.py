@@ -10,11 +10,10 @@ size = None
 files = [
     app,
     f"{extra}/Hilfe.txt",
-    f"{extra}/Freigabe öffnen.webloc",
-    f"{extra}/Terminal öffnen.webloc",
+    f"{extra}/Freigabe.webloc",
 ]
 symlinks = {"Programme": "/Applications"}
-hide_extensions = ["Dost.app"]   # übrige Endungen setzt der Workflow vorab (SetFile)
+hide_extensions = ["Dost.app", "Hilfe.txt", "Freigabe.webloc"]
 
 background = bg
 show_status_bar = False
@@ -31,7 +30,6 @@ text_size = 12
 icon_locations = {
     "Dost.app": (180, 150),
     "Programme": (500, 150),
-    "Hilfe.txt": (632, 38),
-    "Freigabe öffnen.webloc": (577, 362),
-    "Terminal öffnen.webloc": (577, 490),
+    "Hilfe.txt": (606, 40),
+    "Freigabe.webloc": (577, 362),
 }
