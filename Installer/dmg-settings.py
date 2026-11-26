@@ -6,7 +6,7 @@ extra = defines.get("extra", "Installer")            # noqa: F821
 
 format = "UDZO"          # wird im Workflow beschreibbar gemacht, Symbole gesetzt, dann neu komprimiert
 filesystem = "HFS+"
-size = None
+size = "40M"
 files = [
     app,
     f"{extra}/Hilfe.txt",

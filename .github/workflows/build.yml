@@ -55,7 +55,6 @@ jobs:
             -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$PWD/Installer" \
             "Dost $V" "$RO"
           hdiutil convert "$RO" -format UDRW -o "$RW"
-          hdiutil resize -size 60m "$RW"
           # Eigene kleine Symbole für Hilfe und Links setzen
           MNT=$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | grep -o '/Volumes/.*' | head -1)
           echo "Eingehängt: $MNT"
