@@ -16,6 +16,8 @@ struct FanLayout {
     var alphas: [CGFloat]
     var handleFrame: NSRect
     var handleAlpha: CGFloat
+    /// Rechteck der Hintergrundplatte (Magnet: das Fenster hat Platz für die wachsenden Symbole)
+    var plate: NSRect? = nil
 }
 
 /// Hält dieselben Symbole in allen Anordnungen – so können sie weich von einer in die andere gleiten.
@@ -36,6 +38,15 @@ final class FanView: NSView {
     private let nameLabel = NSTextField(labelWithString: "")
     private let namePill = NSView()
     private var trackingArea: NSTrackingArea?
+    /// Magnet-Effekt: größter Faktor (0 = aus) und Wachsrichtung
+    var magnify: CGFloat = 0
+    /// waagerecht: nach oben wachsen, senkrecht: nach links wachsen
+    var growTowardStart = true
+    private var magnifying = false
+    private var magnifyActive: Bool { magnify > 1.01 && isLinear }
+    private var magnifyLift: CGFloat { iconSize * 0.22 }
+    private var magnifyAlong: CGFloat { iconSize * (magnify - 1) * 1.3 }
+    private var magnifyPerp: CGFloat { iconSize * (magnify - 1) + magnifyLift }
     private var clearHoverTask: Task<Void, Never>?
     /// Zusammengeklappt liegt am Ende (rechts/unten): dann liegt das letzte Symbol oben auf dem Stapel
     var anchorEnd = false {
@@ -113,6 +124,7 @@ final class FanView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        if magnifyActive { magnifyMove(event, animated: !magnifying); return }
         guard isRadial, let layout = settled else { return }
         let p = convert(event.locationInWindow, from: nil)
         let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
@@ -134,6 +146,78 @@ final class FanView: NSView {
 
     override func mouseExited(with event: NSEvent) {
         if isRadial { scheduleClearHover() }
+        if magnifyActive { magnifyReset() }
+    }
+
+    // MARK: Magnet-Effekt
+
+    private func magnifyMove(_ event: NSEvent, animated: Bool) {
+        guard let layout = settled, case .row(let horizontal) = arrangement else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        let m = horizontal ? p.x : p.y
+        let base = entries.indices.map { layout.frames[$0].offsetBy(dx: settledOffset.x, dy: settledOffset.y) }
+        let radius = iconSize * 2.8
+        var growth = Array(repeating: CGFloat(0), count: entries.count)
+        var falloff = Array(repeating: CGFloat(0), count: entries.count)
+        for i in entries.indices where entries[i] is IconView {
+            let c = horizontal ? base[i].midX : base[i].midY
+            let d = abs(c - m)
+            let f = d < radius ? (cos(.pi * d / radius) + 1) / 2 : 0
+            falloff[i] = f
+            growth[i] = iconSize * (magnify - 1) * f
+        }
+        let total = growth.reduce(0, +)
+        let iconCenters = entries.indices.filter { entries[$0] is IconView }.map { horizontal ? base[$0].midX : base[$0].midY }
+        let first = iconCenters.first ?? 0, last = iconCenters.last ?? 1
+        let t = last > first ? max(0, min(1, (m - first) / (last - first))) : 0.5
+        var before: CGFloat = 0
+        var frames: [NSRect] = []
+        for i in entries.indices {
+            var f = base[i]
+            let shift = before + growth[i] / 2 - total * t
+            before += growth[i]
+            if entries[i] is IconView {
+                let side = iconSize + growth[i]
+                let lift = magnifyLift * falloff[i]
+                if horizontal {
+                    let cx = f.midX + shift
+                    let h = side + IconView.dotSpace
+                    let y = growTowardStart ? f.maxY - h - lift : f.minY + lift
+                    f = NSRect(x: cx - side / 2, y: y, width: side, height: h)
+                } else {
+                    let cy = f.midY + shift
+                    let h = side + IconView.dotSpace
+                    let x = growTowardStart ? f.maxX - side - lift : f.minX + lift
+                    f = NSRect(x: x, y: cy - h / 2, width: side, height: h)
+                }
+            } else {
+                f = horizontal ? f.offsetBy(dx: shift, dy: 0) : f.offsetBy(dx: 0, dy: shift)
+            }
+            frames.append(f)
+        }
+        magnifying = true
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.12
+                ctx.allowsImplicitAnimation = true
+                for (i, view) in entries.enumerated() { view.animator().frame = frames[i] }
+            }
+        } else {
+            for (i, view) in entries.enumerated() { view.frame = frames[i] }
+        }
+    }
+
+    private func magnifyReset() {
+        guard magnifying, let layout = settled else { return }
+        magnifying = false
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.2
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.allowsImplicitAnimation = true
+            for (i, view) in entries.enumerated() {
+                view.animator().frame = layout.frames[i].offsetBy(dx: settledOffset.x, dy: settledOffset.y)
+            }
+        }
     }
 
     private func scheduleClearHover() {
@@ -250,6 +334,20 @@ final class FanView: NSView {
                 ? NSSize(width: max(x - spacing, padding) + padding, height: max(maxH, cellH) + padding * 2)
                 : NSSize(width: max(maxW, iconSize) + padding * 2, height: max(y - spacing, padding) + padding)
             let handleFrame = NSRect(x: padding, y: padding, width: iconSize, height: iconSize)
+            if magnify > 1.01 {
+                // Platz für die wachsenden Symbole: entlang der Reihe auf beiden Seiten, quer nur zur Wachsrichtung
+                let along = magnifyAlong, perp = magnifyPerp
+                let dx = horizontal ? along : (growTowardStart ? perp : 0)
+                let dy = horizontal ? (growTowardStart ? perp : 0) : along
+                let moved = frames.map { $0.offsetBy(dx: dx, dy: dy) }
+                let full = horizontal
+                    ? NSSize(width: size.width + along * 2, height: size.height + perp)
+                    : NSSize(width: size.width + perp, height: size.height + along * 2)
+                var l = FanLayout(size: full, frames: moved, rotations: rotations, alphas: alphas,
+                                  handleFrame: handleFrame.offsetBy(dx: dx, dy: dy), handleAlpha: 0)
+                l.plate = NSRect(x: dx, y: dy, width: size.width, height: size.height)
+                return l
+            }
             return FanLayout(size: size, frames: frames, rotations: rotations, alphas: alphas,
                              handleFrame: handleFrame, handleAlpha: 0)
 
@@ -329,6 +427,7 @@ final class FanView: NSView {
         settled = l
         settledOffset = offset
         hovered = nil
+        magnifying = false
         namePill.alphaValue = 0
 
         // Mode für die Symbole: zusammengeklappt → Ziehen bewegt das Dock, Klick klappt auf

@@ -366,6 +366,16 @@ struct StyleEditor: View {
         Section {
             SliderRow(title: "Dockgröße", value: $style.iconSize, range: 20...160, step: 2, unit: "pt")
             SliderRow(title: "Symbole vergrößern", value: $style.iconZoom, range: 1.0...1.3, step: 0.01, unit: "×", decimals: 2)
+            Toggle("Magnet: Symbole wachsen unter der Maus", isOn: Binding(
+                get: { style.magnify > 0 },
+                set: { style.magnify = $0 ? 1.6 : 0 }
+            ))
+            if style.magnify > 0 {
+                SliderRow(title: "Größte Vergrößerung", value: $style.magnify, range: 1.2...2.2, step: 0.05, unit: "×", decimals: 2)
+                Text("Wirkt bei Docks, die nicht zusammengeklappt werden.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text("„Symbole vergrößern“ lässt die App-Symbole ihren Platz besser ausfüllen, ohne dass das Dock größer wird.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

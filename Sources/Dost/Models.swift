@@ -150,12 +150,14 @@ struct DockStyle: Codable, Equatable {
     var cornerRadius: Double = 18
     var border: Bool = false
     var shadow: Bool = false
+    /// Magnet-Effekt: Symbole wachsen unter der Maus wie im macOS-Dock (0 = aus, sonst Maximalfaktor)
+    var magnify: Double = 0
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case iconSize, iconZoom, padding, spacing, showTitle
-        case background, backgroundOpacity, tintHex, tintStrength, cornerRadius, border, shadow
+        case background, backgroundOpacity, tintHex, tintStrength, cornerRadius, border, shadow, magnify
     }
 
     init(from decoder: Decoder) throws {
@@ -163,6 +165,7 @@ struct DockStyle: Codable, Equatable {
         let d = DockStyle()
         iconSize = try c.decodeIfPresent(Double.self, forKey: .iconSize) ?? d.iconSize
         iconZoom = try c.decodeIfPresent(Double.self, forKey: .iconZoom) ?? d.iconZoom
+        magnify = try c.decodeIfPresent(Double.self, forKey: .magnify) ?? 0
         padding = try c.decodeIfPresent(Double.self, forKey: .padding) ?? d.padding
         spacing = try c.decodeIfPresent(Double.self, forKey: .spacing) ?? d.spacing
         showTitle = try c.decodeIfPresent(Bool.self, forKey: .showTitle) ?? d.showTitle

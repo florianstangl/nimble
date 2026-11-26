@@ -30,6 +30,9 @@ jobs:
           swift build -c release --arch arm64 2>&1 | tee build.log
 
       - name: App zusammensetzen
+        env:
+          DOST_CERT_P12: ${{ secrets.DOST_CERT_P12 }}
+          DOST_CERT_PASSWORD: ${{ secrets.DOST_CERT_PASSWORD }}
         run: |
           BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
           APP="build/Dost.app"
@@ -38,7 +41,25 @@ jobs:
           cp "$BIN_DIR/Dost" "$APP/Contents/MacOS/Dost"
           cp Info.plist "$APP/Contents/Info.plist"
           iconutil -c icns Icon/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
-          codesign --force --deep --sign - "$APP"
+          # Feste Signatur (gleiches Zertifikat bei jeder Version) – so merkt sich macOS
+          # die Erlaubnis „Bedienungshilfen“ über Updates hinweg. Ohne Zertifikat: ad hoc.
+          if [ -n "$DOST_CERT_P12" ]; then
+            KC="$RUNNER_TEMP/dost.keychain-db"
+            KPW=$(openssl rand -hex 12)
+            security create-keychain -p "$KPW" "$KC"
+            security set-keychain-settings -lut 21600 "$KC"
+            security unlock-keychain -p "$KPW" "$KC"
+            echo "$DOST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dost.p12"
+            security import "$RUNNER_TEMP/dost.p12" -k "$KC" -P "$DOST_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KPW" "$KC" >/dev/null
+            security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+            IDENT=$(security find-identity -p codesigning "$KC" | awk '/Dost Signatur/ {print $2; exit}')
+            echo "Signiere mit Dost Signatur ($IDENT)"
+            codesign --force --deep --keychain "$KC" --sign "$IDENT" "$APP"
+          else
+            echo "::warning::Kein Zertifikat hinterlegt – ad-hoc-Signatur"
+            codesign --force --deep --sign - "$APP"
+          fi
           codesign --verify --verbose "$APP"
 
       - name: DMG erzeugen (mit Anleitung und Links im Fenster)

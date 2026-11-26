@@ -215,6 +215,7 @@ final class DockController: NSObject {
 
     private func usesFan(_ dock: DockConfig) -> Bool {
         guard !dock.items.isEmpty else { return false }
+        if dock.mode == .pinned && dock.collapse == .never && store.effectiveStyle(for: dock).magnify > 1.01 { return true }
         return (dock.mode == .pinned && dock.collapse != .never) || (dock.mode == .popup && dock.expand == .radial)
     }
 
@@ -229,6 +230,7 @@ final class DockController: NSObject {
 
     private func currentArrangement(_ dock: DockConfig) -> FanArrangement {
         if dock.mode == .popup { return .radial }
+        if dock.collapse == .never { return .row(horizontal: dock.orientation == .horizontal) }
         return expanded.contains(dock.id) ? expandedArrangement(dock) : collapsedArrangement(dock)
     }
 
@@ -301,6 +303,12 @@ final class DockController: NSObject {
                 ? NSRect(x: collapsedFrame.maxX - size.width, y: collapsedFrame.maxY - size.height, width: size.width, height: size.height)
                 : NSRect(x: collapsedFrame.minX, y: collapsedFrame.minY, width: size.width, height: size.height)
         default:
+            if let plate = fan.layout(for: arrangement).plate {
+                // gespeicherte Ecke = Ecke der Platte
+                frame = NSRect(x: topLeft.x - plate.minX, y: topLeft.y + plate.minY - size.height,
+                               width: size.width, height: size.height)
+                return frame
+            }
             frame = NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height)
         }
         if let screen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(collapsedFrame) }) ?? NSScreen.main {
@@ -321,6 +329,15 @@ final class DockController: NSObject {
         fan.handle.color = NSColor(hex: dock.symbolHex) ?? .systemBlue
         fan.radiusOverride = CGFloat(dock.radius)
         fan.anchorEnd = effectiveAnchorEnd(dock: dock, panel: panel, fan: fan)
+        if dock.mode == .pinned && dock.collapse == .never {
+            fan.magnify = CGFloat(style.magnify)
+            // weg vom Bildschirmrand wachsen: unten → nach oben, rechts → nach links
+            let tl: NSPoint
+            if let x = dock.originX, let y = dock.originY { tl = NSPoint(x: x, y: y) } else { tl = defaultTopLeft(for: panel, index: store.index(of: dock.id) ?? 0) }
+            let probe = NSRect(x: tl.x, y: tl.y - 10, width: 10, height: 10)
+            let vf = (NSScreen.screens.first(where: { $0.visibleFrame.intersects(probe) }) ?? NSScreen.main)?.visibleFrame ?? .zero
+            fan.growTowardStart = dock.orientation == .horizontal ? tl.y < vf.midY + vf.height * 0.25 : tl.x > vf.midX
+        }
         if style.showTitle { fan.title = dock.name }
         fan.toolTip = dock.name
 
@@ -329,7 +346,13 @@ final class DockController: NSObject {
         panel.suppressMoveCallback = true
         panel.setFrame(frame, display: false)
         panel.suppressMoveCallback = false
-        root.setManualContent(background: fanBackground(style: style, arrangement: arrangement, size: frame.size), fan: fan)
+        let plate = fan.layout(for: arrangement).plate
+        let background = fanBackground(style: style, arrangement: arrangement, size: plate?.size ?? frame.size)
+        root.setManualContent(background: background, fan: fan)
+        if let plate {
+            // Platte nur so groß wie die Reihe, der Rest des Fensters bleibt durchsichtig
+            background.frame = NSRect(x: plate.minX, y: frame.height - plate.maxY, width: plate.width, height: plate.height)
+        }
         root.applyMenu(dockMenu(dockID: dock.id))
         fan.apply(arrangement, animated: false)
         panel.hasShadow = style.shadow && style.background != .none
@@ -505,7 +528,11 @@ final class DockController: NSObject {
         guard Date() > ignoreMovesUntil, let i = store.index(of: id) else { return }
         var point = point
         let dock = store.config.docks[i]
-        if usesFan(dock), dock.mode == .pinned, expanded.contains(id),
+        if usesFan(dock), dock.mode == .pinned, dock.collapse == .never,
+           let panel = panels[id], let fan = (panel.contentView as? DockContainerView)?.fan,
+           let plate = fan.layout(for: fan.arrangement).plate {
+            point = NSPoint(x: panel.frame.minX + plate.minX, y: panel.frame.maxY - plate.minY)
+        } else if usesFan(dock), dock.mode == .pinned, expanded.contains(id),
            let panel = panels[id], let fan = (panel.contentView as? DockContainerView)?.fan {
             // Gespeichert wird immer die Ecke des eingeklappten Docks
             let c = fan.layout(for: collapsedArrangement(dock)).size
