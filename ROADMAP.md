@@ -6,7 +6,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 ## Phase 0 – Grundlage
 
 - [x] Quellcode aus GitHub in den Projektordner holen, Build-Weg prüfen (lokal `swift build`, Auslieferung über GitHub Actions bei Push auf `main`)
-- [x] Projekt-CLAUDE.md vorhanden (im Repo). Offen: Farbpalette und Abweichungen von den Vibecoding-Regeln (native App statt Single-File-HTML) ergänzen
+- [x] Projekt-CLAUDE.md ergänzt: Farbpalette und Abweichungen von den Vibecoding-Regeln (v0.24)
 
 ## Phase 1 – Sicherheit
 
@@ -19,20 +19,31 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 ## Phase 2 – Installation
 
-- [ ] **Hängen beim ersten Start untersuchen.** Prüfen, was Dost beim Start anstößt, solange die App noch unter Quarantäne steht (Autostart-Eintrag, Berechtigungsabfrage, App Translocation).
-- [ ] **Freischaltung ohne Terminal als Hauptweg.** Achtung: In v0.18 wurde bewusst auf den Terminal-Weg umgestellt, vorher erst den Grund klären. „Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen“ zuerst, den Terminal-Befehl nur als Notfallweg. Den Befehl kopierbar anbieten statt nur im Bild.
-- [ ] **DMG-Hintergrund in Retina-Auflösung prüfen.** Eine @2x-Datei liegt im Repo und wird in der CI eingebunden. In der v0.23-DMG war trotzdem nur 640×480 erkennbar, also nachmessen.
-- [ ] **ZIP-Verpackung überdenken.** Nur beibehalten, wenn Mailversand die DMG blockiert.
-- [ ] *(Entscheidung Florian)* Apple-Entwickler-ID und Beglaubigung durch Apple (99 €/Jahr). Damit entfiele die Freischaltung komplett.
+- [x] **Hängen beim ersten Start untersucht** (v0.24). Wahrscheinliche Ursache: Beim allerersten Start trug sich Dost sofort als Autostart-App ein, während macOS die App noch aus einem Schattenordner startete (App Translocation). Jetzt läuft zuerst der `SelfInstaller`: Er entfernt den Quarantäne-Vermerk, startet Dost aus „Programme“ neu, und Autostart wird nur noch aus „Programme“ und im Hintergrund eingetragen. ⚠️ Noch nicht am echten Erststart getestet.
+- [x] **Freischaltung ohne Terminal als Hauptweg** (v0.24). DMG-Bild, Hilfe, README und Release-Text erklären „Dennoch öffnen“, den Terminal-Befehl nur noch als Notfallweg (kopierbar in der Hilfe).
+- [x] **DMG-Hintergrund in Retina-Auflösung.** War schon in Ordnung (640 und 1280 px in der TIFF), meine erste Messung hatte nur die erste Ebene gelesen. Bild neu erzeugt, `hintergrund.py` läuft jetzt auch auf dem Mac.
+- [x] **ZIP-Verpackung.** Die CI baut nur die DMG. Die ZIP um die DMG ist nur nötig, wenn ein Mailprogramm `.dmg` blockiert.
+- [x] ~~Apple-Entwickler-ID (99 €/Jahr)~~ – verworfen, zu teuer für ein privates Werkzeug.
 
 ## Phase 3 – Update
 
-- [ ] **Texte im Update-Dialog aktualisieren.** Kein „Dost_v0.7.dmg“ mehr, keine Begriffe wie „GitHub (Releases)“, „build.sh“ oder „Fertig“-Ordner in Meldungen für Endnutzer.
-- [ ] **Update erkennen statt Datei auswählen.** Startet man eine neuere Dost aus der DMG, während die alte läuft, fragt Dost „Auf vX.Y aktualisieren?“. Optional zusätzlich: DMG aufs Menüleisten-Symbol ziehen.
+- [x] **Texte im Update-Dialog aktualisiert** (v0.24). Kein „Dost_v0.7.dmg“, kein „build.sh“ mehr.
+- [x] **Update erkennen** (v0.24). Startet man eine neuere Dost aus einer DMG, bietet sie an, die installierte zu ersetzen (beendet die alte, prüft die Signatur, startet neu). Hauptweg bleibt „Update installieren …“, weil macOS bei einer frisch geladenen DMG erneut „Dennoch öffnen“ verlangen kann.
 
 ## Phase 4 – Menüführung und Design
 
-- [ ] **Menüleisten-Menü nach Modulen gruppieren**, mit Tastenkürzeln rechts daneben. Autostart und Update nach unten oder in die Einstellungen.
-- [ ] **Begriffe vereinheitlichen.** Systemwerte/System, Hinweis-Punkte/rote Punkte, zwei verschiedene „Kacheln“.
-- [ ] **Dock-Design vereinfachen.** Ein Schalter „Eigenes Design für dieses Dock“ (standardmäßig aus) plus Knopf „Als Standard übernehmen“ statt zwei Häkchen.
-- [ ] **Design-Presets.** 3–4 fertige Stile, die Einzelregler in einen aufklappbaren Bereich „Feinjustieren“.
+- [x] **Menüleisten-Menü nach Modulen gegliedert** (v0.24): Abschnitte Docks, Zwischenablage, Systemwerte, Bewegung, Kürzel rechts wie in macOS. Autostart nur noch in den Einstellungen.
+- [x] **Begriffe vereinheitlicht** (v0.24): Systemkachel und Bewegungskachel, Hinweis-Punkte, Dock-Arten.
+- [x] **Dock-Design vereinfacht** (v0.24): ein Schalter „Eigenes Design für dieses Dock“, das gemeinsame Design liegt unter „Alle Docks“.
+- [x] **Design-Stile** (v0.24): Glas, Milchglas, Dunkel, Farbe, Ohne. Die Einzelregler liegen unter „Feinjustieren“.
+
+## Neu (Wünsche vom 27.11.2026)
+
+- [x] **Per Kürzel eingeblendete Docks verschwinden bei einem Klick daneben** (v0.24), auch nach dem Start einer App daraus. Über Menü oder „Immer sichtbar“ eingeblendete Docks bleiben stehen.
+- [x] **Einstellungen grundlegend überarbeitet** (v0.24). Eine Wahl „Art des Docks“ (Leiste, Klappleiste, Klappkreis, Leiste oder Kreis an der Maus). Darunter erscheinen nur passende Optionen, z. B. beim Kreis keine Richtung, bei der Leiste kein Radius. Seite „Alle Docks“ für das gemeinsame Design, das Kürzel für alle und die Hinweis-Punkte.
+
+## Nächste Schritte
+
+- [ ] Testfassung 0.24 auf dem eigenen Mac prüfen (Update über „Update installieren …“)
+- [ ] Erststart auf einem frischen Mac oder Benutzerkonto testen (Freischaltung, Hängen behoben?)
+- [ ] Danach: Feinschliff an Design und Funktionen

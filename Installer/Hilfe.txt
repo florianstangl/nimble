@@ -2,26 +2,29 @@ DOST – Dock your Stuff
 Nur für den privaten Gebrauch.
 
 1. INSTALLIEREN
-Dost auf den Ordner „Programme“ (im DMG-Fenster) ziehen.
+Dost auf den Ordner „Programme“ ziehen (im DMG-Fenster).
 
-2. EINMALIG FREISCHALTEN
+2. BEIM ERSTEN START FREISCHALTEN (einmalig)
 Dost ist nicht bei Apple registriert. macOS blockiert die App deshalb beim
-ersten Start (sie bleibt hängen oder „reagiert nicht“). So schaltest du sie frei:
+ersten Öffnen und meldet: „Dost“ wurde nicht geöffnet.
 
-   a) Terminal öffnen: ⌘ + Leertaste drücken, „Terminal“ tippen, Enter.
-   b) Diese Zeile hineinkopieren und Enter drücken:
+   a) Auf „Fertig“ klicken.
+   b) Systemeinstellungen öffnen → „Datenschutz & Sicherheit“ →
+      ganz nach unten scrollen.
+   c) Bei „Dost wurde blockiert …“ auf „Dennoch öffnen“ klicken und mit
+      Passwort oder Touch ID bestätigen.
 
-xattr -cr /Applications/Dost.app; open -a Dost
+Dost startet, entfernt den Vermerk „aus dem Internet geladen“ an sich selbst
+und öffnet sich ab jetzt wie jede andere App.
 
-   c) Dost startet. Ab jetzt öffnet es sich wie jede andere App.
-
-Der Befehl entfernt nur den Vermerk „aus dem Internet geladen“ an Dost.
-An deinem Mac wird nichts verstellt.
-
-FALLS DOST SCHON HÄNGT („reagiert nicht“)
-Diese Zeile verwenden – sie beendet den hängenden Versuch zuerst:
+KLAPPT DAS NICHT? (Notfallweg über das Terminal)
+Terminal öffnen (⌘ + Leertaste, „Terminal“ tippen, Enter), diese Zeile
+hineinkopieren und Enter drücken:
 
 pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost
+
+Der Befehl beendet einen hängenden Startversuch und entfernt nur den Vermerk
+„aus dem Internet geladen“ an Dost. An deinem Mac wird nichts verstellt.
 
 3. NACH DEM START
 • Ein Willkommensfenster fragt, welche Module du nutzen willst:
@@ -32,5 +35,8 @@ pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost
   du im Willkommensfenster.
 
 UPDATES
-Menüleisten-Symbol → „Update installieren …“ → neue .dmg auswählen → fertig.
-Dost ersetzt sich selbst und startet neu. Einstellungen bleiben erhalten.
+Menüleisten-Symbol → „Update installieren …“ → neue Dost_vX.Y.dmg auswählen.
+Dost ersetzt sich selbst und startet neu. Docks, Textbausteine und
+Einstellungen bleiben erhalten.
+(Startest du Dost direkt aus einer neuen DMG, bietet es ebenfalls das Update an.
+macOS kann dann aber noch einmal nach „Dennoch öffnen“ fragen.)

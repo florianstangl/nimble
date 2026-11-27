@@ -14,7 +14,7 @@ struct ModuleInfo: Identifiable {
 enum ModuleCatalog {
     static let all: [ModuleInfo] = [
         ModuleInfo(id: "docks", title: "Docks", symbol: "dock.rectangle",
-                   text: "Zusätzliche Docks für Arbeit, KI oder Admin – fest am Rand, als Stapel oder als Pop-up an der Maus. Jedes Dock mit eigenem Kürzel."),
+                   text: "Zusätzliche Docks für Arbeit, KI oder Admin – als feste Leiste, zum Aufklappen oder per Kürzel direkt an der Maus, als Reihe oder Kreis."),
         ModuleInfo(id: "clipboard", title: "Zwischenablage", symbol: "doc.on.clipboard",
                    text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder STRG antippen."),
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",

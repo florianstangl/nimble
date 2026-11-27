@@ -5,16 +5,16 @@ Extra-Docks, Zwischenablage mit Verlauf und #Textbausteinen, Systemwerte in der 
 ## Installieren
 1. Unter **Releases** die neueste `Dost_vX.Y.dmg` laden und öffnen.
 2. Dost auf **Programme** ziehen.
-3. **Einmalig freischalten** (Dost ist nicht bei Apple registriert, macOS blockiert sonst den Start): Terminal öffnen und eingeben
-   `xattr -cr /Applications/Dost.app; open -a Dost`
-   Hängt Dost schon: `pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost`
+3. **Beim ersten Start einmalig freischalten** (Dost ist nicht bei Apple registriert): Dost öffnen → Meldung „nicht geöffnet“ → **Fertig** → Systemeinstellungen → **Datenschutz & Sicherheit** → ganz unten **Dennoch öffnen** → bestätigen. Dost entfernt danach den Download-Vermerk an sich selbst und startet ab dann normal.
+4. Notfallweg, falls das nicht klappt – im Terminal:
+   `pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost`
 
-Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen.
+Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen. Dost installiert nur Versionen mit der eigenen Signatur.
 
 ## Module
 | Modul | Was es macht |
 |---|---|
-| **Docks** | Zusätzliche Docks: fest am Rand, als Stapel, Kreis oder Pop-up an der Maus; eigene Kürzel, Ordner, Hinweis-Punkte |
+| **Docks** | Zusätzliche Docks in fünf Arten: Leiste, Klappleiste, Klappkreis, Leiste oder Kreis an der Maus. Eigene Kürzel (Klick daneben blendet wieder aus), Ordner, Hinweis-Punkte |
 | **Zwischenablage** | Verlauf für Texte und Bilder, Suchfenster (⌃⌥V oder STRG antippen), angeheftete Einträge mit ⌘1–0 in Seiten zu je 10, #Kürzel als Textbausteine in jeder App |
 | **Systemwerte** | CPU, GPU, RAM, Festplatte und Akku in der Menüleiste, Systemkachel, Systemkonsole (Protokoll, Prozesse, Netzwerk) |
 | **Bewegung** | Zählt Klicks, Scrollen, Mausweg und Tastenanschläge mit Statistik |

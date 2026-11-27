@@ -7,6 +7,8 @@ import ServiceManagement
 
 final class SettingsSelection: ObservableObject {
     static let shared = SettingsSelection()
+    /// Eintrag „Alle Docks“ oben in der Liste
+    static let allDocks = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     @Published var id: UUID?
 }
 
@@ -15,18 +17,13 @@ struct SettingsView: View {
     let controller: DockController
     @ObservedObject private var sel = SettingsSelection.shared
 
-    private var selection: UUID? {
-        get { sel.id }
-        nonmutating set { sel.id = newValue }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             TabView {
                 ModulesSettingsView(store: store)
                     .tabItem { Label("Module", systemImage: "square.grid.2x2") }
                 if store.config.modules.docks {
-                    mainArea
+                    docksArea
                         .tabItem { Label("Docks", systemImage: "dock.rectangle") }
                 }
                 if store.config.modules.clipboard {
@@ -56,69 +53,68 @@ struct SettingsView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .frame(minWidth: 760, minHeight: 580)
+        .frame(minWidth: 780, minHeight: 600)
         .onAppear {
-            if selection == nil { selection = store.config.docks.first?.id }
+            if sel.id == nil { sel.id = store.config.docks.first?.id ?? SettingsSelection.allDocks }
         }
     }
 
-    private var mainArea: some View {
+    private var docksArea: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 0) {
                 List(selection: $sel.id) {
-                    ForEach(store.config.docks) { dock in
-                        HStack {
-                            Image(systemName: dock.mode == .popup ? "cursorarrow.rays" : "dock.rectangle")
-                                .foregroundStyle(.secondary)
-                            Text(dock.name)
-                            Spacer()
-                            if let combo = dock.hotKey {
-                                Text(combo.display)
-                                    .font(.caption.monospaced())
+                    Label("Alle Docks", systemImage: "rectangle.3.group")
+                        .tag(SettingsSelection.allDocks)
+                    Section("Deine Docks") {
+                        ForEach(store.config.docks) { dock in
+                            HStack {
+                                Image(systemName: dock.kind.symbol)
                                     .foregroundStyle(.secondary)
+                                    .frame(width: 18)
+                                Text(dock.name)
+                                Spacer()
+                                if let combo = dock.hotKey {
+                                    Text(combo.display)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+                            .tag(dock.id)
                         }
-                        .tag(dock.id)
-                    }
-                    .onMove { from, to in
-                        store.config.docks.move(fromOffsets: from, toOffset: to)
+                        .onMove { from, to in
+                            store.config.docks.move(fromOffsets: from, toOffset: to)
+                        }
                     }
                 }
                 Divider()
                 HStack(spacing: 4) {
-                    Button { addDock() } label: { Image(systemName: "plus") }
+                    Button { sel.id = store.addNewDock() } label: { Image(systemName: "plus") }
                         .help("Neues Dock")
                     Button { removeSelected() } label: { Image(systemName: "minus") }
                         .help("Ausgewähltes Dock löschen")
-                        .disabled(selection == nil)
+                        .disabled(selectedDockIndex == nil)
                     Spacer()
                 }
                 .buttonStyle(.borderless)
                 .padding(8)
-                Divider()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Alle Docks ein/aus").font(.caption).foregroundStyle(.secondary)
-                    HotKeyRecorder(combo: Binding(
-                        get: { store.config.toggleAllHotKey },
-                        set: { store.config.toggleAllHotKey = $0 }
-                    ), controller: controller)
-                    Divider().padding(.vertical, 4)
-                    BadgeSettings(store: store)
-                }
-                .padding(8)
             }
-            .frame(minWidth: 210, idealWidth: 240, maxWidth: 290)
+            .frame(minWidth: 200, idealWidth: 230, maxWidth: 280)
 
             Group {
-                if let id = selection, store.index(of: id) != nil {
-                    DockDetailView(dock: binding(for: id), store: store, controller: controller)
-                        .id(id)
+                if let index = selectedDockIndex {
+                    DockDetailView(dock: binding(for: store.config.docks[index].id), store: store, controller: controller)
+                        .id(store.config.docks[index].id)
                 } else {
-                    HelpView()
+                    AllDocksView(store: store, controller: controller)
                 }
             }
-            .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private var selectedDockIndex: Int? {
+        guard let id = sel.id else { return nil }
+        return store.index(of: id)
     }
 
     private func binding(for id: UUID) -> Binding<DockConfig> {
@@ -130,15 +126,62 @@ struct SettingsView: View {
         )
     }
 
-    private func addDock() {
-        selection = store.addNewDock()
+    private func removeSelected() {
+        guard let index = selectedDockIndex else { return }
+        let dock = store.config.docks[index]
+        let alert = NSAlert()
+        alert.messageText = "Dock „\(dock.name)“ löschen?"
+        alert.informativeText = "Die Apps selbst bleiben natürlich erhalten, nur dieses Dock verschwindet."
+        alert.addButton(withTitle: "Löschen")
+        alert.addButton(withTitle: "Abbrechen")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        store.config.docks.remove(at: index)
+        sel.id = store.config.docks.first?.id ?? SettingsSelection.allDocks
+    }
+}
+
+// MARK: - „Alle Docks“: Kürzel, Hinweis-Punkte, gemeinsames Design
+
+struct AllDocksView: View {
+    @ObservedObject var store: DockStore
+    let controller: DockController
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Alle Docks ein/aus") {
+                    HotKeyRecorder(combo: Binding(
+                        get: { store.config.toggleAllHotKey },
+                        set: { store.config.toggleAllHotKey = $0 }
+                    ), controller: controller)
+                }
+                BadgeSettings(store: store)
+            } header: {
+                Text("Für alle Docks")
+            }
+
+            StyleEditor(style: $store.config.globalStyle, kind: nil)
+
+            Section {
+                tip("Kürzel", "Ein Druck auf das Kürzel eines Docks blendet es ein, ein Klick daneben wieder aus.")
+                tip("Verschieben", "Dock am Rand anfassen und ziehen – auch auf einen zweiten Bildschirm.")
+                tip("Füllen", "Apps, Ordner oder Dateien aus dem Finder direkt auf ein Dock ziehen.")
+                tip("Ordnen", "Rechtsklick auf ein Symbol: verschieben, Trennstrich einfügen, entfernen.")
+            } header: {
+                Text("Bedienung")
+            }
+        }
+        .formStyle(.grouped)
     }
 
-    private func removeSelected() {
-        guard let id = selection else { return }
-        selection = nil
-        store.config.docks.removeAll { $0.id == id }
-        selection = store.config.docks.first?.id
+    private func tip(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).fontWeight(.medium)
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -149,196 +192,213 @@ struct DockDetailView: View {
     @ObservedObject var store: DockStore
     let controller: DockController
 
-    /// Bearbeitet entweder das globale Design oder das eigene Design dieses Docks
-    private var styleBinding: Binding<DockStyle> {
-        if dock.useGlobalStyle {
-            return Binding(get: { store.config.globalStyle },
-                           set: { store.config.globalStyle = $0 })
-        }
-        return $dock.style
-    }
-
-    private var isCircle: Bool {
-        dock.expand == .radial && (dock.mode == .popup || dock.collapse != .never)
-    }
-
     var body: some View {
         Form {
-            // 1. Grundlegendes
-            Section {
-                TextField("Name", text: $dock.name)
-                LabeledContent("Tastenkürzel") {
-                    HotKeyRecorder(combo: $dock.hotKey, controller: controller)
-                }
-                if dock.mode == .pinned {
-                    Toggle("Sichtbar", isOn: $dock.visible)
-                }
-            } header: {
-                Text("Allgemein")
+            general
+            kindSection
+            arrangement
+            design
+            if !dock.useGlobalStyle {
+                StyleEditor(style: $dock.style, kind: dock.kind)
             }
+            content
+        }
+        .formStyle(.grouped)
+    }
 
-            // 2. Verhalten: wo und wie erscheint das Dock?
-            Section {
-                Picker("Erscheint", selection: $dock.mode) {
-                    Text("Fest an seinem Platz").tag(DockMode.pinned)
-                    Text("Per Tastenkürzel an der Maus").tag(DockMode.popup)
-                }
-                if dock.mode == .pinned {
-                    Picker("Zusammenklappen", selection: $dock.collapse) {
-                        Text("Nie – immer offen").tag(DockCollapse.never)
-                        Text("Zu einem Knopf").tag(DockCollapse.icon)
-                        Text("Zu einem Stapel").tag(DockCollapse.stack)
-                    }
-                }
-                if dock.mode == .popup || dock.collapse != .never {
-                    Picker(dock.mode == .popup ? "Form an der Maus" : "Beim Aufklappen", selection: $dock.expand) {
-                        Text("Reihe").tag(DockExpand.line)
-                        Text("Kreis").tag(DockExpand.radial)
-                    }
-                    .pickerStyle(.segmented)
-                }
+    // 1. Name, Kürzel, Sichtbarkeit
+    private var general: some View {
+        Section {
+            TextField("Name", text: $dock.name)
+            LabeledContent("Tastenkürzel") {
+                HotKeyRecorder(combo: $dock.hotKey, controller: controller)
+            }
+            if !dock.kind.isPopup {
+                Toggle("Immer sichtbar", isOn: Binding(
+                    get: { dock.visible },
+                    set: { controller.setVisible(id: dock.id, $0) }
+                ))
+            }
+            Text(dock.kind.isPopup
+                 ? "Das Kürzel öffnet das Dock an der Maus. Ein Klick daneben oder der Start einer App schließt es."
+                 : "Ist das Dock ausgeblendet, holt das Kürzel es kurz hervor – ein Klick daneben blendet es wieder aus.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Dock")
+        }
+    }
 
-                if isCircle {
-                    Toggle("Kreisgröße automatisch", isOn: Binding(
-                        get: { dock.radius == 0 },
-                        set: { dock.radius = $0 ? 0 : 110 }
-                    ))
-                    if dock.radius > 0 {
-                        SliderRow(title: "Kreisgröße (Radius)", value: $dock.radius, range: 50...320, step: 5, unit: "pt")
-                    }
-                } else {
-                    Picker("Richtung der Reihe", selection: $dock.orientation) {
-                        Text("Waagerecht").tag(DockOrientation.horizontal)
-                        Text("Senkrecht").tag(DockOrientation.vertical)
-                    }
-                    .pickerStyle(.segmented)
-                    if dock.collapse != .never && dock.mode == .pinned {
-                        Picker("Zusammengeklappt liegt", selection: $dock.anchor) {
-                            ForEach(DockAnchor.allCases) { Text($0.label(horizontal: dock.orientation == .horizontal)).tag($0) }
+    // 2. Eine Wahl statt mehrerer abhängiger Schalter
+    private var kindSection: some View {
+        Section {
+            ForEach(DockKind.allCases) { kind in
+                Button { dock.kind = kind } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: kind.symbol)
+                            .font(.system(size: 18))
+                            .frame(width: 28)
+                            .foregroundStyle(dock.kind == kind ? Color.accentColor : .secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(kind.title).fontWeight(dock.kind == kind ? .semibold : .regular)
+                            Text(kind.summary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        if dock.kind == kind {
+                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
-                if dock.collapse == .icon && dock.mode == .pinned {
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("Art des Docks")
+        }
+    }
+
+    // 3. Nur die Optionen, die zur gewählten Art passen
+    @ViewBuilder
+    private var arrangement: some View {
+        let kind = dock.kind
+        Section {
+            if kind.isFoldable {
+                Picker("Eingeklappt als", selection: $dock.collapse) {
+                    Text("Knopf").tag(DockCollapse.icon)
+                    Text("Stapel").tag(DockCollapse.stack)
+                }
+                .pickerStyle(.segmented)
+                if dock.collapse == .icon {
                     ColorPicker("Farbe des Knopfs", selection: Binding(
                         get: { Color(nsColor: NSColor(hex: dock.symbolHex) ?? .systemBlue) },
                         set: { dock.symbolHex = NSColor($0).hexString }
                     ), supportsOpacity: false)
                 }
+            }
+            if kind.isCircle {
+                Toggle("Kreisgröße automatisch", isOn: Binding(
+                    get: { dock.radius == 0 },
+                    set: { dock.radius = $0 ? 0 : 110 }
+                ))
+                if dock.radius > 0 {
+                    SliderRow(title: "Kreisgröße", value: $dock.radius, range: 50...320, step: 5, unit: "pt")
+                }
+            } else {
+                Picker("Richtung", selection: $dock.orientation) {
+                    Text("Waagerecht").tag(DockOrientation.horizontal)
+                    Text("Senkrecht").tag(DockOrientation.vertical)
+                }
+                .pickerStyle(.segmented)
+                if kind == .foldBar {
+                    Picker("Klappt auf nach", selection: $dock.anchor) {
+                        Text(dock.orientation == .horizontal ? "rechts" : "unten").tag(DockAnchor.start)
+                        Text(dock.orientation == .horizontal ? "links" : "oben").tag(DockAnchor.end)
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+            if !kind.isPopup {
                 Picker("Ebene", selection: $dock.level) {
                     Text("Über allen Fenstern").tag(DockLevel.front)
-                    Text("Auf dem Schreibtisch (hinter Fenstern)").tag(DockLevel.desktop)
+                    Text("Auf dem Schreibtisch").tag(DockLevel.desktop)
                 }
-                Text(behaviorHint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Verhalten")
-            }
-
-            // 3. Aussehen
-            Section {
-                Toggle("Gleiches Design wie alle anderen Docks", isOn: Binding(
-                    get: { dock.useGlobalStyle },
-                    set: { useGlobal in
-                        if !useGlobal { dock.style = store.config.globalStyle }
-                        dock.useGlobalStyle = useGlobal
-                    }
-                ))
-                if !dock.useGlobalStyle {
-                    Button("Dieses Design für alle Docks übernehmen") {
-                        store.applyStyleToAll(from: dock.id)
-                    }
-                }
-                Text(dock.useGlobalStyle
-                     ? "Änderungen am Design unten gelten für alle Docks mit diesem Haken."
-                     : "Dieses Dock hat ein eigenes Design.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Design")
-            }
-            StyleEditor(style: styleBinding, circle: isCircle)
-
-            if dock.mode == .pinned {
-                Section {
+                if NSScreen.screens.count > 1 {
                     Menu("Auf Bildschirm verschieben") {
                         ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { _, screen in
-                            Button(screen.localizedName) {
-                                controller.move(dockID: dock.id, to: screen)
-                            }
+                            Button(screen.localizedName) { controller.move(dockID: dock.id, to: screen) }
                         }
                     }
-                    Text("Oder das Dock am Rand anfassen und an jede Stelle ziehen.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Position")
                 }
-            }
-
-            Section {
-                ForEach(Array(dock.items.enumerated()), id: \.element.id) { index, item in
-                    HStack(spacing: 8) {
-                        if item.isSeparator {
-                            Image(systemName: "minus")
-                                .frame(width: 22, height: 22)
-                                .foregroundStyle(.secondary)
-                            Text("Trennstrich").foregroundStyle(.secondary)
-                        } else {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
-                                .resizable()
-                                .frame(width: 22, height: 22)
-                            Text(item.name)
-                                .foregroundStyle(item.exists ? Color.primary : Color.secondary)
-                            if item.isFolder {
-                                Text("Ordner").font(.caption).foregroundStyle(.secondary)
-                            }
-                            if !item.exists {
-                                Text("nicht gefunden").font(.caption).foregroundStyle(.red)
-                            }
-                        }
-                        Spacer()
-                        Button { moveItem(index, by: -1) } label: { Image(systemName: "chevron.up") }
-                            .disabled(index == 0)
-                        Button { moveItem(index, by: 1) } label: { Image(systemName: "chevron.down") }
-                            .disabled(index == dock.items.count - 1)
-                        Button { dock.items.remove(at: index) } label: { Image(systemName: "trash") }
-                    }
-                    .buttonStyle(.borderless)
-                }
-                HStack {
-                    Button("App hinzufügen …") {
-                        let id = dock.id
-                        controller.chooseApps { urls in controller.add(urls: urls, to: id) }
-                    }
-                    Button("Ordner hinzufügen …") {
-                        let id = dock.id
-                        controller.chooseApps(foldersOnly: true) { urls in controller.add(urls: urls, to: id) }
-                    }
-                    Button("Trennstrich") {
-                        dock.items.append(.separator())
-                    }
-                }
-                Text("Tipp: Apps, Ordner oder Dateien aus dem Finder direkt an die gewünschte Stelle ziehen. Symbole im Dock lassen sich per Ziehen umsortieren, in ein anderes Dock schieben oder herausziehen, um sie zu entfernen.")
+                Text("Verschieben: Dock am Rand anfassen und an jede Stelle ziehen.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } header: {
-                Text("Inhalt (\(dock.items.filter { !$0.isSeparator }.count))")
             }
+        } header: {
+            Text(kind.isCircle ? "Kreis" : "Anordnung")
         }
-        .formStyle(.grouped)
     }
 
-    private var behaviorHint: String {
-        if dock.mode == .popup {
-            return isCircle
-                ? "Das Kürzel öffnet die Apps im Kreis direkt um den Mauszeiger – kürzester Weg zu jeder App."
-                : "Das Kürzel öffnet das Dock direkt an der Maus. Nach dem Start einer App verschwindet es wieder."
+    // 4. Design: gemeinsam oder eigenes
+    private var design: some View {
+        Section {
+            Toggle("Eigenes Design für dieses Dock", isOn: Binding(
+                get: { !dock.useGlobalStyle },
+                set: { own in
+                    if own { dock.style = store.config.globalStyle }
+                    dock.useGlobalStyle = !own
+                }
+            ))
+            if dock.useGlobalStyle {
+                HStack {
+                    Text("Nutzt das gemeinsame Design aller Docks.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Gemeinsames Design ändern …") { SettingsSelection.shared.id = SettingsSelection.allDocks }
+                        .controlSize(.small)
+                }
+            } else {
+                Button("Dieses Design für alle Docks übernehmen") { store.applyStyleToAll(from: dock.id) }
+                    .controlSize(.small)
+            }
+        } header: {
+            Text("Design")
         }
-        switch dock.collapse {
-        case .never: return "Das Dock bleibt an seinem Platz. Das Kürzel blendet es aus und wieder ein."
-        case .icon: return "Zusammengeklappt ist nur ein Knopf zu sehen. Beim Drüberfahren klappt das Dock auf."
-        case .stack: return "Zusammengeklappt liegen die Apps als Stapel übereinander. Beim Drüberfahren fächern sie auf."
+    }
+
+    // 5. Inhalt
+    private var content: some View {
+        Section {
+            ForEach(Array(dock.items.enumerated()), id: \.element.id) { index, item in
+                HStack(spacing: 8) {
+                    if item.isSeparator {
+                        Image(systemName: "minus")
+                            .frame(width: 22, height: 22)
+                            .foregroundStyle(.secondary)
+                        Text("Trennstrich").foregroundStyle(.secondary)
+                    } else {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
+                            .resizable()
+                            .frame(width: 22, height: 22)
+                        Text(item.name)
+                            .foregroundStyle(item.exists ? Color.primary : Color.secondary)
+                        if item.isFolder {
+                            Text("Ordner").font(.caption).foregroundStyle(.secondary)
+                        }
+                        if !item.exists {
+                            Text("nicht gefunden").font(.caption).foregroundStyle(.red)
+                        }
+                    }
+                    Spacer()
+                    Button { moveItem(index, by: -1) } label: { Image(systemName: "chevron.up") }
+                        .disabled(index == 0)
+                    Button { moveItem(index, by: 1) } label: { Image(systemName: "chevron.down") }
+                        .disabled(index == dock.items.count - 1)
+                    Button { dock.items.remove(at: index) } label: { Image(systemName: "trash") }
+                }
+                .buttonStyle(.borderless)
+            }
+            HStack {
+                Button("App hinzufügen …") {
+                    let id = dock.id
+                    controller.chooseApps { urls in controller.add(urls: urls, to: id) }
+                }
+                Button("Ordner hinzufügen …") {
+                    let id = dock.id
+                    controller.chooseApps(foldersOnly: true) { urls in controller.add(urls: urls, to: id) }
+                }
+                if !dock.kind.isCircle {
+                    Button("Trennstrich") { dock.items.append(.separator()) }
+                }
+            }
+            Text("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Inhalt (\(dock.items.filter { !$0.isSeparator }.count))")
         }
     }
 
@@ -349,11 +409,21 @@ struct DockDetailView: View {
     }
 }
 
-// MARK: - Design-Einstellungen (Größe & Hintergrund)
+// MARK: - Design: fertiger Stil + Größe, Details unter „Feinjustieren“
 
 struct StyleEditor: View {
     @Binding var style: DockStyle
-    var circle: Bool = false
+    /// nil = gemeinsames Design (gilt für alle Arten)
+    let kind: DockKind?
+    @AppStorage("settings.feinjustieren") private var fineTune = false
+
+    private var circle: Bool { kind?.isCircle ?? false }
+    /// Magnet wirkt nur bei Leisten, die nicht eingeklappt werden
+    private var magnetApplies: Bool { kind == nil || kind == .bar }
+
+    private var look: Binding<DockLook> {
+        Binding(get: { DockLook(style.background) }, set: { $0.apply(to: &style) })
+    }
 
     private var solidColor: Binding<Color> {
         Binding(
@@ -364,45 +434,50 @@ struct StyleEditor: View {
 
     var body: some View {
         Section {
-            SliderRow(title: "Dockgröße", value: $style.iconSize, range: 20...160, step: 2, unit: "pt")
-            SliderRow(title: "Symbole vergrößern", value: $style.iconZoom, range: 1.0...1.3, step: 0.01, unit: "×", decimals: 2)
-            Toggle("Magnet: Symbole wachsen unter der Maus", isOn: Binding(
-                get: { style.magnify > 0 },
-                set: { style.magnify = $0 ? 1.6 : 0 }
-            ))
-            if style.magnify > 0 {
-                SliderRow(title: "Größte Vergrößerung", value: $style.magnify, range: 1.2...2.2, step: 0.05, unit: "×", decimals: 2)
-                Text("Wirkt bei Docks, die nicht zusammengeklappt werden.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Picker("Stil", selection: look) {
+                ForEach(DockLook.allCases) { Text($0.title).tag($0) }
             }
-            Text("„Symbole vergrößern“ lässt die App-Symbole ihren Platz besser ausfüllen, ohne dass das Dock größer wird.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            SliderRow(title: "Rand innen", value: $style.padding, range: 0...30, step: 1, unit: "pt")
-            SliderRow(title: "Abstand zwischen Symbolen", value: $style.spacing, range: 0...30, step: 1, unit: "pt")
-            Toggle("Namen des Docks anzeigen", isOn: $style.showTitle)
-        } header: {
-            Text("Größe")
-        }
-
-        Section {
-            Picker("Hintergrund", selection: $style.background) {
-                ForEach(DockBackground.allCases) { Text($0.label).tag($0) }
-            }
+            .pickerStyle(.segmented)
             if style.background == .solid {
                 ColorPicker("Farbe", selection: solidColor, supportsOpacity: false)
             }
-            if style.background != .none {
-                SliderRow(title: "Deckkraft", value: $style.backgroundOpacity, range: 0.1...1.0, step: 0.05, unit: "%", percent: true)
-                if !circle {
-                    SliderRow(title: "Ecken abrunden", value: $style.cornerRadius, range: 0...40, step: 1, unit: "pt")
+            SliderRow(title: "Größe", value: $style.iconSize, range: 20...160, step: 2, unit: "pt")
+            if magnetApplies {
+                Toggle("Magnet: Symbole wachsen unter der Maus", isOn: Binding(
+                    get: { style.magnify > 0 },
+                    set: { style.magnify = $0 ? 1.6 : 0 }
+                ))
+                if style.magnify > 0 {
+                    SliderRow(title: "Stärke", value: $style.magnify, range: 1.2...2.2, step: 0.05, unit: "×", decimals: 2)
+                    if kind == nil {
+                        Text("Wirkt nur bei Docks der Art „Leiste“.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Toggle("Feiner Rand", isOn: $style.border)
-                Toggle("Schatten", isOn: $style.shadow)
+            }
+            Toggle("Namen des Docks anzeigen", isOn: $style.showTitle)
+            DisclosureGroup("Feinjustieren", isExpanded: $fineTune) {
+                SliderRow(title: "Symbole füllen", value: $style.iconZoom, range: 1.0...1.3, step: 0.01, unit: "×", decimals: 2)
+                SliderRow(title: "Rand innen", value: $style.padding, range: 0...30, step: 1, unit: "pt")
+                SliderRow(title: "Abstand", value: $style.spacing, range: 0...30, step: 1, unit: "pt")
+                if style.background != .none {
+                    SliderRow(title: "Deckkraft", value: $style.backgroundOpacity, range: 0.1...1.0, step: 0.05, unit: "%", percent: true)
+                    if !circle {
+                        SliderRow(title: "Ecken", value: $style.cornerRadius, range: 0...40, step: 1, unit: "pt")
+                    }
+                    Toggle("Feiner Rand", isOn: $style.border)
+                    Toggle("Schatten", isOn: $style.shadow)
+                }
             }
         } header: {
-            Text("Hintergrund")
+            Text(kind == nil ? "Gemeinsames Design" : "Eigenes Design")
+        } footer: {
+            if kind == nil {
+                Text("Gilt für jedes Dock, das kein eigenes Design hat.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -421,14 +496,13 @@ struct BadgeSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Toggle("Hinweis-Punkte anzeigen", isOn: Binding(
+            Toggle("Hinweis-Punkte an App-Symbolen (neue Nachrichten wie im echten Dock)", isOn: Binding(
                 get: { store.config.showBadges },
                 set: { store.config.showBadges = $0 }
             ))
-            .font(.caption)
             if store.config.showBadges && !permission.granted {
                 Text("Braucht die Berechtigung „Bedienungshilfen“.")
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack {
                     Button("Erlauben …") {
@@ -557,29 +631,6 @@ extension HotKeyCombo {
     }
 }
 
-// MARK: - Hilfe
-
-struct HelpView: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Dost").font(.title2.bold())
-            Text("Links ein Dock auswählen oder mit + ein neues anlegen.")
-            Divider()
-            Text("Bedienung").font(.headline)
-            Text("• Jedes Dock hat ein eigenes Kürzel: einmal drücken blendet es aus, nochmal drücken wieder ein.")
-            Text("• Dock am Rand anfassen und verschieben, auch auf den zweiten Bildschirm.")
-            Text("• Apps oder Ordner aus dem Finder auf ein Dock ziehen.")
-            Text("• Design: pro Dock „Globales Design verwenden“ an, dann sehen alle Docks gleich aus.")
-            Text("• Rote Punkte zeigen neue Nachrichten – wie im echten Dock (Berechtigung „Bedienungshilfen“ nötig).")
-            Text("• Rechtsklick auf ein Symbol: sortieren, Trennstrich einfügen, verschieben, entfernen.")
-            Spacer()
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-
 // MARK: - Gemeinsame Aktionen (Fenster öffnen)
 
 @MainActor
@@ -611,11 +662,11 @@ struct SystemSettingsView: View {
                 }
             }
             Section("Systemkachel") {
-                Toggle("Kachel mit animierten Systemwerten anzeigen", isOn: $store.config.stats.tileVisible)
+                Toggle("Systemkachel anzeigen", isOn: $store.config.stats.tileVisible)
                 Picker("Ebene", selection: $store.config.stats.tileLevel) {
                     ForEach(DockLevel.allCases) { Text($0.label).tag($0) }
                 }
-                Text("Die Kachel übernimmt das globale Design der Docks. Verschieben: am Rand anfassen und ziehen.")
+                Text("Zeigt die Systemwerte animiert auf dem Bildschirm, im gemeinsamen Design der Docks. Verschieben: am Rand anfassen und ziehen.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -643,12 +694,12 @@ struct MotionSettingsView: View {
                 Toggle("Klicks, Scrollen und Mausweg zählen", isOn: $store.config.tracker.enabled)
                 Toggle("Auch Tastenanschläge zählen", isOn: $store.config.tracker.countKeys)
                     .disabled(!store.config.tracker.enabled)
-                Text("Gezählt wird nur die Anzahl, nie der Inhalt. Für Tastenanschläge in anderen Apps braucht Dost die Berechtigung „Bedienungshilfen“ (dieselbe wie für die Hinweis-Punkte).")
+                Text("Gezählt wird nur die Anzahl, nie der Inhalt. Für Tastenanschläge in anderen Apps braucht Dost die Berechtigung „Bedienungshilfen“.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section("Auswertung") {
-                Toggle("Dezente Kachel mit den heutigen Werten auf dem Bildschirm", isOn: $store.config.tracker.tileVisible)
+                Toggle("Bewegungskachel mit den heutigen Werten anzeigen", isOn: $store.config.tracker.tileVisible)
                 Button("Bewegungs-Statistik öffnen …") { AppActions.shared.openTracker?() }
                 Button("Alle gezählten Werte löschen …", role: .destructive) {
                     let alert = NSAlert()

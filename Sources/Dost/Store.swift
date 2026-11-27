@@ -14,6 +14,8 @@ final class DockStore: ObservableObject {
     /// Wird bei jeder Änderung aufgerufen (der DockController hängt sich hier ein)
     var onChange: (@MainActor () -> Void)?
     private(set) var isFirstLaunch = false
+    /// Nur für Vorschau-/Testprogramme: false = nie auf die Platte schreiben
+    var savingEnabled = true
     private var saveTask: Task<Void, Never>?
 
     var fileURL: URL { AppPaths.file("docks.json") }
@@ -70,6 +72,7 @@ final class DockStore: ObservableObject {
     }
 
     func save() {
+        guard savingEnabled else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(config) {

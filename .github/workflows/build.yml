@@ -96,7 +96,10 @@ jobs:
           name: Dost_v${{ steps.v.outputs.version }}
           path: Fertig/Dost_v${{ steps.v.outputs.version }}.dmg
 
+      # Releases nur von main. Testfassungen (workflow_dispatch auf einem anderen Branch)
+      # landen nur als Artefakt am Lauf.
       - name: Release veröffentlichen
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -109,23 +112,20 @@ jobs:
           1. \`Dost_v$V.dmg\` herunterladen und öffnen.
           2. Dost auf „Programme“ ziehen.
 
-          **Einmalig freischalten** – Dost ist nicht bei Apple registriert, macOS blockiert sonst den Start:
-          1. Terminal öffnen (⌘ + Leertaste, „Terminal“, Enter).
-          2. Diese Zeile einfügen und Enter drücken:
-          \`\`\`
-          xattr -cr /Applications/Dost.app; open -a Dost
-          \`\`\`
-          Hängt Dost schon („reagiert nicht“), stattdessen:
+          **Beim ersten Start einmalig freischalten** – Dost ist nicht bei Apple registriert:
+          Dost öffnen → „Fertig“ → Systemeinstellungen → Datenschutz & Sicherheit → ganz unten „Dennoch öffnen“ → bestätigen.
+
+          Notfallweg im Terminal:
           \`\`\`
           pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost
           \`\`\`
 
-          Updates: Menüleisten-Symbol → „Update installieren …“. Nur für den privaten Gebrauch.
+          Updates: Menüleisten-Symbol → „Update installieren …“ → neue DMG auswählen. Nur für den privaten Gebrauch.
           EOF
           sed -i '' 's/^          //' build/notes.md
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" "$FILE" --clobber
           else
-            gh release create "v$V" "$FILE" --title "Dost $V" \
+            gh release create "v$V" "$FILE" --title "Dost $V" --target "$GITHUB_SHA" \
               --notes-file build/notes.md
           fi

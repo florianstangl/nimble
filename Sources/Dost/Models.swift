@@ -239,6 +239,111 @@ struct DockConfig: Codable, Identifiable {
     }
 }
 
+// MARK: - Dock-Art: eine Wahl statt drei voneinander abhängiger Schalter
+
+/// Die fünf sinnvollen Kombinationen aus `mode`, `collapse` und `expand`.
+/// Gespeichert werden weiter die drei Einzelwerte (alte docks.json laden unverändert).
+enum DockKind: String, CaseIterable, Identifiable {
+    case bar, foldBar, foldCircle, popupBar, popupCircle
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .bar: return "Leiste"
+        case .foldBar: return "Klappleiste"
+        case .foldCircle: return "Klappkreis"
+        case .popupBar: return "Leiste an der Maus"
+        case .popupCircle: return "Kreis an der Maus"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .bar: return "Fest am Bildschirm und immer offen – wie das normale Dock."
+        case .foldBar: return "Fest am Bildschirm, eingeklappt als Knopf oder Stapel. Klappt beim Drüberfahren zur Reihe auf."
+        case .foldCircle: return "Fest am Bildschirm, eingeklappt als Knopf oder Stapel. Fächert beim Drüberfahren im Kreis auf."
+        case .popupBar: return "Unsichtbar, bis du das Kürzel drückst – dann erscheint die Reihe direkt an der Maus."
+        case .popupCircle: return "Unsichtbar, bis du das Kürzel drückst – dann liegen die Apps im Kreis um die Maus. Kürzeste Wege."
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .bar: return "dock.rectangle"
+        case .foldBar: return "square.stack.3d.up"
+        case .foldCircle: return "circle.grid.cross"
+        case .popupBar: return "cursorarrow.click"
+        case .popupCircle: return "cursorarrow.rays"
+        }
+    }
+
+    var isPopup: Bool { self == .popupBar || self == .popupCircle }
+    var isCircle: Bool { self == .foldCircle || self == .popupCircle }
+    var isFoldable: Bool { self == .foldBar || self == .foldCircle }
+}
+
+extension DockConfig {
+    var kind: DockKind {
+        get {
+            if mode == .popup { return expand == .radial ? .popupCircle : .popupBar }
+            if collapse == .never { return .bar }
+            return expand == .radial ? .foldCircle : .foldBar
+        }
+        set {
+            switch newValue {
+            case .bar:
+                mode = .pinned; collapse = .never; expand = .line
+            case .foldBar, .foldCircle:
+                mode = .pinned
+                if collapse == .never { collapse = .icon }
+                expand = newValue == .foldCircle ? .radial : .line
+            case .popupBar:
+                mode = .popup; expand = .line
+            case .popupCircle:
+                mode = .popup; expand = .radial
+            }
+            if mode == .pinned { visible = true }
+        }
+    }
+}
+
+/// Fertige Stile – setzen Hintergrund, Rand und Schatten passend zueinander
+enum DockLook: String, CaseIterable, Identifiable {
+    case glass, frosted, dark, solid, none
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .glass: return "Glas"
+        case .frosted: return "Milchglas"
+        case .dark: return "Dunkel"
+        case .solid: return "Farbe"
+        case .none: return "Ohne"
+        }
+    }
+
+    var background: DockBackground {
+        switch self {
+        case .glass: return .liquidGlass
+        case .frosted: return .frosted
+        case .dark: return .dark
+        case .solid: return .solid
+        case .none: return .none
+        }
+    }
+
+    init(_ background: DockBackground) {
+        self = DockLook.allCases.first { $0.background == background } ?? .glass
+    }
+
+    func apply(to style: inout DockStyle) {
+        style.background = background
+        style.backgroundOpacity = self == .dark ? 0.9 : 1.0
+        style.border = self == .frosted
+        style.shadow = self == .dark || self == .solid
+    }
+}
+
 // MARK: - Systemwerte (Menüleiste, Kachel) und Bewegungs-Tracker
 
 struct StatsConfig: Codable {

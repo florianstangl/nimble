@@ -3,12 +3,30 @@
 Menüleisten-App für macOS (Apple Silicon, ab macOS 14): Zusatz-Docks, Zwischenablage mit #Kürzeln,
 Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commit-Texte).
 
+## Abweichungen von den Vibecoding-Grundregeln
+- Native macOS-App (Swift/SwiftUI) statt Single-File-HTML; Daten in `~/Library/Application Support/Dost`
+  statt localStorage. Offline, ohne Account, ohne Tracking – wie alle Vibecoding-Tools.
+- Schrift: macOS-Systemschrift (SF) statt Barlow Condensed, damit Dost wie ein Teil von macOS wirkt.
+- Footer-Pflicht: Versionszeile unten im Einstellungsfenster und im Menüleisten-Menü.
+- Kein Apple-Entwicklerkonto (bewusst, zu teuer für ein privates Werkzeug). Freischaltung per
+  „Dennoch öffnen“; danach entfernt der `SelfInstaller` den Quarantäne-Vermerk selbst.
+
+## Farbpalette
+- Oberfläche: Systemfarben und Akzentfarbe des Macs (hell/dunkel automatisch).
+- Systemkonsole: Grün `#38E07A` (Standard), Blau `#59B3FF`, Gelb `#FFD43B`, Fehler in Systemrot.
+- Dock-Knopf (eingeklappt): Standard `#3B82F6`, pro Dock änderbar. DMG-Fenster: Blau `#007AFF` auf Weiß.
+
 ## Bauen
 - Lokal: `bash build.sh` → baut, signiert, installiert nach /Applications, legt `Fertig/Dost_v<Version>.dmg` an.
   Braucht nur die Command Line Tools (`xcode-select --install`), kein Xcode.
 - GitHub Actions (`.github/workflows/build.yml`) baut bei jedem Push auf `main` auf macOS 27,
   signiert mit dem Zertifikat „Dost Signatur“ (Secrets `DOST_CERT_P12`, `DOST_CERT_PASSWORD`)
   und hängt `Dost_v<Version>.dmg` an das Release `v<Version>`.
+- Testfassung ohne Release: `gh workflow run build.yml --ref <branch>` → DMG als Artefakt am Lauf.
+  Für Tests auf dem eigenen Mac immer diese signierte DMG nehmen. `build.sh` signiert anders und
+  setzt die Freigabe „Bedienungshilfen“ zurück.
+- Das Zertifikat liegt zusätzlich im Passwortmanager des Besitzers (`.p12` + Passwort).
+- Bei Tests oder Vorschau-Programmen: `DockStore.savingEnabled = false`, sonst werden echte Docks überschrieben.
 - Version steht in `Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`). Bei jeder
   ausgelieferten Änderung beide erhöhen. Dateinamen immer mit Versionsnummer.
 
@@ -24,8 +42,12 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
   dekodieren, damit alte `docks.json` weiter laden. Daten liegen in `~/Library/Application Support/Dost`.
 
 ## Aufbau (Sources/Dost)
-- `AppDelegate.swift` – Menüleisten-Menü, Fenster, Module ein/aus
-- `DockController.swift` – Docks anlegen, Position, Auf-/Zuklappen, Tastenkürzel
+- `AppDelegate.swift` – Menüleisten-Menü (nach Modulen gegliedert), Fenster, Module ein/aus
+- `SelfInstaller.swift` – läuft vor allem anderen: Quarantäne/App Translocation beheben, aus DMG installieren
+- `DockController.swift` – Docks anlegen, Position, Auf-/Zuklappen, Tastenkürzel. Per Kürzel eingeblendete
+  feste Docks sind „vorübergehend“ (`temporaryShown`): Klick daneben blendet sie aus, wie bei Pop-ups.
+- `SettingsView.swift` – Einstellungen: „Alle Docks“ (gemeinsames Design) + pro Dock eine Wahl der
+  Dock-Art (`DockKind` in `Models.swift`); es erscheinen nur die Optionen, die zur Art passen.
 - `DockViews.swift` – DockPanel, Container, IconView (Symbol), Trenner
 - `DockFan.swift` – FanView: Stapel, Reihe, Kreis, Magnet-Effekt (Rahmen werden selbst gesetzt)
 - `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel)

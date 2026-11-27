@@ -6,7 +6,10 @@ final class DockController: NSObject {
     private let store: DockStore
     private var panels: [UUID: DockPanel] = [:]
     private var popupShown: Set<UUID> = []
+    /// Feste Docks, die per Tastenkürzel eingeblendet wurden – ein Klick daneben blendet sie wieder aus
+    private var temporaryShown: Set<UUID> = []
     private var outsideClickMonitor: Any?
+    private var localClickMonitor: Any?
     private var ignoreMovesUntil = Date.distantPast
     private var syncScheduled = false
     /// Docks, die gerade aufgefächert sind (beim Einklapp-Modus)
@@ -72,7 +75,10 @@ final class DockController: NSObject {
             panel.orderOut(nil)
             panels[id] = nil
             popupShown.remove(id)
+            temporaryShown.remove(id)
         }
+        // Wieder ausgeblendet oder zum Pop-up geworden → nicht mehr „vorübergehend“
+        temporaryShown = temporaryShown.filter { id in docks.contains { $0.id == id && $0.mode == .pinned && $0.visible } }
 
         for (index, dock) in docks.enumerated() {
             let panel = panels[dock.id] ?? makePanel(for: dock.id)
@@ -614,12 +620,12 @@ final class DockController: NSObject {
             guard let combo = dock.hotKey else { continue }
             let id = dock.id
             bindings.append(.init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [weak self] in
-                self?.toggleDock(id: id)
+                self?.toggleDock(id: id, temporary: true)
             })
         }
         if let combo = store.config.toggleAllHotKey {
             bindings.append(.init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [weak self] in
-                self?.toggleAll()
+                self?.toggleAll(temporary: true)
             })
         }
         HotKeyManager.shared.set(group: "docks", bindings: bindings)
@@ -636,28 +642,53 @@ final class DockController: NSObject {
         panels[id]?.isVisible ?? false
     }
 
-    func toggleDock(id: UUID) {
+    /// `temporary`: per Tastenkürzel eingeblendet → ein Klick daneben blendet das Dock wieder aus.
+    /// Über das Menü oder die Einstellungen eingeblendete Docks bleiben dagegen stehen.
+    func toggleDock(id: UUID, temporary: Bool) {
         guard let index = store.index(of: id) else { NSSound.beep(); return }
         let dock = store.config.docks[index]
         switch dock.mode {
         case .pinned:
-            store.config.docks[index].visible.toggle()
+            let show = !dock.visible
+            store.config.docks[index].visible = show
+            if show && temporary { temporaryShown.insert(id) } else { temporaryShown.remove(id) }
             sync()
+            updateClickMonitors()
         case .popup:
             if popupShown.contains(dock.id) { hidePopup(dock.id) } else { showPopup(dock.id) }
         }
     }
 
     /// Ist irgendein Dock sichtbar, werden alle ausgeblendet – sonst alle festen eingeblendet.
-    func toggleAll() {
+    func toggleAll(temporary: Bool) {
         let anyVisible = store.config.docks.contains { $0.mode == .pinned && $0.visible } || !popupShown.isEmpty
         for id in Array(popupShown) { hidePopup(id) }
         var docks = store.config.docks
         for i in docks.indices where docks[i].mode == .pinned {
             docks[i].visible = !anyVisible
+            if !anyVisible && temporary { temporaryShown.insert(docks[i].id) }
         }
+        if anyVisible || !temporary { temporaryShown.removeAll() }
         store.config.docks = docks
         sync()
+        updateClickMonitors()
+    }
+
+    /// Schalter „Immer sichtbar“ in den Einstellungen: dauerhaft, nie „vorübergehend“
+    func setVisible(id: UUID, _ visible: Bool) {
+        guard let i = store.index(of: id) else { return }
+        temporaryShown.remove(id)
+        store.config.docks[i].visible = visible
+        updateClickMonitors()
+    }
+
+    /// Beim Beenden: vorübergehend eingeblendete Docks nicht als „sichtbar“ speichern
+    func hideTemporaryDocks() {
+        guard !temporaryShown.isEmpty else { return }
+        for id in temporaryShown {
+            if let i = store.index(of: id) { store.config.docks[i].visible = false }
+        }
+        temporaryShown.removeAll()
     }
 
     private func showPopup(_ id: UUID) {
@@ -690,27 +721,51 @@ final class DockController: NSObject {
             panel.animator().alphaValue = 1
         }
         popupShown.insert(id)
-        installOutsideClickMonitor()
+        updateClickMonitors()
     }
 
     func hidePopup(_ id: UUID) {
         panels[id]?.orderOut(nil)
         popupShown.remove(id)
-        if popupShown.isEmpty, let monitor = outsideClickMonitor {
-            NSEvent.removeMonitor(monitor)
+        updateClickMonitors()
+    }
+
+    // MARK: Klick daneben
+
+    /// Klick-Wächter nur, solange ein Pop-up oder ein per Kürzel eingeblendetes Dock offen ist
+    private func updateClickMonitors() {
+        let needed = !popupShown.isEmpty || !temporaryShown.isEmpty
+        if needed && outsideClickMonitor == nil {
+            // Klick in einer anderen App
+            outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                MainActor.assumeIsolated { self?.clickedOutside(in: nil) }
+            }
+            // Klick auf ein anderes Dost-Dock (Einstellungsfenster & Co. zählen nicht)
+            localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    if let panel = event.window as? DockPanel { self?.clickedOutside(in: panel) }
+                }
+                return event
+            }
+        } else if !needed {
+            if let m = outsideClickMonitor { NSEvent.removeMonitor(m) }
+            if let m = localClickMonitor { NSEvent.removeMonitor(m) }
             outsideClickMonitor = nil
+            localClickMonitor = nil
         }
     }
 
-    private func installOutsideClickMonitor() {
-        guard outsideClickMonitor == nil else { return }
-        // Klick irgendwo anders (in einer anderen App) schließt offene Pop-up-Docks
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                for id in Array(self.popupShown) { self.hidePopup(id) }
-            }
+    /// `panel`: das Dost-Dock, in das geklickt wurde (nil = andere App). Dieses Dock bleibt offen.
+    private func clickedOutside(in panel: DockPanel?) {
+        for id in Array(popupShown) where id != panel?.dockID { hidePopup(id) }
+        let toHide = temporaryShown.filter { $0 != panel?.dockID }
+        guard !toHide.isEmpty else { return }
+        for id in toHide {
+            temporaryShown.remove(id)
+            if let i = store.index(of: id) { store.config.docks[i].visible = false }
         }
+        sync()
+        updateClickMonitors()
     }
 
     // MARK: Klicks auf Symbole
@@ -735,6 +790,8 @@ final class DockController: NSObject {
             NSWorkspace.shared.open(item.url)
         }
         if let panel, panel.isPopup { hidePopup(panel.dockID) }
+        // Per Kürzel eingeblendetes Dock verschwindet nach dem Start einer App wieder (wie ein Pop-up)
+        if let panel, !item.isFolder, temporaryShown.contains(panel.dockID) { clickedOutside(in: nil) }
     }
 
     // MARK: Hinzufügen
@@ -883,7 +940,7 @@ final class DockController: NSObject {
 
         add("Trennstrich hinzufügen", #selector(appendSeparator(_:)))
         menu.addItem(.separator())
-        add("Ausrichtung wechseln", #selector(toggleOrientation(_:)))
+        if let dock, !dock.kind.isCircle { add("Ausrichtung wechseln", #selector(toggleOrientation(_:))) }
         add("Immer im Vordergrund", #selector(toggleLevel(_:)), state: dock?.level == .front)
         menu.addItem(.separator())
         add("Dock ausblenden", #selector(hideDock(_:)))

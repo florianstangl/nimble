@@ -17,12 +17,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var clipboard = ClipboardController(dockStore: store)
     private var welcomeWindow: NSWindow?
 
+    /// Erst nach dem SelfInstaller-Check true – vorher darf beim Beenden nichts gespeichert werden,
+    /// sonst würden leere Standardwerte die echten Docks überschreiben.
+    private var didStart = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard SelfInstaller.checkAtLaunch() else { return }
+        didStart = true
         store.load()
-        // Autostart beim ersten Start einmalig einschalten (in den Einstellungen abschaltbar)
-        if !store.config.loginItemOffered {
-            try? SMAppService.mainApp.register()
+        // Autostart beim ersten Start einmalig einschalten (in den Einstellungen abschaltbar).
+        // Nur aus „Programme“ und im Hintergrund, damit der Start nie daran hängen bleibt.
+        if !store.config.loginItemOffered && SelfInstaller.runsFromApplications {
             store.config.loginItemOffered = true
+            DispatchQueue.global(qos: .utility).async {
+                try? SMAppService.mainApp.register()
+            }
         }
         controller.openSettings = { [weak self] in self?.openSettings() }
         controller.afterSync = { [weak self] in self?.syncExtras() }
@@ -50,102 +59,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
     }
 
+    /// Menü nach Modulen gegliedert; Tastenkürzel stehen rechts wie in jedem macOS-Menü.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let mods = store.config.modules
 
-        if mods.clipboard {
-            var title = "Zwischenablage öffnen"
-            if let combo = store.config.clipboard.hotKey { title += "    \(combo.display)" }
-            let clip = NSMenuItem(title: title, action: #selector(openClipboard(_:)), keyEquivalent: "")
-            clip.target = self
-            menu.addItem(clip)
-            menu.addItem(.separator())
-        }
-
-        for dock in store.config.docks where mods.docks {
-            var title = dock.mode == .popup ? "\(dock.name)  (Pop-up)" : dock.name
-            if let combo = dock.hotKey { title += "    \(combo.display)" }
-            let mi = NSMenuItem(title: title, action: #selector(toggleDockFromMenu(_:)), keyEquivalent: "")
-            mi.representedObject = dock.id
+        func item(_ title: String, _ action: Selector, combo: HotKeyCombo? = nil, state: Bool? = nil) -> NSMenuItem {
+            let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")
             mi.target = self
-            mi.state = controller.isShown(id: dock.id) ? .on : .off
+            if let combo { Self.applyShortcut(combo, to: mi) }
+            if let state { mi.state = state ? .on : .off }
             menu.addItem(mi)
-        }
-        if mods.docks && !store.config.docks.isEmpty {
-            var title = "Alle Docks ein/aus"
-            if let combo = store.config.toggleAllHotKey { title += "    \(combo.display)" }
-            let all = NSMenuItem(title: title, action: #selector(toggleAll(_:)), keyEquivalent: "")
-            all.target = self
-            menu.addItem(all)
+            return mi
         }
 
         if mods.docks {
-            menu.addItem(.separator())
-            let newDock = NSMenuItem(title: "Neues Dock", action: #selector(newDock(_:)), keyEquivalent: "")
-            newDock.target = self
-            menu.addItem(newDock)
-        } else {
-            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: "Docks"))
+            for dock in store.config.docks {
+                let title = dock.mode == .popup ? "\(dock.name) (an der Maus)" : dock.name
+                let mi = item(title, #selector(toggleDockFromMenu(_:)), combo: dock.hotKey,
+                              state: controller.isShown(id: dock.id))
+                mi.representedObject = dock.id
+            }
+            if !store.config.docks.isEmpty {
+                _ = item("Alle Docks ein/aus", #selector(toggleAll(_:)), combo: store.config.toggleAllHotKey)
+            }
+            _ = item("Neues Dock …", #selector(newDock(_:)))
         }
+        if mods.clipboard {
+            menu.addItem(.sectionHeader(title: "Zwischenablage"))
+            _ = item("Zwischenablage öffnen", #selector(openClipboard(_:)), combo: store.config.clipboard.hotKey)
+        }
+        if mods.system {
+            menu.addItem(.sectionHeader(title: "Systemwerte"))
+            _ = item("In der Menüleiste", #selector(toggleMenuStats(_:)), state: store.config.stats.menuBar)
+            _ = item("Systemkachel", #selector(toggleTile(_:)), state: store.config.stats.tileVisible)
+            _ = item("Systemkonsole …", #selector(openConsoleFromMenu(_:)))
+        }
+        if mods.motion {
+            menu.addItem(.sectionHeader(title: "Bewegung"))
+            _ = item("Bewegungskachel", #selector(toggleMotionTile(_:)), state: store.config.tracker.tileVisible)
+            _ = item("Bewegungs-Statistik …", #selector(openTrackerFromMenu(_:)))
+        }
+
+        menu.addItem(.separator())
         let settings = NSMenuItem(title: "Einstellungen …", action: #selector(openSettingsFromMenu(_:)), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
-
-        let login = NSMenuItem(title: "Beim Anmelden starten", action: #selector(toggleLoginItem(_:)), keyEquivalent: "")
-        login.target = self
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        menu.addItem(login)
-
-        if mods.system || mods.motion { menu.addItem(.separator()) }
-        if mods.system {
-            let tile = NSMenuItem(title: "Systemkachel", action: #selector(toggleTile(_:)), keyEquivalent: "")
-            tile.target = self
-            tile.state = store.config.stats.tileVisible ? .on : .off
-            menu.addItem(tile)
-            let consoleItem = NSMenuItem(title: "Systemkonsole …", action: #selector(openConsoleFromMenu(_:)), keyEquivalent: "")
-            consoleItem.target = self
-            menu.addItem(consoleItem)
-        }
-        if mods.motion {
-            let trackerItem = NSMenuItem(title: "Bewegungs-Statistik …", action: #selector(openTrackerFromMenu(_:)), keyEquivalent: "")
-            trackerItem.target = self
-            menu.addItem(trackerItem)
-        }
-        if mods.system && !store.config.stats.menuBar {
-            let stats = NSMenuItem(title: "Systemwerte in der Menüleiste", action: #selector(enableMenuStats(_:)), keyEquivalent: "")
-            stats.target = self
-            menu.addItem(stats)
-        }
-        let modules = NSMenuItem(title: "Module …", action: #selector(openWelcomeFromMenu(_:)), keyEquivalent: "")
-        modules.target = self
-        menu.addItem(modules)
-
-        menu.addItem(.separator())
-        let update = NSMenuItem(title: "Update installieren …", action: #selector(installUpdate(_:)), keyEquivalent: "")
-        update.target = self
-        menu.addItem(update)
-        let version = NSMenuItem(title: Updater.versionLine, action: nil, keyEquivalent: "")
+        _ = item("Update installieren …", #selector(installUpdate(_:)))
+        let version = NSMenuItem(title: "Dost \(Updater.currentVersion)", action: nil, keyEquivalent: "")
         version.isEnabled = false
         menu.addItem(version)
-
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Dost beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
     }
 
+    /// Zeigt ein Dost-Kürzel rechts im Menü an (Buchstaben, Ziffern und F-Tasten; sonst als Text)
+    private static func applyShortcut(_ combo: HotKeyCombo, to item: NSMenuItem) {
+        var flags: NSEvent.ModifierFlags = []
+        if combo.modifiers & HotKeyLabels.control != 0 { flags.insert(.control) }
+        if combo.modifiers & HotKeyLabels.option != 0 { flags.insert(.option) }
+        if combo.modifiers & HotKeyLabels.shift != 0 { flags.insert(.shift) }
+        if combo.modifiers & HotKeyLabels.command != 0 { flags.insert(.command) }
+        var key: String?
+        if combo.keyLabel.count == 1, let ch = combo.keyLabel.lowercased().first, ch.isLetter || ch.isNumber {
+            key = String(ch)
+        } else if combo.keyLabel.hasPrefix("F"), let n = Int(combo.keyLabel.dropFirst()), (1...20).contains(n),
+                  let scalar = UnicodeScalar(NSF1FunctionKey + n - 1) {
+            key = String(Character(scalar))
+        }
+        if let key {
+            item.keyEquivalent = key
+            item.keyEquivalentModifierMask = flags
+        } else {
+            item.title += "    \(combo.display)"
+        }
+    }
+
     @objc private func toggleDockFromMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
-        controller.toggleDock(id: id)
+        controller.toggleDock(id: id, temporary: false)
     }
 
     @objc private func openClipboard(_ sender: NSMenuItem) {
         // Menü erst schließen lassen, dann öffnen
         DispatchQueue.main.async { [weak self] in self?.clipboard.open() }
-    }
-
-    @objc private func openWelcomeFromMenu(_ sender: NSMenuItem) {
-        openWelcome()
     }
 
     @objc private func toggleTile(_ sender: NSMenuItem) {
@@ -160,16 +159,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openTracker()
     }
 
-    @objc private func enableMenuStats(_ sender: NSMenuItem) {
-        store.config.stats.menuBar = true
+    @objc private func toggleMenuStats(_ sender: NSMenuItem) {
+        store.config.stats.menuBar.toggle()
     }
 
     @objc private func installUpdate(_ sender: NSMenuItem) {
         Updater.chooseAndInstall()
     }
 
+    @objc private func toggleMotionTile(_ sender: NSMenuItem) {
+        store.config.tracker.tileVisible.toggle()
+    }
+
     @objc private func toggleAll(_ sender: NSMenuItem) {
-        controller.toggleAll()
+        controller.toggleAll(temporary: false)
     }
 
     @objc private func newDock(_ sender: NSMenuItem) {
@@ -179,21 +182,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettingsFromMenu(_ sender: NSMenuItem) {
         openSettings()
-    }
-
-    @objc private func toggleLoginItem(_ sender: NSMenuItem) {
-        do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
-            }
-        } catch {
-            let alert = NSAlert()
-            alert.messageText = "Autostart ließ sich nicht ändern"
-            alert.informativeText = "Lege Dost zuerst in den Ordner „Programme“ und versuche es dann erneut.\n\n\(error.localizedDescription)"
-            alert.runModal()
-        }
     }
 
     // MARK: Systemwerte, Kachel, Zähler
@@ -208,6 +196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        guard didStart else { return }
+        controller.hideTemporaryDocks()
         InputTracker.shared.saveIfNeeded()
         ClipboardStore.shared.save()
         store.save()
