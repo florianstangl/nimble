@@ -147,6 +147,7 @@ final class FanView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         if magnifyActive { magnifyMove(event, animated: !magnifying); return }
+        if hoverLine { lineMouseMoved(event); return }
         guard isRadial, let layout = settled else { return }
         let p = convert(event.locationInWindow, from: nil)
         let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
@@ -170,8 +171,22 @@ final class FanView: NSView {
         }
     }
 
+    /// Leiste: das Symbol, dessen Mitte entlang der Reihe der Maus am nächsten liegt
+    private func lineMouseMoved(_ event: NSEvent) {
+        guard case .row(let horizontal) = arrangement, let layout = settled else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        var best: IconView?, bestDistance = CGFloat.greatestFiniteMagnitude
+        for (i, view) in entries.enumerated() {
+            guard let icon = view as? IconView, i < layout.frames.count else { continue }
+            let f = layout.frames[i].offsetBy(dx: settledOffset.x, dy: settledOffset.y)
+            let d = horizontal ? abs(p.x - f.midX) : abs(p.y - f.midY)
+            if d < bestDistance { bestDistance = d; best = icon }
+        }
+        if let best, best !== hovered { setHovered(best) } else { clearHoverTask?.cancel() }
+    }
+
     override func mouseExited(with event: NSEvent) {
-        if isRadial { scheduleClearHover() }
+        if isRadial || hoverLine { scheduleClearHover() }
         if magnifyActive { magnifyReset() }
     }
 
@@ -288,9 +303,12 @@ final class FanView: NSView {
     // MARK: Hervorheben im Kreis
 
     private var isRadial: Bool { arrangement == .radial }
+    /// Leiste ohne Magnet-Effekt: das Symbol unter der Maus hebt sich leicht ab
+    private var hoverLine: Bool { isLinear && !magnifyActive }
 
     private func setHovered(_ icon: IconView?) {
         clearHoverTask?.cancel()
+        if hoverLine { setLineHovered(icon); return }
         guard isRadial, let layout = settled else { return }
         hovered = icon
         let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
@@ -323,6 +341,31 @@ final class FanView: NSView {
             }
             handle.animator().alphaValue = hovered == nil ? layout.handleAlpha : 0
             namePill.animator().alphaValue = 0          // kein Name mehr in der Kreismitte
+        }
+    }
+
+    /// Leiste: etwas größer und ein Stück zur freien Seite (weg vom Bildschirmrand) – wie im Kreis,
+    /// nur kleiner, damit das Symbol im Rand der Leiste bleibt
+    private func setLineHovered(_ icon: IconView?) {
+        guard case .row(let horizontal) = arrangement, let layout = settled else { return }
+        hovered = icon
+        let grow = iconSize * 0.06
+        // so weit, dass das vergrößerte Symbol noch im Rand der Leiste bleibt
+        let lift: CGFloat = max(1, min(4, padding - grow * 1.2))
+        let shift = growTowardStart ? -lift : lift
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.allowsImplicitAnimation = true
+            for (i, view) in entries.enumerated() where i < layout.frames.count {
+                let base = layout.frames[i].offsetBy(dx: settledOffset.x, dy: settledOffset.y)
+                var target = base
+                if view === hovered {
+                    target = base.insetBy(dx: -grow, dy: -grow * (base.height / base.width))
+                        .offsetBy(dx: horizontal ? 0 : shift, dy: horizontal ? shift : 0)
+                }
+                view.animator().frame = target
+            }
         }
     }
 

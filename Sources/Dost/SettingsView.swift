@@ -274,6 +274,10 @@ struct DockDetailView: View {
         let kind = dock.kind
         Section {
             if kind.isFoldable {
+                Text("Solange du dieses Dock hier bearbeitest, bleibt es aufgeklappt – so siehst du Größe und Abstände sofort. Auch unter „Alle Docks“ bleibt es offen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Picker("Eingeklappt als", selection: $dock.collapse) {
                     Text("Knopf").tag(DockCollapse.icon)
                     Text("Stapel").tag(DockCollapse.stack)

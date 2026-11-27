@@ -60,6 +60,10 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Stapel am Rand** (v0.25): Beim Aufklappen sprang der Stapel erst zur Seite (Animation startete an der Fensterkante). Außerdem lag die oberste Karte innen, sodass sich die Karten beim Auf- und Zuklappen kreuzten. Jetzt liegt sie außen am Rand, die anderen gleiten darunter hervor.
 - [x] **Halbkreis kleiner** (v0.26): Die eigene Kreisgröße gilt auch für Halb- und Viertelkreise am Rand (ab 30 pt). Bei sehr kleinem Radius rücken die Symbole zusammen, sie überlappen sich höchstens um ein Viertel.
 - [x] **Stapel ohne Hintergrund verschieben** (v0.26): ⌘ + Ziehen am Symbol riss nach dem ersten Ruck ab. Jetzt zieht macOS das Fenster selbst, wie beim Ziehen an der Platte.
+- [x] **Hover in der Leiste** (v0.27): Das Symbol unter der Maus wird etwas größer und hebt sich zur freien Seite ab, wie im Kreis (nur kleiner, damit es im Rand der Leiste bleibt). Gilt nicht mit Magnet-Effekt.
+- [x] **Einklappbare Docks einstellen** (v0.27): Solange ein Dock in den Einstellungen gewählt ist, bleibt es aufgeklappt – auch unter „Alle Docks“. Schließt man das Fenster oder wechselt den Reiter, klappt es wieder ein.
+- [ ] **Idee: Einstellungen direkt am Dock** (kleines Fenster neben dem Dock statt Einstellungsfenster) – erst prüfen, ob „offen halten beim Einstellen“ schon reicht.
+- [ ] **Idee: Kürzel springt zu einer App** – Tastenkombination setzt den Mauszeiger mitten auf das Fenster einer laufenden App (auch auf dem zweiten Bildschirm) und holt die App nach vorn, ohne ihr Fenster zu verschieben. Machbar über Bedienungshilfen (Fensterposition) und `CGWarpMouseCursorPosition`.
 
 ## Nächste Schritte
 

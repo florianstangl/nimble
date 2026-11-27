@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import ServiceManagement
+import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -16,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let console = ConsoleWindowController()
     private lazy var clipboard = ClipboardController(dockStore: store)
     private var welcomeWindow: NSWindow?
+    private var editingWatch: Set<AnyCancellable> = []
 
     /// Erst nach dem SelfInstaller-Check true – vorher darf beim Beenden nichts gespeichert werden,
     /// sonst würden leere Standardwerte die echten Docks überschreiben.
@@ -254,8 +256,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
+            watchEditedDock(window)
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+        updateEditedDock()
+    }
+
+    /// Das in den Einstellungen gewählte Dock bleibt aufgeklappt, solange das Fenster offen ist
+    private func watchEditedDock(_ window: NSWindow) {
+        let sel = SettingsSelection.shared
+        // @Published meldet vor der Änderung – darum einen Durchlauf später lesen
+        sel.$id.combineLatest(sel.$tab)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateEditedDock() }
+            .store(in: &editingWatch)
+        for name in [NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
+            NotificationCenter.default.publisher(for: name, object: window)
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.updateEditedDock() }
+                .store(in: &editingWatch)
+        }
+    }
+
+    private func updateEditedDock() {
+        let sel = SettingsSelection.shared
+        let open = settingsWindow.map { $0.isVisible && !$0.isMiniaturized } ?? false
+        guard open, sel.tab == .docks else { controller.editingDockID = nil; return }
+        // „Alle Docks“ (gemeinsames Design): das zuletzt gewählte Dock bleibt als Vorschau offen
+        if sel.id == SettingsSelection.allDocks { return }
+        controller.editingDockID = sel.id
     }
 }

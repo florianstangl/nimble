@@ -14,6 +14,19 @@ final class DockController: NSObject {
     private var syncScheduled = false
     /// Docks, die gerade aufgefächert sind (beim Einklapp-Modus)
     private var expanded: Set<UUID> = []
+
+    /// Dock, das gerade in den Einstellungen bearbeitet wird: Es bleibt aufgeklappt, damit man
+    /// Größe, Abstände und Kreis direkt sieht. nil = keins (Fenster zu oder anderer Reiter).
+    var editingDockID: UUID? {
+        didSet {
+            guard editingDockID != oldValue else { return }
+            if let old = oldValue { collapseNow(old) }
+            if let id = editingDockID, let i = store.index(of: id) {
+                let dock = store.config.docks[i]
+                if dock.mode == .pinned, dock.visible, dock.collapse != .never { expand(id) }
+            }
+        }
+    }
     private var collapseTasks: [UUID: Task<Void, Never>] = [:]
     private var hotKeySignature = ""
 
@@ -70,6 +83,11 @@ final class DockController: NSObject {
         }
         let docks = store.config.docks
         let ids = Set(docks.map(\.id))
+        // Das bearbeitete Dock bleibt offen – auch wenn es gerade erst einklappbar gemacht wurde
+        if let e = editingDockID, let d = docks.first(where: { $0.id == e }),
+           d.mode == .pinned, d.visible, d.collapse != .never {
+            expanded.insert(e)
+        }
 
         for (id, panel) in Array(panels) where !ids.contains(id) {
             panel.orderOut(nil)
@@ -383,7 +401,9 @@ final class DockController: NSObject {
         fan.anchorEnd = effectiveAnchorEnd(dock: dock, panel: panel, fan: fan)
         if dock.mode == .pinned && dock.collapse == .never {
             fan.magnify = CGFloat(style.magnify)
-            // weg vom Bildschirmrand wachsen: unten → nach oben, rechts → nach links
+        }
+        if dock.mode == .pinned {
+            // weg vom Bildschirmrand wachsen (Magnet) bzw. abheben (Hover): unten → nach oben, rechts → nach links
             let tl: NSPoint
             if let x = dock.originX, let y = dock.originY { tl = NSPoint(x: x, y: y) } else { tl = defaultTopLeft(for: panel, index: store.index(of: dock.id) ?? 0) }
             let probe = NSRect(x: tl.x, y: tl.y - 10, width: 10, height: 10)
@@ -518,7 +538,7 @@ final class DockController: NSObject {
                         outside += 0.1
                     }
                 }
-                guard let self, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled, id != self.editingDockID else { return }
                 self.expanded.remove(id)
                 if let j = self.store.index(of: id), self.usesFan(self.store.config.docks[j]) {
                     self.transition(id, to: self.collapsedArrangement(self.store.config.docks[j]))
@@ -543,7 +563,7 @@ final class DockController: NSObject {
     private func expand(_ id: UUID) {
         guard let i = store.index(of: id), !expanded.contains(id) else { return }
         let dock = store.config.docks[i]
-        for other in Array(expanded) where other != id { collapseNow(other) }
+        for other in Array(expanded) where other != id && other != editingDockID { collapseNow(other) }
         collapseTasks[id]?.cancel()
         collapseTasks[id] = nil
         expanded.insert(id)
