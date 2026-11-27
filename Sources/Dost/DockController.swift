@@ -241,9 +241,10 @@ final class DockController: NSObject {
     }
 
     /// Hintergrund passend zur Anordnung: rund beim Kreis und beim Symbol
-    private func fanBackground(style: DockStyle, arrangement: FanArrangement, size: NSSize) -> NSView {
+    private func fanBackground(style: DockStyle, arrangement: FanArrangement, size: NSSize, square: Bool = false) -> NSView {
         var s = style
         switch arrangement {
+        case .single where square: s.cornerRadius = Double(min(size.width, size.height) * 0.3)
         case .radial, .single: s.cornerRadius = Double(min(size.width, size.height) / 2)
         default: break
         }
@@ -278,6 +279,58 @@ final class DockController: NSObject {
         return wantsEnd
     }
 
+    /// Wo das eingeklappte Dock liegt (gespeicherte Ecke, sonst Standardplatz)
+    private func collapsedFrame(dock: DockConfig, panel: DockPanel, fan: FanView) -> NSRect {
+        let collapsedSize = fan.layout(for: collapsedArrangement(dock)).size
+        var topLeft: NSPoint
+        if let x = dock.originX, let y = dock.originY,
+           NSScreen.screens.contains(where: { $0.visibleFrame.intersects(NSRect(x: x, y: y - collapsedSize.height,
+                                                                                 width: collapsedSize.width, height: collapsedSize.height)) }) {
+            topLeft = NSPoint(x: x, y: y)
+        } else {
+            topLeft = defaultTopLeft(for: panel, index: store.index(of: dock.id) ?? 0)
+        }
+        return NSRect(x: topLeft.x, y: topLeft.y - collapsedSize.height,
+                      width: collapsedSize.width, height: collapsedSize.height)
+    }
+
+    /// Klappkreis am Bildschirmrand: Passt der volle Kreis nicht, fächert er als Halbkreis (am Rand)
+    /// oder Viertelkreis (in der Ecke) zur freien Seite auf. Der Knopf bleibt dabei an seinem Platz.
+    private func updateArc(dock: DockConfig, panel: DockPanel, fan: FanView) {
+        fan.arc = nil
+        guard dock.mode == .pinned, dock.collapse != .never, dock.expand == .radial else { return }
+        let collapsed = collapsedFrame(dock: dock, panel: panel, fan: fan)
+        guard let vf = (NSScreen.screens.first(where: { $0.visibleFrame.intersects(collapsed) }) ?? NSScreen.main)?.visibleFrame
+        else { return }
+        let c = NSPoint(x: collapsed.midX, y: collapsed.midY)
+        func placed(_ l: FanLayout) -> NSRect {
+            NSRect(x: c.x - l.center.x, y: c.y + l.center.y - l.size.height, width: l.size.width, height: l.size.height)
+        }
+        func fits(_ f: NSRect) -> Bool { vf.insetBy(dx: -1, dy: -1).contains(f) }
+
+        var f = placed(fan.layout(for: .radial))
+        if fits(f) { return }
+        // Richtung weg von den Rändern (y zeigt im Dock nach unten)
+        var dx: CGFloat = 0, dy: CGFloat = 0
+        for _ in 0..<2 {
+            if f.minX < vf.minX - 1 { dx = 1 } else if f.maxX > vf.maxX + 1 { dx = -1 }
+            if f.maxY > vf.maxY + 1 { dy = 1 } else if f.minY < vf.minY - 1 { dy = -1 }
+            guard dx != 0 || dy != 0 else { return }
+            let mid = atan2(dy, dx)
+            let span: CGFloat = (dx != 0 && dy != 0) ? .pi / 2 : .pi
+            // Enden etwas einrücken, falls die äußersten Symbole sonst über den Rand ragen
+            for step in 0...12 {
+                let inset = span * 0.025 * CGFloat(step)
+                fan.arc = FanArc(start: mid - span / 2 + inset, span: span - 2 * inset)
+                f = placed(fan.layout(for: .radial))
+                if fits(f) { return }
+            }
+            fan.arc = FanArc(start: mid - span / 2, span: span)
+            f = placed(fan.layout(for: .radial))
+        }
+        // passt nirgends ganz (sehr viele Symbole): fanFrame schiebt den Rest in den Bildschirm
+    }
+
     /// Fensterrahmen für eine Anordnung: eingeklappt an der gespeicherten Ecke,
     /// Reihe wächst von dort aus, Kreis um die Mitte des eingeklappten Docks.
     private func fanFrame(dock: DockConfig, panel: DockPanel, fan: FanView, arrangement: FanArrangement) -> NSRect {
@@ -286,22 +339,14 @@ final class DockController: NSObject {
             let c = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
             return NSRect(x: c.x - size.width / 2, y: c.y - size.height / 2, width: size.width, height: size.height)
         }
-        let collapsedSize = fan.layout(for: collapsedArrangement(dock)).size
-        var topLeft: NSPoint
-        if let x = dock.originX, let y = dock.originY,
-           NSScreen.screens.contains(where: { $0.visibleFrame.intersects(NSRect(x: x, y: y - collapsedSize.height,
-                                                                                 width: collapsedSize.width, height: collapsedSize.height)) }) {
-            topLeft = NSPoint(x: x, y: y)
-        } else {
-            let index = store.index(of: dock.id) ?? 0
-            topLeft = defaultTopLeft(for: panel, index: index)
-        }
-        let collapsedFrame = NSRect(x: topLeft.x, y: topLeft.y - collapsedSize.height,
-                                    width: collapsedSize.width, height: collapsedSize.height)
+        let collapsedFrame = self.collapsedFrame(dock: dock, panel: panel, fan: fan)
+        let topLeft = NSPoint(x: collapsedFrame.minX, y: collapsedFrame.maxY)
         var frame: NSRect
         switch arrangement {
         case .radial:
-            frame = NSRect(x: collapsedFrame.midX - size.width / 2, y: collapsedFrame.midY - size.height / 2,
+            // Mittelpunkt des Kreises (bzw. Halbkreises) genau auf der Mitte des eingeklappten Docks
+            let center = fan.layout(for: .radial).center
+            frame = NSRect(x: collapsedFrame.midX - center.x, y: collapsedFrame.midY + center.y - size.height,
                            width: size.width, height: size.height)
         case .row(let horizontal) where fan.anchorEnd:
             // eingeklappt liegt am Ende → nach links bzw. nach oben auffächern
@@ -333,6 +378,7 @@ final class DockController: NSObject {
         let entries = dock.items.map { makeEntry($0, dock: dock, style: style, size: size, horizontal: horizontal) }
         let fan = FanView(entries: entries, iconSize: size, spacing: CGFloat(style.spacing), padding: CGFloat(style.padding))
         fan.handle.color = NSColor(hex: dock.symbolHex) ?? .systemBlue
+        fan.handle.square = dock.expand == .line
         fan.radiusOverride = CGFloat(dock.radius)
         fan.anchorEnd = effectiveAnchorEnd(dock: dock, panel: panel, fan: fan)
         if dock.mode == .pinned && dock.collapse == .never {
@@ -347,13 +393,15 @@ final class DockController: NSObject {
         if style.showTitle { fan.title = dock.name }
         fan.toolTip = dock.name
 
+        updateArc(dock: dock, panel: panel, fan: fan)
         let arrangement = currentArrangement(dock)
         let frame = fanFrame(dock: dock, panel: panel, fan: fan, arrangement: arrangement)
         panel.suppressMoveCallback = true
         panel.setFrame(frame, display: false)
         panel.suppressMoveCallback = false
         let plate = fan.layout(for: arrangement).plate
-        let background = fanBackground(style: style, arrangement: arrangement, size: plate?.size ?? frame.size)
+        let background = fanBackground(style: style, arrangement: arrangement, size: plate?.size ?? frame.size,
+                                       square: dock.expand == .line)
         root.setManualContent(background: background, fan: fan)
         if let plate {
             // Platte nur so groß wie die Reihe, der Rest des Fensters bleibt durchsichtig
@@ -377,6 +425,7 @@ final class DockController: NSObject {
             return
         }
         let dock = store.config.docks[index]
+        if arrangement == .radial { updateArc(dock: dock, panel: panel, fan: fan) }
         let style = store.effectiveStyle(for: dock)
         let duration: TimeInterval = 0.45
         let oldFrame = panel.frame
@@ -385,36 +434,46 @@ final class DockController: NSObject {
         let token = (transitionTokens[id] ?? 0) + 1
         transitionTokens[id] = token
 
-        panel.suppressMoveCallback = true
-        panel.setFrame(union, display: false)
-        fan.frame = root.bounds
         // Inhalte bleiben optisch an Ort und Stelle
         let oldOffset = NSPoint(x: oldFrame.minX - union.minX, y: union.maxY - oldFrame.maxY)
         let newOffset = NSPoint(x: newFrame.minX - union.minX, y: union.maxY - newFrame.maxY)
-        fan.apply(fan.arrangement, offset: oldOffset, animated: false)
-
         let oldBgRect = NSRect(x: oldFrame.minX - union.minX, y: oldFrame.minY - union.minY,
                                width: oldFrame.width, height: oldFrame.height)
         let newBgRect = NSRect(x: newFrame.minX - union.minX, y: newFrame.minY - union.minY,
                                width: newFrame.width, height: newFrame.height)
-        let oldBg = root.currentBackground
-        oldBg?.frame = oldBgRect
-        let newBg = fanBackground(style: style, arrangement: arrangement, size: newFrame.size)
-        newBg.frame = oldBgRect
-        root.swapBackground(newBg, animated: true, duration: duration)
 
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = duration
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.2, 1.0)
-            ctx.allowsImplicitAnimation = true
-            newBg.animator().frame = newBgRect
-            oldBg?.animator().frame = newBgRect
-        }
-        fan.apply(arrangement, offset: newOffset, animated: true, duration: duration)
+        // Startzustand: Fenster so groß wie beide Anordnungen, alles an der alten Stelle – und das erst
+        // wirklich anzeigen. Sonst beginnt die Bewegung an der Fensterkante (der Stapel springt zur Seite).
+        panel.suppressMoveCallback = true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        panel.setFrame(union, display: false)
+        fan.frame = root.bounds
+        fan.apply(fan.arrangement, offset: oldOffset, animated: false)
+        root.currentBackground?.frame = oldBgRect
+        CATransaction.commit()
+        root.display()
+        CATransaction.flush()
 
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64((duration + FanView.maxStagger + 0.05) * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: 16_000_000)      // ein Bild später losgleiten
             guard let self, self.transitionTokens[id] == token else { return }
+            let oldBg = root.currentBackground
+            let newBg = self.fanBackground(style: style, arrangement: arrangement, size: newFrame.size,
+                                           square: dock.expand == .line)
+            newBg.frame = oldBgRect
+            root.swapBackground(newBg, animated: true, duration: duration)
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = duration
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.2, 1.0)
+                ctx.allowsImplicitAnimation = true
+                newBg.animator().frame = newBgRect
+                oldBg?.animator().frame = newBgRect
+            }, completionHandler: nil)
+            fan.apply(arrangement, offset: newOffset, animated: true, duration: duration)
+
+            try? await Task.sleep(nanoseconds: UInt64((duration + FanView.maxStagger + 0.05) * 1_000_000_000))
+            guard self.transitionTokens[id] == token else { return }
             panel.setFrame(newFrame, display: true)
             newBg.frame = root.bounds
             newBg.autoresizingMask = [.width, .height]
@@ -435,17 +494,14 @@ final class DockController: NSObject {
         collapseTasks[id]?.cancel()
         collapseTasks[id] = nil
         if inside {
-            guard !expanded.contains(id) else { return }
+            guard !expanded.contains(id), mayExpandOnHover(id) else { return }
             // kurz warten: Wer das eingeklappte Dock nur verschieben will, hält die Maustaste schon gedrückt
             collapseTasks[id] = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 250_000_000)
-                guard let self, !Task.isCancelled, !self.expanded.contains(id) else { return }
+                guard let self, !Task.isCancelled, !self.expanded.contains(id), self.mayExpandOnHover(id) else { return }
                 guard NSEvent.pressedMouseButtons == 0 else { return }
                 if let panel = self.panels[id], !NSMouseInRect(NSEvent.mouseLocation, panel.frame, false) { return }
-                guard let j = self.store.index(of: id) else { return }
-                let dock = self.store.config.docks[j]
-                self.expanded.insert(id)
-                if self.usesFan(dock) { self.transition(id, to: self.expandedArrangement(dock)) } else { self.refresh(dockID: id, animate: true) }
+                self.expand(id)
             }
         } else {
             collapseTasks[id] = Task { @MainActor [weak self] in
@@ -473,15 +529,42 @@ final class DockController: NSObject {
         }
     }
 
+    /// Beim Drüberfahren aufklappen? Nicht mit gedrückter ⌘-Taste (dann wird das Dock verschoben)
+    /// und nicht, solange die Maus über einem anderen, gerade offenen Dock liegt (keine Kettenreaktion).
+    private func mayExpandOnHover(_ id: UUID) -> Bool {
+        if NSEvent.modifierFlags.contains(.command) { return false }
+        let mouse = NSEvent.mouseLocation
+        return !expanded.contains { other in
+            other != id && (panels[other].map { NSMouseInRect(mouse, $0.frame, false) } ?? false)
+        }
+    }
+
+    /// Aufklappen: Es ist immer nur ein Dock offen, und das offene liegt oben.
+    private func expand(_ id: UUID) {
+        guard let i = store.index(of: id), !expanded.contains(id) else { return }
+        let dock = store.config.docks[i]
+        for other in Array(expanded) where other != id { collapseNow(other) }
+        collapseTasks[id]?.cancel()
+        collapseTasks[id] = nil
+        expanded.insert(id)
+        panels[id]?.orderFrontRegardless()
+        if usesFan(dock) { transition(id, to: expandedArrangement(dock)) } else { refresh(dockID: id, animate: true) }
+    }
+
+    private func collapseNow(_ id: UUID) {
+        collapseTasks[id]?.cancel()
+        collapseTasks[id] = nil
+        guard expanded.remove(id) != nil, let j = store.index(of: id) else { return }
+        let dock = store.config.docks[j]
+        if usesFan(dock) { transition(id, to: collapsedArrangement(dock)) } else { refresh(dockID: id, animate: true) }
+    }
+
     /// Sofort auffächern (z. B. wenn eine Datei über das eingeklappte Dock gezogen wird)
     private func expandNow(_ id: UUID) {
         guard let i = store.index(of: id), !expanded.contains(id) else { return }
         let dock = store.config.docks[i]
         guard dock.collapse != .never, dock.mode == .pinned else { return }
-        collapseTasks[id]?.cancel()
-        collapseTasks[id] = nil
-        expanded.insert(id)
-        if usesFan(dock) { transition(id, to: expandedArrangement(dock)) } else { refresh(dockID: id, animate: true) }
+        expand(id)
     }
 
     private func refresh(dockID id: UUID, animate: Bool) {
@@ -545,7 +628,9 @@ final class DockController: NSObject {
             let f = panel.frame
             switch expandedArrangement(dock) {
             case .radial:
-                point = NSPoint(x: f.midX - c.width / 2, y: f.midY + c.height / 2)
+                // Mitte des (Halb-)Kreises = Mitte des eingeklappten Docks
+                let center = fan.layout(for: .radial).center
+                point = NSPoint(x: f.minX + center.x - c.width / 2, y: f.maxY - center.y + c.height / 2)
             case .row(let horizontal) where fan.anchorEnd:
                 point = horizontal ? NSPoint(x: f.maxX - c.width, y: f.maxY) : NSPoint(x: f.minX, y: f.minY + c.height)
             default:

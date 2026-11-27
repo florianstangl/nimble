@@ -172,7 +172,7 @@ struct AllDocksView: View {
 
             Section {
                 tip("Kürzel", "Ein Druck auf das Kürzel eines Docks blendet es ein, ein Klick daneben wieder aus.")
-                tip("Verschieben", "Dock am Rand anfassen und ziehen – auch auf einen zweiten Bildschirm.")
+                tip("Verschieben", "⌘ gedrückt halten und das Dock ziehen – so klappt beim Greifen nichts auf. Geht auch auf einen zweiten Bildschirm.")
                 tip("Füllen", "Apps, Ordner oder Dateien aus dem Finder direkt auf ein Dock ziehen.")
                 tip("Ordnen", "Rechtsklick auf ein Symbol: verschieben, Trennstrich einfügen, entfernen.")
             } header: {
@@ -320,7 +320,7 @@ struct DockDetailView: View {
                         }
                     }
                 }
-                Text("Verschieben: Dock am Rand anfassen und an jede Stelle ziehen.")
+                Text("Verschieben: ⌘ gedrückt halten und das Dock an jede Stelle ziehen.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

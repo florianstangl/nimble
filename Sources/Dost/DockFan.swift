@@ -18,6 +18,26 @@ struct FanLayout {
     var handleAlpha: CGFloat
     /// Rechteck der Hintergrundplatte (Magnet: das Fenster hat Platz für die wachsenden Symbole)
     var plate: NSRect? = nil
+    /// Kreis: Mittelpunkt (= Mitte des Knopfs), Radius, Startwinkel und Winkelabstand jedes Symbols davon
+    var center: NSPoint = .zero
+    var radius: CGFloat = 0
+    var arcStart: CGFloat = -.pi / 2
+    var arcOffsets: [CGFloat] = []
+}
+
+/// Ausschnitt eines Kreises: Am Bildschirmrand fächert ein Kreis nur als Halb- oder Viertelkreis auf
+struct FanArc {
+    var start: CGFloat      // Winkel am einen Ende (Bogenmaß, y nach unten)
+    var span: CGFloat       // Öffnung bis zum anderen Ende
+    /// Reihenfolge so, dass sie sich wie Text liest: von oben nach unten bzw. von links nach rechts
+    var reversed: Bool
+
+    init(start: CGFloat, span: CGFloat) {
+        self.start = start
+        self.span = span
+        let a = start, b = start + span
+        reversed = cos(b) + sin(b) < cos(a) + sin(a) - 0.01
+    }
 }
 
 /// Hält dieselben Symbole in allen Anordnungen – so können sie weich von einer in die andere gleiten.
@@ -31,6 +51,8 @@ final class FanView: NSView {
     var padding: CGFloat = 6
     /// Kreis-Radius, 0 = automatisch
     var radiusOverride: CGFloat = 0
+    /// nil = voller Kreis, sonst nur dieser Bogen (am Bildschirmrand)
+    var arc: FanArc?
 
     private var settled: FanLayout?
     private var settledOffset = NSPoint.zero
@@ -127,16 +149,20 @@ final class FanView: NSView {
         if magnifyActive { magnifyMove(event, animated: !magnifying); return }
         guard isRadial, let layout = settled else { return }
         let p = convert(event.locationInWindow, from: nil)
-        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
+        let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
         let distance = hypot(p.x - center.x, p.y - center.y)
         let icons = iconIndices
-        guard !icons.isEmpty else { return }
+        guard !icons.isEmpty, layout.arcOffsets.count == icons.count else { return }
         // In der Mitte nichts auswählen – dort steht der Name
         if distance < iconSize * 0.55 { scheduleClearHover(); return }
-        var angle = atan2(p.y - center.y, p.x - center.x) + .pi / 2
-        if angle < 0 { angle += 2 * .pi }
-        let step = 2 * .pi / CGFloat(icons.count)
-        let rank = Int(((angle + step / 2) / step).rounded(.down)) % icons.count
+        // das Symbol, dessen Winkel dem der Maus am nächsten liegt (auch beim Halbkreis)
+        let angle = atan2(p.y - center.y, p.x - center.x)
+        var rank = 0, best = CGFloat.greatestFiniteMagnitude
+        for (r, offset) in layout.arcOffsets.enumerated() {
+            var d = abs(angle - (layout.arcStart + offset)).truncatingRemainder(dividingBy: 2 * .pi)
+            d = min(d, 2 * .pi - d)
+            if d < best { best = d; rank = r }
+        }
         if let icon = entries[icons[rank]] as? IconView, icon !== hovered {
             setHovered(icon)
         } else {
@@ -267,7 +293,7 @@ final class FanView: NSView {
         clearHoverTask?.cancel()
         guard isRadial, let layout = settled else { return }
         hovered = icon
-        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
+        let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
         if let item = icon?.item {
             nameLabel.stringValue = item.name
             let font = nameLabel.font ?? .systemFont(ofSize: 11)
@@ -304,24 +330,45 @@ final class FanView: NSView {
     func radialInsertion(at point: NSPoint) -> (index: Int, marker: NSPoint)? {
         guard isRadial, let layout = settled else { return nil }
         let icons = iconIndices
-        let center = NSPoint(x: layout.size.width / 2 + settledOffset.x, y: layout.size.height / 2 + settledOffset.y)
-        var angle = atan2(point.y - center.y, point.x - center.x) + .pi / 2
-        if angle < 0 { angle += 2 * .pi }
-        let count = max(icons.count, 1)
-        let step = 2 * .pi / CGFloat(count)
-        // Rang = Anzahl der Symbole, deren Winkel vor der Maus liegt (im Uhrzeigersinn ab oben)
-        let rank = min(Int((angle / step).rounded(.up)), icons.count)
+        let offsets = layout.arcOffsets
+        guard offsets.count == icons.count else { return nil }
+        let center = NSPoint(x: layout.center.x + settledOffset.x, y: layout.center.y + settledOffset.y)
+        var m = (atan2(point.y - center.y, point.x - center.x) - layout.arcStart).truncatingRemainder(dividingBy: 2 * .pi)
+        if m < 0 { m += 2 * .pi }
+        // Umgekehrter Bogen: gespiegelt rechnen, dann steigen die Winkel wieder mit dem Rang
+        let flip = arc?.reversed == true
+        let span = arc?.span ?? 2 * .pi
+        let ordered = flip ? offsets.map { span - $0 } : offsets
+        // Rang = Anzahl der Symbole, deren Winkel vor der Maus liegt
+        var rank = ordered.filter { $0 < (flip ? span - m : m) }.count
+        if let arc, m > arc.span {
+            // außerhalb des Bogens: an das nähere Ende
+            let nearStart = m > arc.span + (2 * .pi - arc.span) / 2
+            rank = nearStart != flip ? 0 : icons.count
+        }
         let index = rank < icons.count ? icons[rank] : entries.count
         // Markierung genau zwischen den beiden Nachbarn
-        let markerAngle = -CGFloat.pi / 2 + step * (CGFloat(rank) - 0.5)
-        let r = radius(for: icons.count)
-        let marker = NSPoint(x: center.x + cos(markerAngle) * r, y: center.y + sin(markerAngle) * r)
+        let gap: CGFloat = ordered.count > 1 ? ordered[1] - ordered[0] : .pi / 4
+        var markerOffset: CGFloat
+        if ordered.isEmpty { markerOffset = 0 }
+        else if rank == 0 { markerOffset = ordered[0] - gap / 2 }
+        else if rank >= ordered.count { markerOffset = ordered[ordered.count - 1] + gap / 2 }
+        else { markerOffset = (ordered[rank - 1] + ordered[rank]) / 2 }
+        if flip { markerOffset = span - markerOffset }
+        let a = layout.arcStart + markerOffset
+        let marker = NSPoint(x: center.x + cos(a) * layout.radius, y: center.y + sin(a) * layout.radius)
         return (index, marker)
     }
 
     private func radius(for count: Int) -> CGFloat {
+        let gap = iconSize + spacing + 4
+        if let arc, count > 1 {
+            // Bogen: lieber größer als enger – die Symbole behalten ihren Abstand
+            let needed = CGFloat(count - 1) * gap / max(arc.span, 0.3)
+            return max(radiusOverride > 0 ? radiusOverride : iconSize * 0.95, needed)
+        }
         if radiusOverride > 0 { return radiusOverride }
-        return max(iconSize * 0.95, CGFloat(max(count, 1)) * (iconSize + spacing + 4) / (2 * .pi))
+        return max(iconSize * 0.95, CGFloat(max(count, 1)) * gap / (2 * .pi))
     }
 
     private func entrySize(_ view: NSView, horizontal: Bool) -> NSSize {
@@ -389,11 +436,16 @@ final class FanView: NSView {
             let width = padding * 2 + iconSize + (horizontal ? spread : 0) + iconSize * 0.12
             let height = padding * 2 + cellH + (horizontal ? 0 : spread) + iconSize * 0.08 + (title != nil ? titleHeight : 0)
             for (i, _) in entries.enumerated() { alphas[i] = 0 }
+            // Liegt der Stapel am Ende (am Bildschirmrand), liegt die oberste Karte außen und die übrigen
+            // schauen zur freien Seite heraus – beim Auffächern gleiten sie darunter hervor, nichts kreuzt sich.
             let pileOrder = anchorEnd ? Array(icons.reversed()) : icons
             for (rank, idx) in pileOrder.enumerated() {
                 let r = CGFloat(min(rank, max(k - 1, 0)))
-                frames[idx] = NSRect(x: padding + iconSize * 0.06 + (horizontal ? offset * r : 0),
-                                     y: padding + iconSize * 0.04 + (horizontal ? 0 : offset * r),
+                let along = anchorEnd ? spread - offset * r : offset * r
+                let baseX = padding + iconSize * (anchorEnd && horizontal ? 0.12 : 0.06)
+                let baseY = padding + iconSize * (anchorEnd && !horizontal ? 0.08 : 0.04)
+                frames[idx] = NSRect(x: baseX + (horizontal ? along : 0),
+                                     y: baseY + (horizontal ? 0 : along),
                                      width: iconSize, height: cellH)
                 rotations[idx] = rank < k ? tilt[rank % tilt.count] : 0
                 alphas[idx] = rank < k ? 1 : 0
@@ -422,26 +474,49 @@ final class FanView: NSView {
         case .radial:
             let icons = iconIndices
             let count = max(icons.count, 1)
-            let radius = self.radius(for: count)
-            let side = (radius + iconSize / 2 + IconView.dotSpace + padding) * 2
-            let center = NSPoint(x: side / 2, y: side / 2)
+            let radius = self.radius(for: icons.count)
+            let start = arc?.start ?? -.pi / 2
+            // voller Kreis: oben beginnen, im Uhrzeigersinn. Bogen: erstes und letztes Symbol an den Enden.
+            let offsets: [CGFloat] = icons.indices.map { rank in
+                guard let arc else { return 2 * .pi * CGFloat(rank) / CGFloat(count) }
+                guard icons.count > 1 else { return arc.span / 2 }
+                let r = arc.reversed ? icons.count - 1 - rank : rank
+                return arc.span * CGFloat(r) / CGFloat(icons.count - 1)
+            }
+            let h = max(22, iconSize * 0.5)
+            // erst um den Mittelpunkt (0,0) rechnen, dann so verschieben, dass alles im Fenster liegt
+            let iconRects = offsets.map { o -> NSRect in
+                let a = start + o
+                return NSRect(x: cos(a) * radius - iconSize / 2, y: sin(a) * radius - cellH / 2, width: iconSize, height: cellH)
+            }
+            let handleRect = NSRect(x: -h / 2, y: -h / 2, width: h, height: h)
+            let box: NSRect
+            if arc == nil {
+                let half = radius + iconSize / 2 + IconView.dotSpace + padding
+                box = NSRect(x: -half, y: -half, width: half * 2, height: half * 2)
+            } else {
+                // eng um den Bogen, mit Luft für das vergrößerte Symbol unter der Maus
+                let room = iconSize * 0.2 + padding
+                box = iconRects.reduce(handleRect.insetBy(dx: -padding, dy: -padding)) { $0.union($1) }
+                    .insetBy(dx: -room, dy: -room)
+            }
+            let center = NSPoint(x: -box.minX, y: -box.minY)
             for i in entries.indices {
                 let s = entrySize(entries[i], horizontal: true)
                 frames[i] = NSRect(x: center.x - s.width / 2, y: center.y - s.height / 2, width: s.width, height: s.height)
                 alphas[i] = 0
             }
             for (rank, idx) in icons.enumerated() {
-                // oben beginnen, im Uhrzeigersinn
-                let angle = -CGFloat.pi / 2 + 2 * .pi * CGFloat(rank) / CGFloat(count)
-                let cx = center.x + cos(angle) * radius
-                let cy = center.y + sin(angle) * radius
-                frames[idx] = NSRect(x: cx - iconSize / 2, y: cy - cellH / 2, width: iconSize, height: cellH)
+                frames[idx] = iconRects[rank].offsetBy(dx: center.x, dy: center.y)
                 alphas[idx] = 1
             }
-            let h = max(22, iconSize * 0.5)
-            return FanLayout(size: NSSize(width: side, height: side), frames: frames, rotations: rotations,
-                             alphas: alphas, handleFrame: NSRect(x: center.x - h / 2, y: center.y - h / 2, width: h, height: h),
-                             handleAlpha: 0.9)
+            var l = FanLayout(size: box.size, frames: frames, rotations: rotations, alphas: alphas,
+                              handleFrame: handleRect.offsetBy(dx: center.x, dy: center.y), handleAlpha: 0.9)
+            l.center = center
+            l.radius = radius
+            l.arcStart = start
+            l.arcOffsets = offsets
+            return l
         }
     }
 

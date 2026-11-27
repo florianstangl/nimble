@@ -51,6 +51,14 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **„Alles zurücksetzen …“** (v0.24) unter Allgemein: entfernt alle Docks, Design, Kürzel und Module gehen auf Anfang. Textbausteine, Verlauf und Statistik bleiben.
 - [x] **Fehler behoben:** Bei ausgeschaltetem Modul Zwischenablage hätte das Beenden die Textbausteine mit einer leeren Liste überschrieben.
 
+## Feinschliff Docks (Wünsche vom 27.11.2026, nach dem Video)
+
+- [x] **Klappleiste am Knopf erkennbar** (v0.25): eckiger Knopf, der Klappkreis bleibt rund.
+- [x] **⌘ zum Verschieben** (v0.25): Mit gedrückter ⌘-Taste klappt kein Dock auf, ⌘ + Ziehen verschiebt jedes Dock – auch einen Klappkreis.
+- [x] **Klappkreis am Rand** (v0.25): als Halbkreis zur freien Seite, in der Ecke als Viertelkreis. Der Knopf bleibt an seinem Platz, die Reihenfolge liest sich von oben nach unten bzw. links nach rechts.
+- [x] **Mehrere Kreise nebeneinander** (v0.25): Immer nur ein Dock offen, das offene liegt oben. Nachbarn unter dem offenen Fächer klappen nicht mit auf.
+- [x] **Stapel am Rand** (v0.25): Beim Aufklappen sprang der Stapel erst zur Seite (Animation startete an der Fensterkante). Außerdem lag die oberste Karte innen, sodass sich die Karten beim Auf- und Zuklappen kreuzten. Jetzt liegt sie außen am Rand, die anderen gleiten darunter hervor.
+
 ## Nächste Schritte
 
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen

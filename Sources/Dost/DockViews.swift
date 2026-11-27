@@ -601,9 +601,10 @@ final class SeparatorView: NSView, DockEntryView {
 
 // MARK: - Neutrales Symbol für eingeklappte Docks
 
-/// Runder Knopf mit Raster-Symbol in frei wählbarer Farbe
+/// Knopf mit Raster-Symbol in frei wählbarer Farbe: rund beim Klappkreis, eckig bei der Klappleiste
 final class DockHandleView: NSView {
     var color: NSColor = .systemBlue { didSet { needsDisplay = true } }
+    var square = false { didSet { needsDisplay = true } }
     var hasBadge = false { didSet { needsDisplay = true } }
     var count = 0 { didSet { needsDisplay = true } }
 
@@ -613,11 +614,14 @@ final class DockHandleView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let d = min(bounds.width, bounds.height)
         let circle = NSRect(x: (bounds.width - d) / 2 + 1, y: (bounds.height - d) / 2 + 1, width: d - 2, height: d - 2)
+        let shape: (NSRect) -> NSBezierPath = { [square] r in
+            square ? NSBezierPath(roundedRect: r, xRadius: r.width * 0.26, yRadius: r.width * 0.26) : NSBezierPath(ovalIn: r)
+        }
         let gradient = NSGradient(colors: [color.blended(withFraction: 0.25, of: .white) ?? color,
                                            color.blended(withFraction: 0.2, of: .black) ?? color])
-        gradient?.draw(in: NSBezierPath(ovalIn: circle), angle: -90)
+        gradient?.draw(in: shape(circle), angle: -90)
         NSColor.white.withAlphaComponent(0.35).setStroke()
-        let rim = NSBezierPath(ovalIn: circle.insetBy(dx: 0.5, dy: 0.5))
+        let rim = shape(circle.insetBy(dx: 0.5, dy: 0.5))
         rim.lineWidth = 1
         rim.stroke()
 
