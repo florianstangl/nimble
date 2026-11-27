@@ -40,6 +40,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     func sync() {
         let shouldRun = dockStore.config.modules.clipboard
         store.historyLimit = Int(cfg.historyLimit)
+        store.pageCount = min(max(cfg.pinPages, 1), 10)
         if shouldRun && !enabled {
             enabled = true
             store.loadIfNeeded()
@@ -213,9 +214,14 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         field.sendsSearchStringImmediately = true
         searchField = field
 
-        let list = NSHostingView(rootView: ClipListView(model: model) { [weak self] item in
+        let list = ClipHostingView(rootView: ClipListView(model: model, store: store) { [weak self] item in
             self?.activate(item)
         })
+        model.onFocusField = { [weak self] placeholder in self?.focusField(placeholder: placeholder) }
+        model.onFocusSearch = { [weak self] in
+            guard let self, let field = self.searchField else { return }
+            self.panel?.makeFirstResponder(field)
+        }
         list.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 60)
         list.autoresizingMask = [.width, .height]
 
@@ -237,6 +243,38 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         return image
     }
 
+    /// Eingabefeld im Fenster (z. B. Titel im Editor) in den Vordergrund holen,
+    /// sobald SwiftUI es angelegt hat
+    private func focusField(placeholder: String) {
+        Task { @MainActor [weak self] in
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 30_000_000)
+                guard let self, let panel = self.panel, let root = panel.contentView else { return }
+                if let field = Self.findField(in: root, placeholder: placeholder) {
+                    panel.makeFirstResponder(field)
+                    return
+                }
+            }
+        }
+    }
+
+    private static func findField(in view: NSView, placeholder: String) -> NSTextField? {
+        if let field = view as? NSTextField, !(field is NSSearchField), field.isEditable,
+           field.placeholderString == placeholder {
+            return field
+        }
+        for sub in view.subviews {
+            if let hit = findField(in: sub, placeholder: placeholder) { return hit }
+        }
+        return nil
+    }
+
+    /// Wird gerade in einem Feld des Fensters geschrieben (Editor, Seitenname) – nicht in der Suche?
+    private var editingText: Bool {
+        guard let tv = panel?.firstResponder as? NSTextView else { return false }
+        return (tv.delegate as AnyObject?) !== searchField
+    }
+
     func controlTextDidChange(_ obj: Notification) {
         model.query = searchField?.stringValue ?? ""
     }
@@ -253,11 +291,34 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     }
 
     private static let digitCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29]   // 1 … 9, 0
+    private static let keypadCodes: [UInt16] = [83, 84, 85, 86, 87, 88, 89, 91, 92, 82]  // Ziffernblock 1 … 9, 0
 
     /// true = Taste verbraucht
     private func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let cmd = flags.contains(.command)
+        let option = flags.contains(.option)
+
+        // Beim Schreiben im Editor oder am Seitennamen gehören die Tasten dem Feld – nur esc nicht
+        if editingText {
+            guard event.keyCode == 53 else { return false }
+            if model.renamingPage { model.endRenaming() } else { model.closeEditor() }
+            return true
+        }
+        if event.keyCode == 53, model.renamingPage || model.editingID != nil {
+            if model.renamingPage { model.endRenaming() } else { model.closeEditor() }
+            return true
+        }
+        // Seite der Pinnwand: Ziffernblock oder ⌥1 … ⌥9, ⌥0
+        if !cmd, let slot = Self.keypadCodes.firstIndex(of: event.keyCode) {
+            model.selectPage(slot); return true
+        }
+        if option, !cmd, let slot = Self.digitCodes.firstIndex(of: event.keyCode) {
+            model.selectPage(slot); return true
+        }
+        if option, !cmd, event.keyCode == 126 { model.moveSelectedPinned(-1); return true }   // ⌥↑
+        if option, !cmd, event.keyCode == 125 { model.moveSelectedPinned(1); return true }    // ⌥↓
+
         switch event.keyCode {
         case 125: model.move(1); return true                                  // ↓
         case 126: model.move(-1); return true                                 // ↑
@@ -289,10 +350,18 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         case 123: model.turnPage(-1); return true                             // ⌘←
         case 124: model.turnPage(1); return true                              // ⌘→
         case 35:                                                              // ⌘P
-            if let item = model.selectedItem { store.togglePin(item.id); model.rebuild() }
+            if let item = model.selectedItem { model.togglePin(item) } else { NSSound.beep() }
+            return true
+        case 45:                                                              // ⌘N
+            model.newSnippet()
+            return true
+        case 14:                                                              // ⌘E
+            if let item = model.selectedItem, item.kind == .text { model.edit(item) } else { NSSound.beep() }
             return true
         case 51:                                                              // ⌘⌫
-            if let item = model.selectedItem { store.delete(item.id); model.rebuild() }
+            if let item = model.selectedItem {
+                if model.editingID == item.id { model.deleteEditing() } else { store.delete(item.id); model.rebuild() }
+            }
             return true
         case 13:                                                              // ⌘W
             close(paste: nil)
@@ -309,6 +378,9 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     private func close(paste item: ClipItem?) {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
+        if model.editingID != nil { model.closeEditor() }
+        model.renamingPage = false
+        model.hoveredID = nil
         guard panel?.isVisible == true else { return }
         panel?.orderOut(nil)
         if let prev = previousApp, NSWorkspace.shared.frontmostApplication != prev {

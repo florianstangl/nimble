@@ -50,7 +50,9 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
   Dock-Art (`DockKind` in `Models.swift`); es erscheinen nur die Optionen, die zur Art passen.
 - `DockViews.swift` – DockPanel, Container, IconView (Symbol), Trenner
 - `DockFan.swift` – FanView: Stapel, Reihe, Kreis, Magnet-Effekt (Rahmen werden selbst gesetzt)
-- `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel)
+- `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel). Links die
+  Pinnwand in Seiten (`ClipItem.page`, Namen in `pageNames`), Textbausteine werden im Fenster angelegt und bearbeitet
+  (`ClipEditorView`), die Einstellungen enthalten nur Parameter.
 - `MenuBarStats`, `StatsTile`, `ConsoleWindow`, `SystemStats` – Modul Systemwerte (Konsole nur Anzeige, bewusst kein Terminal)
 - `InputTracker`, `TrackerView`, `MotionTile` – Modul Bewegung
 - `ModulesView.swift` – Willkommensfenster (Module, „Deine Docks“, Berechtigung) und Reiter „Allgemein“

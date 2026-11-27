@@ -23,9 +23,15 @@ final class ClipboardPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// Liste im Fenster: Ziehen in der Liste soll Einträge sortieren und Spalten verbreitern,
+/// nicht das ganze Fenster verschieben (das geht weiter am oberen Rand).
+final class ClipHostingView<Content: View>: NSHostingView<Content> {
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
 // MARK: - Spalten und Zeilen
 
-/// Drei Spalten: links angeheftet, Mitte Texte, rechts Bilder
+/// Drei Spalten: links die Pinnwand (angeheftet, in Seiten), Mitte Texte, rechts Bilder
 enum ClipColumn: Int, CaseIterable {
     case pinned, texts, images
 }
@@ -48,10 +54,35 @@ final class ClipPanelModel: ObservableObject {
     @Published private(set) var imageRows: [ClipRow] = []
     @Published var accessibilityMissing = false
 
-    static let pageSize = 10
+    /// Textbaustein, der gerade bearbeitet wird (ersetzt Mitte und rechts durch den Editor)
+    @Published var editingID: UUID?
+    private(set) var editingIsNew = false
+    /// Name der aktuellen Seite wird gerade geändert
+    @Published var renamingPage = false
+    /// Zeile unter der Maus (zeigt die kleinen Knöpfe)
+    @Published var hoveredID: UUID?
+    /// Eintrag, der gerade per Maus auf der Pinnwand verschoben wird
+    var draggingID: UUID?
+
+    /// Spaltenbreiten links und rechts (die Mitte nimmt den Rest), werden gemerkt
+    @Published var leftWidth: CGFloat
+    @Published var rightWidth: CGFloat
+    private var resizeStart: CGFloat?
+
+    /// Rückmeldungen an das Fenster (Eingabefelder in den Vordergrund holen)
+    var onFocusField: ((String) -> Void)?
+    var onFocusSearch: (() -> Void)?
+
+    static let titlePlaceholder = "Titel (optional)"
+    static let pageNamePlaceholder = "Name der Seite"
+    static let minColumn: CGFloat = 180
+    static let minMiddle: CGFloat = 220
 
     init(store: ClipboardStore) {
         self.store = store
+        let d = UserDefaults.standard
+        leftWidth = d.object(forKey: "clipLeftWidth") as? CGFloat ?? 260
+        rightWidth = d.object(forKey: "clipRightWidth") as? CGFloat ?? 250
     }
 
     /// Auswahl in der aktiven Spalte
@@ -68,14 +99,14 @@ final class ClipPanelModel: ObservableObject {
         }
     }
 
-    var pageCount: Int { max(1, Int(ceil(Double(store.pinned.count) / Double(Self.pageSize)))) }
+    var pageCount: Int { max(1, store.pageCount) }
 
     var pinnedTitle: String {
-        pageCount > 1 && query.isEmpty ? "Angeheftet · \(page + 1)/\(pageCount)" : "Angeheftet"
+        query.isEmpty ? store.pageName(page) : "Pinnwand · alle Seiten"
     }
 
     func rebuild() {
-        page = min(page, pageCount - 1)
+        page = min(max(page, 0), pageCount - 1)
         let q = query.trimmingCharacters(in: .whitespaces)
         let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         func matches(_ item: ClipItem) -> Bool {
@@ -88,12 +119,11 @@ final class ClipPanelModel: ObservableObject {
         }
 
         if q.isEmpty {
-            let start = page * Self.pageSize
-            pinnedRows = store.pinned.dropFirst(start).prefix(Self.pageSize).enumerated().map { n, item in
-                ClipRow(item: item, shortcut: "⌘\((n + 1) % 10)")
+            pinnedRows = store.items(onPage: page).enumerated().map { n, item in
+                ClipRow(item: item, shortcut: n < ClipboardStore.slotsPerPage ? "⌘\((n + 1) % 10)" : nil)
             }
         } else {
-            pinnedRows = store.pinned.filter(matches).map { ClipRow(item: $0, shortcut: nil) }
+            pinnedRows = store.pinned.filter { $0.page < pageCount && matches($0) }.map { ClipRow(item: $0, shortcut: nil) }
         }
         textRows = store.history.filter { $0.kind == .text && matches($0) }.prefix(300).map { ClipRow(item: $0, shortcut: nil) }
         imageRows = store.history.filter { $0.kind == .image && matches($0) }.prefix(100).map { ClipRow(item: $0, shortcut: nil) }
@@ -101,7 +131,7 @@ final class ClipPanelModel: ObservableObject {
             selections[c.rawValue] = min(selections[c.rawValue], max(0, rows(c).count - 1))
         }
         // Bei einer Suche dorthin springen, wo es Treffer gibt
-        if rows(column).isEmpty, let first = ClipColumn.allCases.first(where: { !rows($0).isEmpty }) {
+        if !q.isEmpty, rows(column).isEmpty, let first = ClipColumn.allCases.first(where: { !rows($0).isEmpty }) {
             column = first
         }
     }
@@ -117,12 +147,12 @@ final class ClipPanelModel: ObservableObject {
         selection = min(max(selection + delta, 0), count - 1)
     }
 
-    /// ← → oder Tab: Spalte wechseln (leere Spalten werden übersprungen)
+    /// ← → oder Tab: Spalte wechseln (leere Spalten werden übersprungen, die Pinnwand nie)
     func switchColumn(_ delta: Int) {
         var c = column.rawValue
         for _ in 0..<ClipColumn.allCases.count {
             c = (c + delta + 3) % 3
-            if let next = ClipColumn(rawValue: c), !rows(next).isEmpty {
+            if let next = ClipColumn(rawValue: c), next == .pinned || !rows(next).isEmpty {
                 column = next
                 return
             }
@@ -133,15 +163,24 @@ final class ClipPanelModel: ObservableObject {
     func turnPage(_ delta: Int) {
         let newPage = min(max(page + delta, 0), pageCount - 1)
         guard newPage != page else { NSSound.beep(); return }
-        page = newPage
+        selectPage(newPage)
+    }
+
+    /// Seite der Pinnwand wählen (Reiter, Ziffernblock, ⌥1–9)
+    func selectPage(_ p: Int) {
+        guard p >= 0, p < pageCount else { NSSound.beep(); return }
+        renamingPage = false
+        if !query.isEmpty { query = ""; onFocusSearch?() }
+        page = p
         selections[ClipColumn.pinned.rawValue] = 0
+        column = .pinned
         rebuild()
     }
 
     /// ⌘1 … ⌘0 → Eintrag auf der aktuellen Seite
     func pinnedItem(slot: Int) -> ClipItem? {
-        let index = page * Self.pageSize + slot
-        return store.pinned.indices.contains(index) ? store.pinned[index] : nil
+        let items = store.items(onPage: page)
+        return items.indices.contains(slot) ? items[slot] : nil
     }
 
     /// Beim Öffnen: in der Mitte beginnen, sonst wo etwas ist
@@ -150,35 +189,233 @@ final class ClipPanelModel: ObservableObject {
         column = .texts
         if textRows.isEmpty, let first = ClipColumn.allCases.first(where: { !rows($0).isEmpty }) { column = first }
     }
+
+    private func select(_ id: UUID) {
+        if let i = pinnedRows.firstIndex(where: { $0.id == id }) {
+            column = .pinned
+            selections[ClipColumn.pinned.rawValue] = i
+        }
+    }
+
+    // MARK: Pinnwand bearbeiten
+
+    func togglePin(_ item: ClipItem) {
+        if !store.togglePin(item.id, page: page) { NSSound.beep() }
+        rebuild()
+    }
+
+    func newSnippet() {
+        if !query.isEmpty { query = ""; onFocusSearch?() }
+        guard let id = store.addSnippet(page: page) else { NSSound.beep(); return }
+        if let p = store.pinned.first(where: { $0.id == id })?.page { page = p }
+        rebuild()
+        select(id)
+        editingIsNew = true
+        editingID = id
+        onFocusField?(Self.titlePlaceholder)
+    }
+
+    /// Bearbeiten – ein Eintrag aus dem Verlauf wird dafür erst auf die aktuelle Seite geheftet
+    func edit(_ item: ClipItem) {
+        if !store.isPinned(item.id) {
+            guard store.pin(item.id, page: page) else { NSSound.beep(); return }
+            if let p = store.pinned.first(where: { $0.id == item.id })?.page { page = p }
+            if !query.isEmpty { query = ""; onFocusSearch?() }
+            rebuild()
+        }
+        select(item.id)
+        editingIsNew = false
+        editingID = item.id
+        onFocusField?(Self.titlePlaceholder)
+    }
+
+    func closeEditor() {
+        guard let id = editingID else { return }
+        if editingIsNew, let item = store.item(id: id), item.kind == .text,
+           item.title.isEmpty, item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            store.delete(id)     // leer gelassen → wieder weg
+        }
+        editingID = nil
+        editingIsNew = false
+        rebuild()
+        onFocusSearch?()
+    }
+
+    func deleteEditing() {
+        guard let id = editingID else { return }
+        editingID = nil
+        editingIsNew = false
+        store.delete(id)
+        rebuild()
+        onFocusSearch?()
+    }
+
+    /// Kleines X: angeheftet → zurück in den Verlauf, sonst löschen
+    func remove(_ item: ClipItem, in c: ClipColumn) {
+        if editingID == item.id { editingID = nil; editingIsNew = false }
+        if c == .pinned { store.unpin(item.id) } else { store.delete(item.id) }
+        rebuild()
+    }
+
+    func startRenaming() {
+        guard query.isEmpty else { return }
+        renamingPage = true
+        onFocusField?(Self.pageNamePlaceholder)
+    }
+
+    func endRenaming() {
+        renamingPage = false
+        onFocusSearch?()
+    }
+
+    /// ⌥↑ / ⌥↓: angehefteten Eintrag innerhalb der Seite verschieben
+    func moveSelectedPinned(_ delta: Int) {
+        guard column == .pinned, query.isEmpty, let item = selectedItem else { NSSound.beep(); return }
+        store.movePinned(item.id, by: delta)
+        rebuild()
+        select(item.id)
+    }
+
+    func dragMove(_ id: UUID, onto target: UUID) {
+        guard id != target else { return }
+        store.movePinned(id, to: target)
+        rebuild()
+        select(id)
+    }
+
+    func dropOnPage(_ p: Int) {
+        guard let id = draggingID else { return }
+        draggingID = nil
+        if store.moveToPage(id, page: p) {
+            selectPage(p)
+            select(id)
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    // MARK: Spaltenbreiten
+
+    func resizeLeft(by delta: CGFloat, total: CGFloat) {
+        let start = resizeStart ?? leftWidth
+        resizeStart = start
+        leftWidth = min(max(start + delta, Self.minColumn), max(Self.minColumn, total - rightWidth - Self.minMiddle))
+    }
+
+    func resizeRight(by delta: CGFloat, total: CGFloat) {
+        let start = resizeStart ?? rightWidth
+        resizeStart = start
+        rightWidth = min(max(start - delta, Self.minColumn), max(Self.minColumn, total - leftWidth - Self.minMiddle))
+    }
+
+    func endResize() {
+        resizeStart = nil
+        UserDefaults.standard.set(Double(leftWidth), forKey: "clipLeftWidth")
+        UserDefaults.standard.set(Double(rightWidth), forKey: "clipRightWidth")
+    }
 }
 
 // MARK: - Ansicht
 
 struct ClipListView: View {
     @ObservedObject var model: ClipPanelModel
+    @ObservedObject var store: ClipboardStore
     let onActivate: @MainActor (ClipItem) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                column(.pinned, title: model.pinnedTitle, symbol: "pin", empty: "Noch nichts angeheftet.\n⌘P heftet einen Eintrag an.")
-                    .frame(width: 250)
-                Divider().opacity(0.5)
-                column(.texts, title: "Texte", symbol: "text.alignleft", empty: model.query.isEmpty ? "Noch nichts kopiert." : "Keine Treffer.")
-                    .frame(maxWidth: .infinity)
-                Divider().opacity(0.5)
-                column(.images, title: "Bilder", symbol: "photo", empty: model.query.isEmpty ? "Keine Bilder." : "Keine Treffer.")
-                    .frame(width: 250)
+            GeometryReader { geo in
+                let total = geo.size.width
+                let left = min(model.leftWidth, max(ClipPanelModel.minColumn, total - model.rightWidth - ClipPanelModel.minMiddle))
+                HStack(spacing: 0) {
+                    pinnedColumn
+                        .frame(width: left)
+                    ColumnResizer(onChange: { model.resizeLeft(by: $0, total: total) }, onEnd: { model.endResize() })
+                    if let id = model.editingID, store.pinned.contains(where: { $0.id == id }) {
+                        ClipEditorView(model: model, store: store, id: id)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        column(.texts, title: "Texte", symbol: "text.alignleft",
+                               empty: model.query.isEmpty ? "Noch nichts kopiert." : "Keine Treffer.")
+                            .frame(maxWidth: .infinity)
+                        ColumnResizer(onChange: { model.resizeRight(by: $0, total: total) }, onEnd: { model.endResize() })
+                        column(.images, title: "Bilder", symbol: "photo",
+                               empty: model.query.isEmpty ? "Keine Bilder." : "Keine Treffer.")
+                            .frame(width: min(model.rightWidth, max(ClipPanelModel.minColumn, total - left - ClipPanelModel.minMiddle)))
+                    }
+                }
             }
             Divider().opacity(0.5)
             footer
         }
     }
 
+    // MARK: Pinnwand (links)
+
+    private var pinnedColumn: some View {
+        let focused = model.column == .pinned
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "pin")
+                if model.renamingPage {
+                    TextField(ClipPanelModel.pageNamePlaceholder, text: Binding(
+                        get: { store.customPageName(model.page) },
+                        set: { store.renamePage(model.page, to: $0) }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+                    .onSubmit { model.endRenaming() }
+                } else {
+                    Text(model.pinnedTitle.uppercased())
+                        .lineLimit(1)
+                        .help(model.query.isEmpty ? "Doppelklick: Seite umbenennen" : "")
+                        .onTapGesture(count: 2) { model.startRenaming() }
+                }
+                Spacer(minLength: 4)
+                Button { model.newSnippet() } label: { Image(systemName: "plus") }
+                    .buttonStyle(.plain)
+                    .help("Neuer Textbaustein auf dieser Seite (⌘N)")
+            }
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(focused ? Color.accentColor : Color.secondary)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 5)
+            if model.query.isEmpty {
+                pageTabs
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 6)
+            }
+            list(.pinned, empty: model.query.isEmpty
+                 ? "Diese Seite ist leer.\n＋ legt einen Textbaustein an,\n⌘P heftet einen Eintrag an."
+                 : "Keine Treffer.")
+        }
+    }
+
+    private var pageTabs: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(0..<model.pageCount), id: \.self) { p in
+                let current = p == model.page
+                let filled = store.count(onPage: p) > 0
+                Text("\(p + 1)")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .frame(maxWidth: .infinity, minHeight: 19)
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(current ? Color.accentColor : Color.primary.opacity(filled ? 0.11 : 0.04)))
+                    .foregroundStyle(current ? Color.white : (filled ? Color.primary : Color.secondary))
+                    .contentShape(Rectangle())
+                    .help(store.pageName(p) + (p < 9 ? "  (⌥\(p + 1))" : "  (⌥0)"))
+                    .onTapGesture { model.selectPage(p) }
+                    .onDrop(of: [.text], delegate: PageDropDelegate(page: p, model: model))
+            }
+        }
+    }
+
+    // MARK: Texte und Bilder
+
     private func column(_ c: ClipColumn, title: String, symbol: String, empty: String) -> some View {
         let rows = model.rows(c)
         let focused = model.column == c
-        let sel = model.selections[c.rawValue]
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
@@ -191,7 +428,17 @@ struct ClipListView: View {
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 4)
-            if rows.isEmpty {
+            list(c, empty: empty)
+        }
+    }
+
+    @ViewBuilder
+    private func list(_ c: ClipColumn, empty: String) -> some View {
+        let rows = model.rows(c)
+        let focused = model.column == c
+        let sel = model.selections[c.rawValue]
+        if rows.isEmpty {
+            VStack {
                 Spacer()
                 Text(empty)
                     .font(.callout)
@@ -199,31 +446,54 @@ struct ClipListView: View {
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
                 Spacer()
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                                ClipRowView(row: row, column: c, selected: focused && index == sel,
-                                            marked: !focused && index == sel, store: model.store)
-                                    .id(row.id)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture(count: 2) { onActivate(row.item) }
-                                    .onTapGesture {
-                                        model.column = c
-                                        model.selections[c.rawValue] = index
-                                    }
-                            }
+            }
+            .frame(maxHeight: .infinity)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            rowView(row, index: index, column: c, selected: focused && index == sel,
+                                    marked: !focused && index == sel)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 8)
                     }
-                    .onChange(of: model.selections[c.rawValue]) { newValue in
-                        guard rows.indices.contains(newValue) else { return }
-                        withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(rows[newValue].id) }
-                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+                }
+                .onChange(of: model.selections[c.rawValue]) { newValue in
+                    let current = model.rows(c)
+                    guard current.indices.contains(newValue) else { return }
+                    withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(current[newValue].id) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: ClipRow, index: Int, column c: ClipColumn, selected: Bool, marked: Bool) -> some View {
+        let base = ClipRowView(row: row, column: c, selected: selected, marked: marked,
+                               hovered: model.hoveredID == row.id, model: model, store: store)
+            .id(row.id)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { model.hoveredID = row.id } else if model.hoveredID == row.id { model.hoveredID = nil }
+            }
+            .onTapGesture(count: 2) { onActivate(row.item) }
+            .onTapGesture {
+                model.column = c
+                model.selections[c.rawValue] = index
+            }
+        if c == .pinned && model.query.isEmpty {
+            base
+                .onDrag {
+                    model.draggingID = row.id
+                    model.column = .pinned
+                    model.selections[ClipColumn.pinned.rawValue] = index
+                    return NSItemProvider(object: row.id.uuidString as NSString)
+                }
+                .onDrop(of: [.text], delegate: PinDropDelegate(target: row.id, model: model))
+        } else {
+            base
         }
     }
 
@@ -232,22 +502,83 @@ struct ClipListView: View {
             if model.accessibilityMissing {
                 Label("Nur kopieren – für direktes Einfügen „Bedienungshilfen“ erlauben", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
+            } else if model.editingID != nil {
+                Text("Änderungen werden sofort gespeichert")
+                Text("esc schließt den Editor")
             } else {
                 Text("↑↓ wählen")
                 Text("← → Spalte")
                 Text("↩ einfügen")
-                Text("⌘1–0 angeheftet")
+                Text("⌘1–0 einfügen")
+                Text("⌥1–9 Seite")
+                Text("⌘N neu")
+                Text("⌘E bearbeiten")
                 Text("⌘P anheften")
-                Text("⌘⌫ löschen")
-                Text("#kürzel")
+                Text("⌥↑↓ sortieren")
             }
             Spacer()
             Text("esc").foregroundStyle(.tertiary)
         }
+        .lineLimit(1)
         .font(.system(size: 10.5))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+    }
+}
+
+/// Schmaler Griff zwischen zwei Spalten: ziehen ändert die Breite
+struct ColumnResizer: View {
+    let onChange: @MainActor (CGFloat) -> Void
+    let onEnd: @MainActor () -> Void
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.10))
+            .frame(width: 1)
+            .padding(.horizontal, 3)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { onChange($0.translation.width) }
+                    .onEnded { _ in onEnd() }
+            )
+    }
+}
+
+/// Ziehen auf der Pinnwand: Der gezogene Eintrag rückt an den Platz, über dem die Maus ist
+struct PinDropDelegate: DropDelegate {
+    let target: UUID
+    let model: ClipPanelModel
+
+    func dropEntered(info: DropInfo) {
+        MainActor.assumeIsolated {
+            guard let id = model.draggingID, id != target else { return }
+            withAnimation(.easeOut(duration: 0.15)) { model.dragMove(id, onto: target) }
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        MainActor.assumeIsolated { model.draggingID = nil }
+        return true
+    }
+}
+
+/// Eintrag auf einen Seiten-Reiter ziehen: wandert auf diese Seite
+struct PageDropDelegate: DropDelegate {
+    let page: Int
+    let model: ClipPanelModel
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        MainActor.assumeIsolated { model.dropOnPage(page) }
+        return true
     }
 }
 
@@ -256,6 +587,8 @@ struct ClipRowView: View {
     let column: ClipColumn
     let selected: Bool          // Auswahl in der aktiven Spalte
     let marked: Bool            // Auswahl in einer anderen Spalte (dezent)
+    let hovered: Bool
+    let model: ClipPanelModel
     let store: ClipboardStore
 
     private static let relative: RelativeDateTimeFormatter = {
@@ -283,17 +616,51 @@ struct ClipRowView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? Color.accentColor : (marked ? Color.primary.opacity(0.08) : Color.clear))
+                .fill(selected ? Color.accentColor : (marked ? Color.primary.opacity(0.08) : (hovered ? Color.primary.opacity(0.05) : Color.clear)))
         )
+        .overlay(alignment: .topTrailing) {
+            if hovered { actions.padding(4) }
+        }
     }
 
     private var primary: Color { selected ? .white : .primary }
     private var secondary: Color { selected ? Color.white.opacity(0.75) : .secondary }
 
+    /// Kleine Knöpfe beim Drüberfahren: bearbeiten, anheften, entfernen
+    private var actions: some View {
+        HStack(spacing: 2) {
+            if row.item.kind == .text {
+                smallButton("pencil", help: "Bearbeiten (⌘E)") { model.edit(row.item) }
+            }
+            if column != .pinned {
+                smallButton(store.isPinned(row.item.id) ? "pin.slash" : "pin",
+                            help: "An die Pinnwand heften (⌘P)") { model.togglePin(row.item) }
+            }
+            smallButton("xmark", help: column == .pinned ? "Von der Pinnwand nehmen (bleibt im Verlauf)" : "Entfernen") {
+                model.remove(row.item, in: column)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(.regularMaterial))
+        .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
+    }
+
+    private func smallButton(_ symbol: String, help: String, action: @escaping @MainActor () -> Void) -> some View {
+        Button(action: { action() }) {
+            Image(systemName: symbol)
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 18, height: 18)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
     private var textRow: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.item.title.isEmpty ? row.item.preview : row.item.title)
+                Text(row.item.title.isEmpty ? (row.item.text.isEmpty ? "Leerer Textbaustein" : row.item.preview) : row.item.title)
                     .lineLimit(column == .texts ? 2 : 1)
                     .foregroundStyle(primary)
                 Text(column == .pinned && !row.item.title.isEmpty
@@ -321,6 +688,7 @@ struct ClipRowView: View {
                     Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(secondary)
                 }
             }
+            .opacity(hovered ? 0 : 1)
         }
         .font(.system(size: 13))
         .padding(.horizontal, 8)
@@ -346,5 +714,101 @@ struct ClipRowView: View {
             }
         }
         .padding(6)
+    }
+}
+
+// MARK: - Textbaustein bearbeiten (im Fenster, statt Mitte und rechts)
+
+struct ClipEditorView: View {
+    @ObservedObject var model: ClipPanelModel
+    @ObservedObject var store: ClipboardStore
+    let id: UUID
+
+    private var item: ClipItem? { store.pinned.first { $0.id == id } }
+
+    private func binding<T>(_ key: WritableKeyPath<ClipItem, T>, fallback: T) -> Binding<T> {
+        Binding(
+            get: { store.pinned.first { $0.id == id }?[keyPath: key] ?? fallback },
+            set: { newValue in
+                guard var item = store.pinned.first(where: { $0.id == id }) else { return }
+                item[keyPath: key] = newValue
+                store.updatePinned(item)
+            }
+        )
+    }
+
+    /// Kürzel schon an einem anderen Eintrag vergeben?
+    private var conflict: Bool {
+        guard let abbr = item?.abbreviation, !abbr.isEmpty else { return false }
+        return store.abbreviated.contains { $0.id != id && $0.abbreviation == abbr }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.pencil").foregroundStyle(Color.accentColor)
+                Text(model.editingIsNew ? "NEUER TEXTBAUSTEIN" : "TEXTBAUSTEIN BEARBEITEN")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                Spacer()
+                Picker("Seite", selection: Binding(
+                    get: { item?.page ?? model.page },
+                    set: { p in
+                        if store.moveToPage(id, page: p) { model.selectPage(p); model.editingID = id } else { NSSound.beep() }
+                    }
+                )) {
+                    ForEach(Array(0..<model.pageCount), id: \.self) { p in
+                        Text("\(p + 1) · \(store.pageName(p))").tag(p)
+                    }
+                }
+                .frame(width: 200)
+                .controlSize(.small)
+            }
+            TextField(ClipPanelModel.titlePlaceholder, text: binding(\.title, fallback: ""))
+                .textFieldStyle(.roundedBorder)
+            HStack(spacing: 8) {
+                TextField("#kürzel (optional)", text: Binding(
+                    get: { item?.abbreviation ?? "" },
+                    set: { raw in
+                        guard var item = store.pinned.first(where: { $0.id == id }) else { return }
+                        item.abbreviation = ClipItem.normalizeAbbreviation(raw)
+                        store.updatePinned(item)
+                    }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 170)
+                Text(conflict ? "Dieses Kürzel hat schon ein anderer Eintrag." : "Tippst du das Kürzel in einer App, wird es durch den Text ersetzt.")
+                    .font(.caption)
+                    .foregroundStyle(conflict ? Color.orange : Color.secondary)
+                    .lineLimit(2)
+            }
+            if item?.kind == .image, let item, let image = store.image(for: item) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else {
+                TextEditor(text: binding(\.text, fallback: ""))
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05)))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.primary.opacity(0.15)))
+                    .frame(maxHeight: .infinity)
+            }
+            HStack {
+                Button(role: .destructive) { model.deleteEditing() } label: {
+                    Label("Löschen", systemImage: "trash")
+                }
+                .help("Textbaustein endgültig löschen")
+                Spacer()
+                Button("Fertig") { model.closeEditor() }
+                    .buttonStyle(.borderedProminent)
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 }

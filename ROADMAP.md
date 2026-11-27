@@ -65,6 +65,15 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] **Idee: Einstellungen direkt am Dock** (kleines Fenster neben dem Dock statt Einstellungsfenster) – erst prüfen, ob „offen halten beim Einstellen“ schon reicht.
 - [ ] **Idee: Kürzel springt zu einer App** – Tastenkombination setzt den Mauszeiger mitten auf das Fenster einer laufenden App (auch auf dem zweiten Bildschirm) und holt die App nach vorn, ohne ihr Fenster zu verschieben. Machbar über Bedienungshilfen (Fensterposition) und `CGWarpMouseCursorPosition`.
 
+## Zwischenablage: Pinnwand im Fenster (Wünsche vom 27.11.2026)
+
+- [x] **Textbausteine im Fenster anlegen und bearbeiten** (v0.28): ＋ bzw. ⌘N legt an, Stift bzw. ⌘E bearbeitet (Titel, #Kürzel, Text, Seite). Der Editor ersetzt Mitte und rechts, esc schließt. Doppelte Kürzel werden angezeigt.
+- [x] **Pinnwand mit Seiten** (v0.28): 5 Seiten (Einstellung: 5 oder 10), je 10 Plätze ⌘1 … ⌘0, Einträge rücken innerhalb der Seite nach. Seite wählen per Reiter, Ziffernblock oder ⌥1 … ⌥9. Seiten bekommen Namen (Doppelklick auf den Titel).
+- [x] **Sortieren** (v0.28): Eintrag mit der Maus an einen anderen Platz ziehen (die Nummer wandert mit), auf einen Reiter ziehen legt ihn auf diese Seite. Per Tastatur ⌥↑ / ⌥↓.
+- [x] **Kleines X** (v0.28): entfernt Bilder und Texte aus dem Verlauf, auf der Pinnwand nimmt es den Eintrag ab (er bleibt im Verlauf).
+- [x] **Spaltenbreiten** (v0.28): Trennlinien zwischen den Spalten lassen sich ziehen, die Breiten bleiben gespeichert.
+- [x] **Einstellungen entschlackt** (v0.28): Dort stehen nur noch Kürzel, Einfügen, Verlauf, Seitenzahl und ausgeschlossene Apps.
+
 ## Nächste Schritte
 
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen

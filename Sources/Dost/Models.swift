@@ -443,6 +443,7 @@ struct ClipboardConfig: Codable {
     var expandAbbreviations: Bool = true   // #kürzel in jeder App ersetzen
     var textRetentionDays: Double = 7      // Texte so lange behalten
     var imageRetentionHours: Double = 24   // Bilder so lange behalten
+    var pinPages: Int = 5                  // Seiten der Pinnwand (5 oder 10)
     var excludedApps: [String] = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
         "com.apple.keychainaccess", "com.apple.Passwords"
@@ -450,7 +451,7 @@ struct ClipboardConfig: Codable {
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps }
+    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -468,6 +469,7 @@ struct ClipboardConfig: Codable {
         textRetentionDays = try c.decodeIfPresent(Double.self, forKey: .textRetentionDays) ?? d.textRetentionDays
         imageRetentionHours = try c.decodeIfPresent(Double.self, forKey: .imageRetentionHours) ?? d.imageRetentionHours
         excludedApps = try c.decodeIfPresent([String].self, forKey: .excludedApps) ?? d.excludedApps
+        pinPages = try c.decodeIfPresent(Int.self, forKey: .pinPages) ?? d.pinPages
     }
 
     func encode(to encoder: Encoder) throws {
@@ -481,6 +483,7 @@ struct ClipboardConfig: Codable {
         try c.encode(textRetentionDays, forKey: .textRetentionDays)
         try c.encode(imageRetentionHours, forKey: .imageRetentionHours)
         try c.encode(excludedApps, forKey: .excludedApps)
+        try c.encode(pinPages, forKey: .pinPages)
     }
 }
 

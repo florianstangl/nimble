@@ -20,9 +20,11 @@ struct ClipItem: Codable, Identifiable, Equatable {
     var sourceApp: String?
     var title: String = ""
     var abbreviation: String = ""   // immer mit führendem #, oder leer
+    /// Seite der Pinnwand (0 …), nur für angeheftete Einträge. -1 = noch keiner Seite zugeordnet
+    var page: Int = 0
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, text, imageFile, imageHash, imageSize, date, sourceApp, title, abbreviation
+        case id, kind, text, imageFile, imageHash, imageSize, date, sourceApp, title, abbreviation, page
     }
 
     init(kind: ClipKind = .text, text: String = "") {
@@ -42,6 +44,7 @@ struct ClipItem: Codable, Identifiable, Equatable {
         sourceApp = try c.decodeIfPresent(String.self, forKey: .sourceApp)
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         abbreviation = try c.decodeIfPresent(String.self, forKey: .abbreviation) ?? ""
+        page = try c.decodeIfPresent(Int.self, forKey: .page) ?? -1
     }
 
     /// Einzeilige Vorschau für Listen
@@ -66,6 +69,20 @@ struct ClipItem: Codable, Identifiable, Equatable {
 private struct ClipboardFile: Codable {
     var pinned: [ClipItem] = []
     var history: [ClipItem] = []
+    var pageNames: [String] = []
+
+    init(pinned: [ClipItem], history: [ClipItem], pageNames: [String]) {
+        self.pinned = pinned
+        self.history = history
+        self.pageNames = pageNames
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pinned = try c.decodeIfPresent([ClipItem].self, forKey: .pinned) ?? []
+        history = try c.decodeIfPresent([ClipItem].self, forKey: .history) ?? []
+        pageNames = try c.decodeIfPresent([String].self, forKey: .pageNames) ?? []
+    }
 }
 
 // MARK: - Speicher
@@ -76,8 +93,14 @@ final class ClipboardStore: ObservableObject {
 
     @Published var pinned: [ClipItem] = [] { didSet { scheduleSave() } }
     @Published var history: [ClipItem] = [] { didSet { scheduleSave() } }
+    /// Eigene Namen der Pinnwand-Seiten (leer = „Seite n“)
+    @Published var pageNames: [String] = [] { didSet { scheduleSave() } }
 
     var historyLimit = 200
+    /// Anzahl der Pinnwand-Seiten (aus den Einstellungen: 5 oder 10)
+    var pageCount = 5
+    /// Plätze pro Seite: ⌘1 … ⌘9, ⌘0
+    static let slotsPerPage = 10
     private var loaded = false
     private var saveTask: Task<Void, Never>?
     private var imageCache: [String: NSImage] = [:]
@@ -94,8 +117,21 @@ final class ClipboardStore: ObservableObject {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         if let file = try? decoder.decode(ClipboardFile.self, from: data) {
-            pinned = file.pinned
+            var items = file.pinned
+            // Ältere Fassungen kannten keine Seiten: der Reihe nach je 10 pro Seite verteilen
+            if items.contains(where: { $0.page < 0 }) {
+                var counts: [Int: Int] = [:]
+                for item in items where item.page >= 0 { counts[item.page, default: 0] += 1 }
+                var p = 0
+                for i in items.indices where items[i].page < 0 {
+                    while counts[p, default: 0] >= Self.slotsPerPage && p < 9 { p += 1 }
+                    items[i].page = p
+                    counts[p, default: 0] += 1
+                }
+            }
+            pinned = items
             history = file.history
+            pageNames = file.pageNames
         }
     }
 
@@ -124,7 +160,7 @@ final class ClipboardStore: ObservableObject {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted]
-        guard let data = try? encoder.encode(ClipboardFile(pinned: pinned, history: history)) else { return }
+        guard let data = try? encoder.encode(ClipboardFile(pinned: pinned, history: history, pageNames: pageNames)) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 
@@ -180,15 +216,33 @@ final class ClipboardStore: ObservableObject {
 
     func isPinned(_ id: UUID) -> Bool { pinned.contains { $0.id == id } }
 
-    func togglePin(_ id: UUID) {
-        if let i = pinned.firstIndex(where: { $0.id == id }) {
-            let item = pinned.remove(at: i)
-            history.insert(item, at: 0)
-            trim()
-        } else if let i = history.firstIndex(where: { $0.id == id }) {
-            let item = history.remove(at: i)
-            pinned.append(item)
+    /// Anheften bzw. lösen. Angeheftet wird auf `page`, ist sie voll, auf die nächste Seite mit Platz.
+    /// false = alle Seiten voll
+    @discardableResult
+    func togglePin(_ id: UUID, page: Int) -> Bool {
+        if isPinned(id) { unpin(id); return true }
+        return pin(id, page: page)
+    }
+
+    @discardableResult
+    func pin(_ id: UUID, page: Int) -> Bool {
+        guard !isPinned(id), let i = history.firstIndex(where: { $0.id == id }),
+              let p = pageWithSpace(preferring: page) else { return false }
+        var item = history.remove(at: i)
+        item.page = p
+        pinned.append(item)
+        return true
+    }
+
+    /// Von der Pinnwand zurück in den Verlauf (leere Bausteine verschwinden ganz)
+    func unpin(_ id: UUID) {
+        guard let i = pinned.firstIndex(where: { $0.id == id }) else { return }
+        let item = pinned.remove(at: i)
+        if item.kind == .text && item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return
         }
+        history.insert(item, at: 0)
+        trim()
     }
 
     func delete(_ id: UUID) {
@@ -227,9 +281,11 @@ final class ClipboardStore: ObservableObject {
         old.forEach(deleteImageIfUnused)
     }
 
-    func addSnippet() -> UUID {
+    /// Neuer, leerer Textbaustein am Ende von `page` (oder der nächsten Seite mit Platz)
+    func addSnippet(page: Int) -> UUID? {
+        guard let p = pageWithSpace(preferring: page) else { return nil }
         var item = ClipItem(text: "")
-        item.title = "Neuer Textbaustein"
+        item.page = p
         pinned.append(item)
         return item.id
     }
@@ -239,12 +295,68 @@ final class ClipboardStore: ObservableObject {
         pinned[i] = item
     }
 
+    // MARK: Pinnwand-Seiten
+
+    func items(onPage page: Int) -> [ClipItem] { pinned.filter { $0.page == page } }
+
+    func count(onPage page: Int) -> Int { pinned.reduce(0) { $0 + ($1.page == page ? 1 : 0) } }
+
+    /// `preferred`, wenn dort Platz ist, sonst die nächste Seite mit Platz (danach von vorn)
+    func pageWithSpace(preferring preferred: Int) -> Int? {
+        let n = max(pageCount, 1)
+        for k in 0..<n {
+            let p = (min(max(preferred, 0), n - 1) + k) % n
+            if count(onPage: p) < Self.slotsPerPage { return p }
+        }
+        return nil
+    }
+
+    func pageName(_ page: Int) -> String {
+        let custom = pageNames.indices.contains(page) ? pageNames[page].trimmingCharacters(in: .whitespaces) : ""
+        return custom.isEmpty ? "Seite \(page + 1)" : custom
+    }
+
+    func customPageName(_ page: Int) -> String {
+        pageNames.indices.contains(page) ? pageNames[page] : ""
+    }
+
+    func renamePage(_ page: Int, to name: String) {
+        guard page >= 0 else { return }
+        var names = pageNames
+        while names.count <= page { names.append("") }
+        names[page] = name
+        pageNames = names
+    }
+
+    /// Innerhalb einer Seite an den Platz von `target` schieben (nach unten: dahinter, nach oben: davor)
+    func movePinned(_ id: UUID, to target: UUID) {
+        guard id != target, let from = pinned.firstIndex(where: { $0.id == id }),
+              let to = pinned.firstIndex(where: { $0.id == target }),
+              pinned[from].page == pinned[to].page else { return }
+        let item = pinned.remove(at: from)
+        pinned.insert(item, at: to)
+    }
+
+    /// Einen Platz nach oben (-1) oder unten (+1) innerhalb der Seite
     func movePinned(_ id: UUID, by delta: Int) {
-        guard let i = pinned.firstIndex(where: { $0.id == id }) else { return }
-        let j = min(max(i + delta, 0), pinned.count - 1)
-        guard i != j else { return }
-        let item = pinned.remove(at: i)
-        pinned.insert(item, at: j)
+        guard let item = pinned.first(where: { $0.id == id }) else { return }
+        let page = items(onPage: item.page)
+        guard let k = page.firstIndex(where: { $0.id == id }) else { return }
+        let j = k + delta
+        guard page.indices.contains(j) else { return }
+        movePinned(id, to: page[j].id)
+    }
+
+    /// Auf eine andere Seite legen (ans Ende). false = Seite voll
+    @discardableResult
+    func moveToPage(_ id: UUID, page: Int) -> Bool {
+        guard let i = pinned.firstIndex(where: { $0.id == id }) else { return false }
+        if pinned[i].page == page { return true }
+        guard count(onPage: page) < Self.slotsPerPage else { return false }
+        var item = pinned.remove(at: i)
+        item.page = page
+        pinned.append(item)
+        return true
     }
 
     private func deleteImageIfUnused(_ item: ClipItem) {

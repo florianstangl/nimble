@@ -2,82 +2,26 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-@MainActor
-final class SnippetSelection: ObservableObject {
-    @Published var id: UUID?
-}
-
 // MARK: - Reiter „Zwischenablage“
 
+/// Nur Einstellungen. Textbausteine legt man direkt im Fenster der Zwischenablage an und bearbeitet sie dort.
 struct ClipboardSettingsView: View {
     @ObservedObject var store: DockStore
     @ObservedObject var clips: ClipboardStore
     let controller: DockController
-    @StateObject private var sel = SnippetSelection()
     @StateObject private var permission = PermissionState()
 
     var body: some View {
-        HSplitView {
-            snippetList
-                .frame(minWidth: 220, idealWidth: 240, maxWidth: 300)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if let id = sel.id, clips.pinned.contains(where: { $0.id == id }) {
-                        SnippetEditor(clips: clips, id: id)
-                        Divider()
-                    }
-                    options
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                options
             }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear {
             clips.loadIfNeeded()
             permission.refresh()
-            if sel.id == nil { sel.id = clips.pinned.first?.id }
-        }
-    }
-
-    private var snippetList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Angeheftet & Textbausteine")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.top, 10)
-            List(selection: $sel.id) {
-                ForEach(Array(clips.pinned.enumerated()), id: \.element.id) { index, item in
-                    HStack(spacing: 6) {
-                        Text(index < 10 ? "⌘\((index + 1) % 10)" : " ")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 26, alignment: .leading)
-                        Text(item.preview).lineLimit(1)
-                        Spacer()
-                        if !item.abbreviation.isEmpty {
-                            Text(item.abbreviation).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        }
-                    }
-                    .tag(item.id)
-                }
-            }
-            HStack(spacing: 4) {
-                Button { sel.id = clips.addSnippet() } label: { Image(systemName: "plus") }
-                    .help("Neuer Textbaustein")
-                Button {
-                    if let id = sel.id { clips.delete(id); sel.id = clips.pinned.first?.id }
-                } label: { Image(systemName: "minus") }
-                    .disabled(sel.id == nil)
-                    .help("Entfernen")
-                Spacer()
-                Button { if let id = sel.id { clips.movePinned(id, by: -1) } } label: { Image(systemName: "arrow.up") }
-                    .disabled(sel.id == nil)
-                Button { if let id = sel.id { clips.movePinned(id, by: 1) } } label: { Image(systemName: "arrow.down") }
-                    .disabled(sel.id == nil)
-            }
-            .buttonStyle(.borderless)
-            .padding(8)
         }
     }
 
@@ -89,6 +33,24 @@ struct ClipboardSettingsView: View {
                 HotKeyRecorder(combo: $store.config.clipboard.hotKey, controller: controller)
             }
             Toggle("Auch durch kurzes Antippen von STRG (⌃) öffnen", isOn: $store.config.clipboard.controlTap)
+
+            Text("Pinnwand").font(.headline).padding(.top, 6)
+            Picker("Seiten", selection: $store.config.clipboard.pinPages) {
+                Text("5").tag(5)
+                Text("10").tag(10)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 220)
+            Text("Jede Seite hat 10 Plätze (⌘1 … ⌘0). Seite wählen im Fenster: Reiter anklicken, Ziffernblock oder ⌥1 … ⌥9. Textbausteine anlegen, bearbeiten, mit #Kürzel versehen und sortieren geht direkt im Fenster (＋, ⌘N, ⌘E, Ziehen oder ⌥↑↓).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if store.config.clipboard.pinPages < 10, clips.pinned.contains(where: { $0.page >= store.config.clipboard.pinPages }) {
+                Text("Auf den Seiten 6 bis 10 liegen noch Einträge. Sie bleiben gespeichert und ihre #Kürzel funktionieren, im Fenster siehst du sie erst wieder mit 10 Seiten.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Text("Einfügen").font(.headline).padding(.top, 6)
             Toggle("Ausgewählten Eintrag direkt in die vorherige App einfügen", isOn: $store.config.clipboard.pasteDirectly)
@@ -195,55 +157,5 @@ struct ExcludedAppsEditor: View {
     private static func icon(_ bid: String) -> NSImage {
         guard let url = appURL(bid) else { return NSImage() }
         return NSWorkspace.shared.icon(forFile: url.path)
-    }
-}
-
-struct SnippetEditor: View {
-    @ObservedObject var clips: ClipboardStore
-    let id: UUID
-
-    private func binding<T>(_ key: WritableKeyPath<ClipItem, T>, fallback: T) -> Binding<T> {
-        Binding(
-            get: { clips.pinned.first { $0.id == id }?[keyPath: key] ?? fallback },
-            set: { newValue in
-                guard var item = clips.pinned.first(where: { $0.id == id }) else { return }
-                item[keyPath: key] = newValue
-                clips.updatePinned(item)
-            }
-        )
-    }
-
-    var body: some View {
-        let item = clips.pinned.first { $0.id == id }
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Eintrag bearbeiten").font(.headline)
-            TextField("Titel (optional)", text: binding(\.title, fallback: ""))
-            HStack {
-                TextField("#kürzel (optional)", text: Binding(
-                    get: { clips.pinned.first { $0.id == id }?.abbreviation ?? "" },
-                    set: { raw in
-                        guard var item = clips.pinned.first(where: { $0.id == id }) else { return }
-                        item.abbreviation = ClipItem.normalizeAbbreviation(raw)
-                        clips.updatePinned(item)
-                    }
-                ))
-                .frame(maxWidth: 200)
-                Text("Tippst du das Kürzel irgendwo, wird es durch den Text ersetzt.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if item?.kind == .image, let item, let image = clips.image(for: item) {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxHeight: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            } else {
-                TextEditor(text: binding(\.text, fallback: ""))
-                    .font(.body)
-                    .frame(minHeight: 140)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
-            }
-        }
     }
 }
