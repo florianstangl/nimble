@@ -54,7 +54,7 @@ struct ClipboardSettingsView: View {
 
             Text("Kürzel").font(.headline).padding(.top, 6)
             Toggle("Spalte „Kürzel“ als schmale Kachel am Bildschirmrand zeigen", isOn: $store.config.clipboard.shortcutTile)
-            Text("Ganz rechts im Fenster der Zwischenablage stehen alle Kürzel auf einen Blick. Dort legst du auch Kürzel an, die zu einer App springen (＋): Die App kommt nach vorn und der Mauszeiger landet auf ihrem Fenster, auch auf einem zweiten Bildschirm. Dafür braucht Dost die Berechtigung „Bedienungshilfen“. Die Kachel lässt sich an jede Stelle ziehen.")
+            Text("Ganz rechts im Fenster der Zwischenablage stehen alle Kürzel auf einen Blick. Dort legst du auch Kürzel an, die zu einer App springen (＋): Die App kommt nach vorn und der Mauszeiger landet auf ihrem Fenster, auch auf einem zweiten Bildschirm. Als Kürzel geht auch ⌃, ⌥ oder ⌘ zusammen mit einer Zusatztaste der Maus (z. B. ⌃⌥ + Maus-Vor). Dafür braucht Dost die Berechtigung „Bedienungshilfen“. Die Kachel lässt sich an jede Stelle ziehen.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

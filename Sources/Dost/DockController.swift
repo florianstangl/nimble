@@ -709,7 +709,7 @@ final class DockController: NSObject {
     // MARK: Tastenkürzel
 
     private func registerHotKeysIfNeeded(force: Bool = false) {
-        func sig(_ c: HotKeyCombo?) -> String { c.map { "\($0.keyCode)-\($0.modifiers)" } ?? "none" }
+        func sig(_ c: HotKeyCombo?) -> String { c?.signature ?? "none" }
         let enabled = store.config.modules.docks
         let signature = "\(enabled)|" + store.config.docks.map { "\($0.id.uuidString):\(sig($0.hotKey))" }.joined(separator: "|")
             + "#" + sig(store.config.toggleAllHotKey)
@@ -724,12 +724,12 @@ final class DockController: NSObject {
         for dock in store.config.docks {
             guard let combo = dock.hotKey else { continue }
             let id = dock.id
-            bindings.append(.init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [weak self] in
+            bindings.append(.init(combo: combo) { [weak self] in
                 self?.toggleDock(id: id, temporary: true)
             })
         }
         if let combo = store.config.toggleAllHotKey {
-            bindings.append(.init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [weak self] in
+            bindings.append(.init(combo: combo) { [weak self] in
                 self?.toggleAll(temporary: true)
             })
         }

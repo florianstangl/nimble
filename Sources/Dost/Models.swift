@@ -71,6 +71,22 @@ struct HotKeyCombo: Codable, Equatable {
     var keyCode: Int
     var modifiers: Int      // Carbon-Modifier (controlKey, optionKey, shiftKey, cmdKey)
     var keyLabel: String
+    /// Statt einer Taste eine Maustaste (2 = Mausrad, 3 = Zurück, 4 = Vor, …), nil = Tastatur
+    var mouseButton: Int? = nil
+
+    /// Für Vergleiche und „hat sich etwas geändert?“
+    var signature: String { "\(keyCode)-\(modifiers)-\(mouseButton ?? -1)" }
+
+    func sameKeys(as other: HotKeyCombo?) -> Bool { other?.signature == signature }
+
+    static func mouseLabel(_ button: Int) -> String {
+        switch button {
+        case 2: return "Mausrad-Klick"
+        case 3: return "Maus-Zurück"
+        case 4: return "Maus-Vor"
+        default: return "Maustaste \(button + 1)"
+        }
+    }
 
     var display: String {
         var s = ""
@@ -78,7 +94,7 @@ struct HotKeyCombo: Codable, Equatable {
         if modifiers & optionKey != 0 { s += "⌥" }
         if modifiers & shiftKey != 0 { s += "⇧" }
         if modifiers & cmdKey != 0 { s += "⌘" }
-        return s + keyLabel
+        return s + (mouseButton != nil ? " " : "") + keyLabel
     }
 
     static let digitKeyCodes: [Int] = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,

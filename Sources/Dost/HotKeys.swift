@@ -10,7 +10,19 @@ final class HotKeyManager {
     struct Binding {
         let keyCode: Int
         let modifiers: Int
+        var mouseButton: Int? = nil
         let handler: @MainActor () -> Void
+
+        init(keyCode: Int, modifiers: Int, mouseButton: Int? = nil, handler: @escaping @MainActor () -> Void) {
+            self.keyCode = keyCode
+            self.modifiers = modifiers
+            self.mouseButton = mouseButton
+            self.handler = handler
+        }
+
+        init(combo: HotKeyCombo, handler: @escaping @MainActor () -> Void) {
+            self.init(keyCode: combo.keyCode, modifiers: combo.modifiers, mouseButton: combo.mouseButton, handler: handler)
+        }
     }
 
     /// Gewünschte Kürzel je Modul (z. B. "docks", "clipboard")
@@ -40,9 +52,12 @@ final class HotKeyManager {
         for ref in refs { UnregisterEventHotKey(ref) }
         refs.removeAll()
         handlers.removeAll()
+        let all = desired.values.flatMap { $0 }
+        // Kombinationen mit Maustaste kennt Carbon nicht – die fängt MouseHotKeys ab
+        MouseHotKeys.shared.update(suspended ? [] : all.filter { $0.mouseButton != nil })
         guard !suspended else { return }
         installHandlerIfNeeded()
-        for binding in desired.values.flatMap({ $0 }) {
+        for binding in all where binding.mouseButton == nil {
             let id = nextID
             nextID += 1
             var ref: EventHotKeyRef?

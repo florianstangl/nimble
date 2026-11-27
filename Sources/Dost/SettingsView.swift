@@ -570,6 +570,7 @@ struct SliderRow: View {
 final class HotKeyRecorderModel: ObservableObject {
     @Published var recording = false
     private var monitor: Any?
+    private var mouseMonitor: Any?
     private weak var controller: DockController?
 
     func start(controller: DockController, capture: @escaping @MainActor (HotKeyCombo) -> Void) {
@@ -577,27 +578,34 @@ final class HotKeyRecorderModel: ObservableObject {
         self.controller = controller
         recording = true
         controller.pauseHotKeys(true)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if event.keyCode == 53 {           // Esc = abbrechen
-                    self.stop()
-                    return
-                }
-                if let combo = HotKeyCombo(event: event) {
-                    capture(combo)
-                    self.stop()
-                } else {
-                    NSSound.beep()                  // ohne ⌃ ⌥ ⇧ oder ⌘ (außer F-Tasten) nicht erlaubt
-                }
+        let take: @MainActor (NSEvent) -> Void = { [weak self] event in
+            guard let self, self.recording else { return }
+            if event.type == .keyDown && event.keyCode == 53 {   // Esc = abbrechen
+                self.stop()
+                return
             }
+            if let combo = HotKeyCombo(event: event) {
+                capture(combo)
+                self.stop()
+            } else {
+                NSSound.beep()      // ohne ⌃ ⌥ ⇧ oder ⌘ (außer F-Tasten) nicht erlaubt
+            }
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .otherMouseDown]) { event in
+            MainActor.assumeIsolated { take(event) }
             return nil
+        }
+        // Maustaste auch, wenn der Zeiger gerade nicht über dem Einstellungsfenster ist
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .otherMouseDown) { event in
+            MainActor.assumeIsolated { take(event) }
         }
     }
 
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         monitor = nil
+        mouseMonitor = nil
         recording = false
         controller?.pauseHotKeys(false)
     }
@@ -638,6 +646,13 @@ extension HotKeyCombo {
         if flags.contains(.option) { mods |= HotKeyLabels.option }
         if flags.contains(.shift) { mods |= HotKeyLabels.shift }
         if flags.contains(.command) { mods |= HotKeyLabels.command }
+        // Maustaste (nicht links/rechts) zusammen mit ⌃ ⌥ ⇧ oder ⌘
+        if event.type == .otherMouseDown {
+            guard mods != 0, event.buttonNumber >= 2 else { return nil }
+            self.init(keyCode: -1, modifiers: mods, keyLabel: HotKeyCombo.mouseLabel(event.buttonNumber),
+                      mouseButton: event.buttonNumber)
+            return
+        }
         let code = Int(event.keyCode)
         let isFunctionKey = HotKeyLabels.functionKeys[code] != nil
         guard mods != 0 || isFunctionKey else { return nil }

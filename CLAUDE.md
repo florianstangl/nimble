@@ -54,6 +54,7 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
   Pinnwand in Seiten (`ClipItem.page`, Namen in `pageNames`), Textbausteine werden im Fenster angelegt und bearbeitet
   (`ClipEditorView`), die Einstellungen enthalten nur Parameter. Ganz rechts die Spalte „Kürzel“ (`ShortcutSheet.swift`,
   auch als Kachel am Rand) mit den App-Sprüngen (`AppJump` in `ClipboardConfig`, Sprung in `AppJumper.swift`).
+  Kürzel mit Maustaste (`HotKeyCombo.mouseButton`) fängt `MouseHotKeys.swift` per Event-Tap ab, Carbon nur Tasten.
   Dost hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern reicht `ClipboardController.handleKey` selbst weiter.
 - `MenuBarStats`, `StatsTile`, `ConsoleWindow`, `SystemStats` – Modul Systemwerte (Konsole nur Anzeige, bewusst kein Terminal)
 - `InputTracker`, `TrackerView`, `MotionTile` – Modul Bewegung

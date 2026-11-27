@@ -35,6 +35,9 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     private var tilePanel: DockPanel?
     private var tileHost: NSHostingView<AnyView>?
     private var tileWatch: Set<AnyCancellable> = []
+    // Aufnahme eines App-Kürzels: Maustasten mithören
+    private var recordWatch: AnyCancellable?
+    private var recordMouseMonitors: [Any] = []
 
     static let defaultSize = NSSize(width: 1140, height: 540)
     static let minSize = NSSize(width: 820, height: 380)
@@ -76,14 +79,14 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     /// Kürzel „zu App springen“ anmelden
     private func updateJumpHotKeys() {
         let jumps = enabled ? cfg.appJumps.filter { $0.hotKey != nil } : []
-        let sig = jumps.map { "\($0.bundleID)-\($0.hotKey!.keyCode)-\($0.hotKey!.modifiers)" }.joined(separator: ",")
+        let sig = jumps.map { "\($0.bundleID)-\($0.hotKey!.signature)" }.joined(separator: ",")
         guard sig != jumpSignature else { return }
         jumpSignature = sig
         if jumps.isEmpty {
             HotKeyManager.shared.clear(group: "appjump")
         } else {
             HotKeyManager.shared.set(group: "appjump", bindings: jumps.map { jump in
-                .init(keyCode: jump.hotKey!.keyCode, modifiers: jump.hotKey!.modifiers) { [weak self] in
+                .init(combo: jump.hotKey!) { [weak self] in
                     self?.jump(to: jump.bundleID)
                 }
             })
@@ -97,12 +100,12 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
     private func updateHotKey() {
         let combo = enabled ? cfg.hotKey : nil
-        let sig = combo.map { "\($0.keyCode)-\($0.modifiers)" } ?? "none"
+        let sig = combo.map(\.signature) ?? "none"
         guard sig != hotKeySignature else { return }
         hotKeySignature = sig
         if let combo {
             HotKeyManager.shared.set(group: "clipboard", bindings: [
-                .init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [weak self] in self?.toggle() }
+                .init(combo: combo) { [weak self] in self?.toggle() }
             ])
         } else {
             HotKeyManager.shared.clear(group: "clipboard")
@@ -272,6 +275,10 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         model.onCloseWindow = { [weak self] in self?.close(paste: nil) }
         model.onJump = { [weak self] bundleID in self?.jump(to: bundleID) }
         model.onChooseOtherApp = { [weak self] in self?.chooseOtherApp() }
+        recordWatch = model.$recordingJumpID
+            .map { $0 != nil }
+            .removeDuplicates()
+            .sink { [weak self] recording in self?.listenForMouseButtons(recording) }
         list.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 60)
         list.autoresizingMask = [.width, .height]
 
@@ -291,6 +298,24 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
         image.resizingMode = .stretch
         return image
+    }
+
+    /// Während ein App-Kürzel aufgenommen wird, zählt auch ⌃/⌥/⌘ + Maustaste
+    private func listenForMouseButtons(_ on: Bool) {
+        recordMouseMonitors.forEach(NSEvent.removeMonitor)
+        recordMouseMonitors.removeAll()
+        guard on else { return }
+        let take: @MainActor (NSEvent) -> Void = { [weak self] event in
+            guard let self, self.model.recordingJumpID != nil else { return }
+            if let combo = HotKeyCombo(event: event) { self.model.record(combo) } else { NSSound.beep() }
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown, handler: { event in
+            MainActor.assumeIsolated { take(event) }
+            return nil
+        }) { recordMouseMonitors.append(local) }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .otherMouseDown, handler: { event in
+            MainActor.assumeIsolated { take(event) }
+        }) { recordMouseMonitors.append(global) }
     }
 
     // MARK: Größe

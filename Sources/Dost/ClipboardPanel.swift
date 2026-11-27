@@ -384,7 +384,7 @@ final class ClipPanelModel: ObservableObject {
 
     func startRecording(_ id: UUID) {
         recordingJumpID = id
-        jumpMessage = "Tastenkombination drücken (mit ⌃, ⌥ oder ⌘) – esc bricht ab"
+        jumpMessage = "Kombination drücken: ⌃, ⌥ oder ⌘ plus eine Taste oder eine Maustaste – esc bricht ab"
         HotKeyManager.shared.suspended = true      // sonst fängt ein vorhandenes Kürzel die Taste ab
     }
 
@@ -419,7 +419,7 @@ final class ClipPanelModel: ObservableObject {
 
     /// Wem gehört diese Kombination schon (Docks, Zwischenablage, andere Apps)?
     func owner(of combo: HotKeyCombo, excluding id: UUID) -> String? {
-        func same(_ c: HotKeyCombo?) -> Bool { c?.keyCode == combo.keyCode && c?.modifiers == combo.modifiers }
+        func same(_ c: HotKeyCombo?) -> Bool { combo.sameKeys(as: c) }
         let cfg = dockStore.config
         if let dock = cfg.docks.first(where: { same($0.hotKey) }) { return dock.name }
         if same(cfg.toggleAllHotKey) { return "Alle Docks ein/aus" }

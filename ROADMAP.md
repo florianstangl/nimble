@@ -81,6 +81,8 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Spalte „Kürzel“** (v0.29): ganz rechts – App-Sprünge (anlegen, Kürzel aufnehmen, entfernen), #Kürzel der Textbausteine, feste Kürzel von Dost. Doppelt vergebene Kombinationen werden abgelehnt.
 - [x] **Kachel „Kürzel“** (v0.29): dieselbe Spalte als schmale, verschiebbare Kachel am Bildschirmrand (Knopf in der Spalte oder Einstellungen). Klick auf eine App springt hin.
 
+- [x] **Maustasten in Kürzeln** (v0.30): ⌃, ⌥, ⇧ oder ⌘ plus eine Zusatztaste der Maus (Mausrad-Klick, Zurück, Vor, weitere) – für App-Sprünge, Docks und die Zwischenablage. Der Klick wird dabei verschluckt (kein „Zurück“ im Browser). Braucht „Bedienungshilfen“.
+
 ## Nächste Schritte
 
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
