@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 @MainActor
 final class SnippetSelection: ObservableObject {
@@ -119,6 +120,7 @@ struct ClipboardSettingsView: View {
             Text("Passwörter aus Passwortmanagern (als „vertraulich“ markiert) und Dateien aus dem Finder werden nie gespeichert. Alles bleibt lokal auf deinem Mac.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            ExcludedAppsEditor(store: store)
             Button("Verlauf leeren …", role: .destructive) {
                 let alert = NSAlert()
                 alert.messageText = "Verlauf leeren?"
@@ -128,6 +130,71 @@ struct ClipboardSettingsView: View {
                 if alert.runModal() == .alertFirstButtonReturn { clips.clearHistory() }
             }
         }
+    }
+}
+
+// MARK: - Apps, deren Kopien nie im Verlauf landen
+
+struct ExcludedAppsEditor: View {
+    @ObservedObject var store: DockStore
+
+    var body: some View {
+        // Nicht installierte Apps (z. B. voreingetragene Passwortmanager) bleiben in der Liste, werden aber nicht gezeigt
+        let installed = store.config.clipboard.excludedApps.filter { Self.appURL($0) != nil }
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Nie aufzeichnen").font(.headline).padding(.top, 6)
+            Text("Was du in diesen Apps kopierst, landet nicht im Verlauf. Bekannte Passwortmanager sind schon eingetragen.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(installed, id: \.self) { bid in
+                HStack(spacing: 8) {
+                    Image(nsImage: Self.icon(bid))
+                        .resizable()
+                        .frame(width: 18, height: 18)
+                    Text(Self.name(bid))
+                    Spacer()
+                    Button { remove(bid) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Wieder aufzeichnen")
+                }
+            }
+            Button("App hinzufügen …") { add() }
+                .controlSize(.small)
+        }
+    }
+
+    private func remove(_ bid: String) {
+        store.config.clipboard.excludedApps.removeAll { $0 == bid }
+    }
+
+    private func add() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = "Apps auswählen, die nie aufgezeichnet werden"
+        panel.prompt = "Hinzufügen"
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            guard let bid = Bundle(url: url)?.bundleIdentifier,
+                  !store.config.clipboard.excludedApps.contains(bid) else { continue }
+            store.config.clipboard.excludedApps.append(bid)
+        }
+    }
+
+    private static func appURL(_ bid: String) -> URL? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid)
+    }
+
+    private static func name(_ bid: String) -> String {
+        guard let url = appURL(bid) else { return bid }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+
+    private static func icon(_ bid: String) -> NSImage {
+        guard let url = appURL(bid) else { return NSImage() }
+        return NSWorkspace.shared.icon(forFile: url.path)
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import UniformTypeIdentifiers
 
 /// Einfaches Update: Datei auswählen (.dmg, .zip oder .app) → prüfen → ersetzen → neu starten.
@@ -13,6 +14,14 @@ enum Updater {
     static var versionLine: String {
         "Dost – Dock your Stuff · Version \(currentVersion) · Nur für den privaten Gebrauch"
     }
+
+    /// Nur Apps mit dem Zertifikat „Dost Signatur“ werden installiert. Der Hash gehört zu diesem
+    /// selbst ausgestellten Zertifikat (Secrets der GitHub Actions). Wird das Zertifikat je ersetzt,
+    /// muss dieser Wert mitgeändert werden – sonst lehnt der Updater jede neue Version ab.
+    private static let requiredSignature =
+        #"identifier "de.florian.dost" and certificate root = H"a8249bcd989ec8613d52dfcd87ca493380560f36""#
+
+    private static let signatureMessage = "Diese Datei ist nicht mit der Dost-Signatur versehen. Sie stammt nicht aus einer offiziellen Dost-Version oder wurde verändert.\n\nAus Sicherheitsgründen wird sie nicht installiert."
 
     private enum UpdateError: LocalizedError {
         case message(String)
@@ -87,6 +96,9 @@ enum Updater {
                   info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
                 throw UpdateError.message("Das ist keine Dost-App.")
             }
+            guard hasDostSignature(app) else {
+                throw UpdateError.message(signatureMessage)
+            }
             let newVersion = info["CFBundleShortVersionString"] as? String ?? "?"
             let newBuild = Int(info["CFBundleVersion"] as? String ?? "") ?? 0
             let oldBuild = Int(currentBuild) ?? 0
@@ -117,6 +129,11 @@ enum Updater {
             } catch {
                 throw UpdateError.message("Keine Schreibrechte für „\(target.deletingLastPathComponent().path)“.\n\n\(error.localizedDescription)")
             }
+            // Kopie noch einmal prüfen, bevor die Quarantäne fällt und sie die laufende App ersetzt
+            guard hasDostSignature(staged) else {
+                try? fm.removeItem(at: staged)
+                throw UpdateError.message(signatureMessage)
+            }
             run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", staged.path])   // keine Gatekeeper-Warnung beim Neustart
             _ = try fm.replaceItemAt(target, withItemAt: staged)
             cleanUp()
@@ -134,6 +151,17 @@ enum Updater {
     }
 
     // MARK: Hilfsfunktionen
+
+    /// Prüft die Code-Signatur der App gegen das Dost-Zertifikat (alle Dateien im Bundle müssen unverändert sein).
+    private static func hasDostSignature(_ app: URL) -> Bool {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(requiredSignature as CFString, [], &requirement) == errSecSuccess,
+              let requirement else { return false }
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
+    }
 
     private static func findApp(in folder: URL) -> URL? {
         let fm = FileManager.default

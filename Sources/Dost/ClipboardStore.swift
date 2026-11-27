@@ -100,7 +100,9 @@ final class ClipboardStore: ObservableObject {
     }
 
     private static func starterSnippets() -> [ClipItem] {
-        var a = ClipItem(text: "Viele Grüße\nFlorian")
+        // Name aus dem Benutzerkonto des Macs, nichts fest Eingebautes
+        let name = NSFullUserName().trimmingCharacters(in: .whitespaces)
+        var a = ClipItem(text: name.isEmpty ? "Viele Grüße" : "Viele Grüße\n\(name)")
         a.title = "Grußformel"
         a.abbreviation = "#gruss"
         return [a]

@@ -29,11 +29,15 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
 - `DockViews.swift` – DockPanel, Container, IconView (Symbol), Trenner
 - `DockFan.swift` – FanView: Stapel, Reihe, Kreis, Magnet-Effekt (Rahmen werden selbst gesetzt)
 - `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel)
-- `MenuBarStats`, `StatsTile`, `ConsoleWindow`, `TerminalPane`, `SystemStats` – Modul Systemwerte
+- `MenuBarStats`, `StatsTile`, `ConsoleWindow`, `SystemStats` – Modul Systemwerte (Konsole nur Anzeige, bewusst kein Terminal)
 - `InputTracker`, `TrackerView`, `MotionTile` – Modul Bewegung
 - `ModulesView.swift` – Willkommensfenster und Reiter „Module“
-- `Updater.swift` – „Update installieren …“ (ersetzt die App aus einer DMG)
+- `Updater.swift` – „Update installieren …“ (ersetzt die App aus einer DMG). Installiert nur Apps mit dem
+  Zertifikat „Dost Signatur“ (Hash in `requiredSignature`). Wird das Zertifikat ersetzt, Hash dort mitändern.
 - `Installer/` – DMG-Fenster (Hintergrundbild per `hintergrund.py`, `Hilfe.txt`, dmgbuild-Einstellungen)
+
+## Roadmap
+`ROADMAP.md` – offene Verbesserungen in Arbeitsreihenfolge. Erledigtes abhaken und die Version dazuschreiben.
 
 ## Vorlieben des Besitzers
 - Ruhige, weiche Animationen; kein Gezappel, kein „Schnickschnack“. Stapel nur als Reihe oder Kreis.

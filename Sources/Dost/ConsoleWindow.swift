@@ -10,7 +10,6 @@ final class ConsoleWindowController: NSObject, NSWindowDelegate {
     private var networkView: NSTextView!
     private var headerLabel: NSTextField!
     private var graphView: ConsoleGraphView!
-    private var terminal: TerminalPane!
 
     private var logProcess: Process?
     private var pendingLines: [String] = []
@@ -92,13 +91,6 @@ final class ConsoleWindowController: NSObject, NSWindowDelegate {
         let netTitle = sectionTitle("NETZWERKVERBINDUNGEN")
         for v in [logScroll, procScroll, netScroll, logTitle, procTitle, netTitle] as [NSView] { root.addSubview(v) }
 
-        // Terminal unten: eigene Befehle eingeben
-        let (termScroll, termOutput) = makeTextArea()
-        let termTitle = sectionTitle("TERMINAL · BEFEHL EINGEBEN UND ENTER")
-        let pane = TerminalPane(output: termOutput, color: green)
-        terminal = pane
-        for v in [termScroll, termTitle, pane.promptLabel, pane.input, pane.stopButton, pane.openTerminalButton] as [NSView] { root.addSubview(v) }
-
         let pause = NSButton(title: "Pause", target: self, action: #selector(togglePause(_:)))
         pause.bezelStyle = .rounded
         pause.controlSize = .small
@@ -122,7 +114,7 @@ final class ConsoleWindowController: NSObject, NSWindowDelegate {
             logTitle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
             logScroll.topAnchor.constraint(equalTo: logTitle.bottomAnchor, constant: 4),
             logScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            logScroll.bottomAnchor.constraint(equalTo: termTitle.topAnchor, constant: -10),
+            logScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
             logScroll.trailingAnchor.constraint(equalTo: procScroll.leadingAnchor, constant: -12),
 
             procTitle.topAnchor.constraint(equalTo: graphView.bottomAnchor, constant: 12),
@@ -137,27 +129,11 @@ final class ConsoleWindowController: NSObject, NSWindowDelegate {
             netScroll.topAnchor.constraint(equalTo: netTitle.bottomAnchor, constant: 4),
             netScroll.leadingAnchor.constraint(equalTo: procScroll.leadingAnchor),
             netScroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            netScroll.bottomAnchor.constraint(equalTo: termTitle.topAnchor, constant: -10),
-
-            termTitle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            pane.openTerminalButton.centerYAnchor.constraint(equalTo: termTitle.centerYAnchor),
-            pane.openTerminalButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            termScroll.topAnchor.constraint(equalTo: termTitle.bottomAnchor, constant: 4),
-            termScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            termScroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            termScroll.heightAnchor.constraint(equalToConstant: 170),
-            pane.promptLabel.topAnchor.constraint(equalTo: termScroll.bottomAnchor, constant: 8),
-            pane.promptLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
-            pane.input.centerYAnchor.constraint(equalTo: pane.promptLabel.centerYAnchor),
-            pane.input.leadingAnchor.constraint(equalTo: pane.promptLabel.trailingAnchor, constant: 6),
-            pane.input.trailingAnchor.constraint(equalTo: pane.stopButton.leadingAnchor, constant: -8),
-            pane.stopButton.centerYAnchor.constraint(equalTo: pane.promptLabel.centerYAnchor),
-            pane.stopButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            pane.promptLabel.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16)
+            netScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16)
         ])
-        pane.promptLabel.setContentHuggingPriority(.required, for: .horizontal)
         window = win
     }
+
 
     private func makeTextArea() -> (NSScrollView, NSTextView) {
         let scroll = NSTextView.scrollableTextView()
@@ -217,7 +193,6 @@ final class ConsoleWindowController: NSObject, NSWindowDelegate {
     }
 
     private func stop() {
-        terminal?.stopRunning()
         timers.forEach { $0.invalidate() }
         timers.removeAll()
         logProcess?.terminate()

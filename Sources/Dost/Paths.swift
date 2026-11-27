@@ -14,8 +14,15 @@ enum AppPaths {
             }
         }
         try? fm.createDirectory(at: dost, withIntermediateDirectories: true)
+        onlyOwner(dost)
         return dost
     }()
+
+    /// Ordner nur für das eigene Benutzerkonto lesbar (700) – auch für schon vorhandene Ordner.
+    /// Der Zwischenablage-Verlauf kann persönliche Texte enthalten.
+    private static func onlyOwner(_ folder: URL) {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+    }
 
     static func file(_ name: String) -> URL {
         support.appendingPathComponent(name)
@@ -25,6 +32,7 @@ enum AppPaths {
     static let clips: URL = {
         let url = support.appendingPathComponent("clips", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        onlyOwner(url)
         return url
     }()
 }

@@ -16,7 +16,7 @@ Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswä
 |---|---|
 | **Docks** | Zusätzliche Docks: fest am Rand, als Stapel, Kreis oder Pop-up an der Maus; eigene Kürzel, Ordner, Hinweis-Punkte |
 | **Zwischenablage** | Verlauf für Texte und Bilder, Suchfenster (⌃⌥V oder STRG antippen), angeheftete Einträge mit ⌘1–0 in Seiten zu je 10, #Kürzel als Textbausteine in jeder App |
-| **Systemwerte** | CPU, GPU, RAM, Festplatte und Akku in der Menüleiste, Systemkachel, Systemkonsole mit Terminal |
+| **Systemwerte** | CPU, GPU, RAM, Festplatte und Akku in der Menüleiste, Systemkachel, Systemkonsole (Protokoll, Prozesse, Netzwerk) |
 | **Bewegung** | Zählt Klicks, Scrollen, Mausweg und Tastenanschläge mit Statistik |
 
 ### Zwischenablage – Tasten im Suchfenster
