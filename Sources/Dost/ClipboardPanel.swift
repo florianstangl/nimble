@@ -6,7 +6,7 @@ import SwiftUI
 final class ClipboardPanel: NSPanel {
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 920, height: 520),
-                   styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
+                   styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView, .resizable],
                    backing: .buffered, defer: false)
         isFloatingPanel = true
         level = .modalPanel
@@ -72,6 +72,22 @@ final class ClipPanelModel: ObservableObject {
     /// Rückmeldungen an das Fenster (Eingabefelder in den Vordergrund holen)
     var onFocusField: ((String) -> Void)?
     var onFocusSearch: (() -> Void)?
+    /// Fenster mit dem Griff unten rechts vergrößern (Verschiebung seit Beginn des Ziehens)
+    var onResizeWindow: ((CGSize) -> Void)?
+    var onEndResizeWindow: (() -> Void)?
+    /// Fenster schließen (z. B. bevor ein Bild in „Vorschau“ geöffnet wird)
+    var onCloseWindow: (() -> Void)?
+    /// Zu einer App springen (aus dem Fenster: vorher schließen)
+    var onJump: ((String) -> Void)?
+    /// App aus dem Programme-Ordner wählen
+    var onChooseOtherApp: (() -> Void)?
+
+    /// Bild, das gerade groß angezeigt wird
+    @Published var previewID: UUID?
+    /// App-Kürzel, das gerade aufgenommen wird
+    @Published var recordingJumpID: UUID?
+    @Published var jumpMessage: String?
+    @Published var shortcutsWidth: CGFloat
 
     static let titlePlaceholder = "Titel (optional)"
     static let pageNamePlaceholder = "Name der Seite"
@@ -83,6 +99,7 @@ final class ClipPanelModel: ObservableObject {
         let d = UserDefaults.standard
         leftWidth = d.object(forKey: "clipLeftWidth") as? CGFloat ?? 260
         rightWidth = d.object(forKey: "clipRightWidth") as? CGFloat ?? 250
+        shortcutsWidth = d.object(forKey: "clipShortcutsWidth") as? CGFloat ?? 230
     }
 
     /// Auswahl in der aktiven Spalte
@@ -145,6 +162,7 @@ final class ClipPanelModel: ObservableObject {
         let count = rows(column).count
         guard count > 0 else { NSSound.beep(); return }
         selection = min(max(selection + delta, 0), count - 1)
+        if previewID != nil, column == .images { previewID = selectedItem?.id }
     }
 
     /// ← → oder Tab: Spalte wechseln (leere Spalten werden übersprungen, die Pinnwand nie)
@@ -296,22 +314,118 @@ final class ClipPanelModel: ObservableObject {
 
     // MARK: Spaltenbreiten
 
+    static let minShortcuts: CGFloat = 160
+
     func resizeLeft(by delta: CGFloat, total: CGFloat) {
         let start = resizeStart ?? leftWidth
         resizeStart = start
-        leftWidth = min(max(start + delta, Self.minColumn), max(Self.minColumn, total - rightWidth - Self.minMiddle))
+        leftWidth = min(max(start + delta, Self.minColumn), max(Self.minColumn, total - rightWidth - shortcutsWidth - Self.minMiddle))
     }
 
     func resizeRight(by delta: CGFloat, total: CGFloat) {
         let start = resizeStart ?? rightWidth
         resizeStart = start
-        rightWidth = min(max(start - delta, Self.minColumn), max(Self.minColumn, total - leftWidth - Self.minMiddle))
+        rightWidth = min(max(start - delta, Self.minColumn), max(Self.minColumn, total - leftWidth - shortcutsWidth - Self.minMiddle))
+    }
+
+    func resizeShortcuts(by delta: CGFloat, total: CGFloat) {
+        let start = resizeStart ?? shortcutsWidth
+        resizeStart = start
+        shortcutsWidth = min(max(start - delta, Self.minShortcuts), max(Self.minShortcuts, total - leftWidth - rightWidth - Self.minMiddle))
     }
 
     func endResize() {
         resizeStart = nil
         UserDefaults.standard.set(Double(leftWidth), forKey: "clipLeftWidth")
         UserDefaults.standard.set(Double(rightWidth), forKey: "clipRightWidth")
+        UserDefaults.standard.set(Double(shortcutsWidth), forKey: "clipShortcutsWidth")
+    }
+
+    // MARK: Bildvorschau
+
+    func togglePreview() {
+        if previewID != nil { previewID = nil; return }
+        guard let item = selectedItem, item.kind == .image else { NSSound.beep(); return }
+        previewID = item.id
+    }
+
+    func showPreview(_ item: ClipItem) {
+        if let i = imageRows.firstIndex(where: { $0.id == item.id }) {
+            column = .images
+            selections[ClipColumn.images.rawValue] = i
+        }
+        previewID = item.id
+    }
+
+    func openInPreviewApp(_ item: ClipItem) {
+        guard let file = item.imageFile else { return }
+        onCloseWindow?()
+        NSWorkspace.shared.open(AppPaths.clips.appendingPathComponent(file))
+    }
+
+    // MARK: Zu App springen
+
+    private var dockStore: DockStore { DockStore.shared }
+
+    func addJump(bundleID: String, name: String) {
+        if let existing = dockStore.config.clipboard.appJumps.first(where: { $0.bundleID == bundleID }) {
+            startRecording(existing.id)
+            return
+        }
+        let jump = AppJump(bundleID: bundleID, name: name)
+        dockStore.config.clipboard.appJumps.append(jump)
+        startRecording(jump.id)
+    }
+
+    func removeJump(_ id: UUID) {
+        if recordingJumpID == id { stopRecording() }
+        dockStore.config.clipboard.appJumps.removeAll { $0.id == id }
+    }
+
+    func startRecording(_ id: UUID) {
+        recordingJumpID = id
+        jumpMessage = "Tastenkombination drücken (mit ⌃, ⌥ oder ⌘) – esc bricht ab"
+        HotKeyManager.shared.suspended = true      // sonst fängt ein vorhandenes Kürzel die Taste ab
+    }
+
+    func stopRecording() {
+        guard recordingJumpID != nil else { return }
+        recordingJumpID = nil
+        jumpMessage = nil
+        HotKeyManager.shared.suspended = false
+    }
+
+    /// Aufgenommene Kombination übernehmen. false = schon vergeben (Aufnahme läuft weiter)
+    @discardableResult
+    func record(_ combo: HotKeyCombo) -> Bool {
+        guard let id = recordingJumpID else { return false }
+        if let owner = owner(of: combo, excluding: id) {
+            jumpMessage = "\(combo.display) gehört schon zu „\(owner)“ – andere Kombination drücken"
+            NSSound.beep()
+            return false
+        }
+        if let i = dockStore.config.clipboard.appJumps.firstIndex(where: { $0.id == id }) {
+            dockStore.config.clipboard.appJumps[i].hotKey = combo
+        }
+        stopRecording()
+        return true
+    }
+
+    func clearJumpKey(_ id: UUID) {
+        if let i = dockStore.config.clipboard.appJumps.firstIndex(where: { $0.id == id }) {
+            dockStore.config.clipboard.appJumps[i].hotKey = nil
+        }
+    }
+
+    /// Wem gehört diese Kombination schon (Docks, Zwischenablage, andere Apps)?
+    func owner(of combo: HotKeyCombo, excluding id: UUID) -> String? {
+        func same(_ c: HotKeyCombo?) -> Bool { c?.keyCode == combo.keyCode && c?.modifiers == combo.modifiers }
+        let cfg = dockStore.config
+        if let dock = cfg.docks.first(where: { same($0.hotKey) }) { return dock.name }
+        if same(cfg.toggleAllHotKey) { return "Alle Docks ein/aus" }
+        if same(cfg.clipboard.hotKey) { return "Zwischenablage" }
+        if let jump = cfg.clipboard.appJumps.first(where: { $0.id != id && same($0.hotKey) }) { return jump.name }
+        return nil
     }
 }
 
@@ -326,27 +440,63 @@ struct ClipListView: View {
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let total = geo.size.width
-                let left = min(model.leftWidth, max(ClipPanelModel.minColumn, total - model.rightWidth - ClipPanelModel.minMiddle))
-                HStack(spacing: 0) {
-                    pinnedColumn
-                        .frame(width: left)
-                    ColumnResizer(onChange: { model.resizeLeft(by: $0, total: total) }, onEnd: { model.endResize() })
-                    if let id = model.editingID, store.pinned.contains(where: { $0.id == id }) {
-                        ClipEditorView(model: model, store: store, id: id)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        column(.texts, title: "Texte", symbol: "text.alignleft",
-                               empty: model.query.isEmpty ? "Noch nichts kopiert." : "Keine Treffer.")
-                            .frame(maxWidth: .infinity)
-                        ColumnResizer(onChange: { model.resizeRight(by: $0, total: total) }, onEnd: { model.endResize() })
-                        column(.images, title: "Bilder", symbol: "photo",
-                               empty: model.query.isEmpty ? "Keine Bilder." : "Keine Treffer.")
-                            .frame(width: min(model.rightWidth, max(ClipPanelModel.minColumn, total - left - ClipPanelModel.minMiddle)))
+                let minC = ClipPanelModel.minColumn, minM = ClipPanelModel.minMiddle
+                let short = min(model.shortcutsWidth, max(ClipPanelModel.minShortcuts, total - 2 * minC - minM))
+                let left = min(model.leftWidth, max(minC, total - model.rightWidth - short - minM))
+                let right = min(model.rightWidth, max(minC, total - left - short - minM))
+                ZStack {
+                    HStack(spacing: 0) {
+                        pinnedColumn
+                            .frame(width: left)
+                        ColumnResizer(onChange: { model.resizeLeft(by: $0, total: total) }, onEnd: { model.endResize() })
+                        if let id = model.editingID, store.pinned.contains(where: { $0.id == id }) {
+                            ClipEditorView(model: model, store: store, id: id)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            column(.texts, title: "Texte", symbol: "text.alignleft",
+                                   empty: model.query.isEmpty ? "Noch nichts kopiert." : "Keine Treffer.")
+                                .frame(maxWidth: .infinity)
+                            ColumnResizer(onChange: { model.resizeRight(by: $0, total: total) }, onEnd: { model.endResize() })
+                            column(.images, title: "Bilder", symbol: "photo",
+                                   empty: model.query.isEmpty ? "Keine Bilder." : "Keine Treffer.")
+                                .frame(width: right)
+                        }
+                        ColumnResizer(onChange: { model.resizeShortcuts(by: $0, total: total) }, onEnd: { model.endResize() })
+                        ShortcutSheetView(model: model, dockStore: DockStore.shared, clips: store, inTile: false,
+                                          onJump: { model.onJump?($0) })
+                            .frame(width: short)
                     }
+                    if let id = model.previewID { preview(id) }
                 }
             }
             Divider().opacity(0.5)
             footer
+        }
+    }
+
+    /// Bild groß über den Spalten; Klick, Leertaste oder esc schließt
+    @ViewBuilder
+    private func preview(_ id: UUID) -> some View {
+        if let item = store.history.first(where: { $0.id == id }) ?? store.pinned.first(where: { $0.id == id }),
+           let image = store.image(for: item) {
+            ZStack {
+                Rectangle().fill(Color.black.opacity(0.6))
+                VStack(spacing: 8) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .shadow(radius: 12)
+                    Text([item.imageSize, item.sourceApp].compactMap { $0 }.joined(separator: " · ")
+                         + "   ·   Leertaste oder esc schließt")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.white.opacity(0.8))
+                }
+                .padding(18)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { model.previewID = nil }
+            .transition(.opacity)
         }
     }
 
@@ -483,6 +633,7 @@ struct ClipListView: View {
                 model.column = c
                 model.selections[c.rawValue] = index
             }
+            .contextMenu { rowMenu(row.item, column: c) }
         if c == .pinned && model.query.isEmpty {
             base
                 .onDrag {
@@ -494,6 +645,26 @@ struct ClipListView: View {
                 .onDrop(of: [.text], delegate: PinDropDelegate(target: row.id, model: model))
         } else {
             base
+        }
+    }
+
+    @ViewBuilder
+    private func rowMenu(_ item: ClipItem, column c: ClipColumn) -> some View {
+        if item.kind == .image {
+            Button("Vorschau (Leertaste)") { model.showPreview(item) }
+            Button("In „Vorschau“ öffnen") { model.openInPreviewApp(item) }
+            Divider()
+        }
+        Button("Einfügen") { onActivate(item) }
+        if item.kind == .text {
+            Button("Bearbeiten …") { model.edit(item) }
+        }
+        Button(store.isPinned(item.id) ? "Von der Pinnwand nehmen" : "An die Pinnwand heften") {
+            model.togglePin(item)
+        }
+        Divider()
+        Button("Entfernen") {
+            if store.isPinned(item.id) { store.delete(item.id); model.rebuild() } else { model.remove(item, in: c) }
         }
     }
 
@@ -518,12 +689,42 @@ struct ClipListView: View {
             }
             Spacer()
             Text("esc").foregroundStyle(.tertiary)
+            ResizeGrip(onChange: { model.onResizeWindow?($0) }, onEnd: { model.onEndResizeWindow?() })
         }
         .lineLimit(1)
         .font(.system(size: 10.5))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+    }
+}
+
+/// Griff unten rechts: ziehen vergrößert oder verkleinert das Fenster
+struct ResizeGrip: View {
+    let onChange: @MainActor (CGSize) -> Void
+    let onEnd: @MainActor () -> Void
+
+    var body: some View {
+        Path { p in
+            for k in [4.0, 8.0, 12.0] {
+                p.move(to: CGPoint(x: 13, y: 13 - k))
+                p.addLine(to: CGPoint(x: 13 - k, y: 13))
+            }
+        }
+        .stroke(Color.secondary.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+        .frame(width: 14, height: 14)
+        .contentShape(Rectangle())
+        .help("Ziehen: Fenster vergrößern")
+        .onHover { inside in
+            if #available(macOS 15.0, *) {
+                if inside { NSCursor.frameResize(position: .bottomRight, directions: .all).push() } else { NSCursor.pop() }
+            }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { onChange($0.translation) }
+                .onEnded { _ in onEnd() }
+        )
     }
 }
 

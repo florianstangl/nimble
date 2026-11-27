@@ -52,6 +52,13 @@ struct ClipboardSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            Text("Kürzel").font(.headline).padding(.top, 6)
+            Toggle("Spalte „Kürzel“ als schmale Kachel am Bildschirmrand zeigen", isOn: $store.config.clipboard.shortcutTile)
+            Text("Ganz rechts im Fenster der Zwischenablage stehen alle Kürzel auf einen Blick. Dort legst du auch Kürzel an, die zu einer App springen (＋): Die App kommt nach vorn und der Mauszeiger landet auf ihrem Fenster, auch auf einem zweiten Bildschirm. Dafür braucht Dost die Berechtigung „Bedienungshilfen“. Die Kachel lässt sich an jede Stelle ziehen.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             Text("Einfügen").font(.headline).padding(.top, 6)
             Toggle("Ausgewählten Eintrag direkt in die vorherige App einfügen", isOn: $store.config.clipboard.pasteDirectly)
             Toggle("#Kürzel in jeder App sofort durch den Text ersetzen", isOn: $store.config.clipboard.expandAbbreviations)

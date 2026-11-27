@@ -63,7 +63,8 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Hover in der Leiste** (v0.27): Das Symbol unter der Maus wird etwas größer und hebt sich zur freien Seite ab, wie im Kreis (nur kleiner, damit es im Rand der Leiste bleibt). Gilt nicht mit Magnet-Effekt.
 - [x] **Einklappbare Docks einstellen** (v0.27): Solange ein Dock in den Einstellungen gewählt ist, bleibt es aufgeklappt – auch unter „Alle Docks“. Schließt man das Fenster oder wechselt den Reiter, klappt es wieder ein.
 - [ ] **Idee: Einstellungen direkt am Dock** (kleines Fenster neben dem Dock statt Einstellungsfenster) – erst prüfen, ob „offen halten beim Einstellen“ schon reicht.
-- [ ] **Idee: Kürzel springt zu einer App** – Tastenkombination setzt den Mauszeiger mitten auf das Fenster einer laufenden App (auch auf dem zweiten Bildschirm) und holt die App nach vorn, ohne ihr Fenster zu verschieben. Machbar über Bedienungshilfen (Fensterposition) und `CGWarpMouseCursorPosition`.
+- [x] **Kürzel springt zu einer App** (v0.29): Tastenkombination setzt den Mauszeiger mitten auf das Fenster einer App (auch auf dem zweiten Bildschirm) und holt sie nach vorn, ohne ihr Fenster zu verschieben. Läuft sie nicht, wird sie gestartet. Verwaltet in der Spalte „Kürzel“ der Zwischenablage.
+- [ ] **Idee: Klopfen aufs Gehäuse** – der Mac hat einen Beschleunigungssensor („accel“), aber keine offizielle Schnittstelle. Machbarkeitstest (lesbar ohne Admin-Rechte? Klopfen erkennbar?) steht noch aus.
 
 ## Zwischenablage: Pinnwand im Fenster (Wünsche vom 27.11.2026)
 
@@ -73,6 +74,12 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Kleines X** (v0.28): entfernt Bilder und Texte aus dem Verlauf, auf der Pinnwand nimmt es den Eintrag ab (er bleibt im Verlauf).
 - [x] **Spaltenbreiten** (v0.28): Trennlinien zwischen den Spalten lassen sich ziehen, die Breiten bleiben gespeichert.
 - [x] **Einstellungen entschlackt** (v0.28): Dort stehen nur noch Kürzel, Einfügen, Verlauf, Seitenzahl und ausgeschlossene Apps.
+
+- [x] **Fenster vergrößern** (v0.29): Griff unten rechts (und Fensterränder), Größe bleibt gespeichert.
+- [x] **Bildvorschau** (v0.29): Rechtsklick auf ein Bild → „Vorschau“ (groß im Fenster) oder „In ‚Vorschau‘ öffnen“; Leertaste in der Spalte Bilder.
+- [x] **⌘V im Editor** (v0.29): Einfügen, Kopieren, Ausschneiden, Alles auswählen und Widerrufen funktionieren in den Feldern des Fensters.
+- [x] **Spalte „Kürzel“** (v0.29): ganz rechts – App-Sprünge (anlegen, Kürzel aufnehmen, entfernen), #Kürzel der Textbausteine, feste Kürzel von Dost. Doppelt vergebene Kombinationen werden abgelehnt.
+- [x] **Kachel „Kürzel“** (v0.29): dieselbe Spalte als schmale, verschiebbare Kachel am Bildschirmrand (Knopf in der Spalte oder Einstellungen). Klick auf eine App springt hin.
 
 ## Nächste Schritte
 

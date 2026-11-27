@@ -52,7 +52,9 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
 - `DockFan.swift` – FanView: Stapel, Reihe, Kreis, Magnet-Effekt (Rahmen werden selbst gesetzt)
 - `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel). Links die
   Pinnwand in Seiten (`ClipItem.page`, Namen in `pageNames`), Textbausteine werden im Fenster angelegt und bearbeitet
-  (`ClipEditorView`), die Einstellungen enthalten nur Parameter.
+  (`ClipEditorView`), die Einstellungen enthalten nur Parameter. Ganz rechts die Spalte „Kürzel“ (`ShortcutSheet.swift`,
+  auch als Kachel am Rand) mit den App-Sprüngen (`AppJump` in `ClipboardConfig`, Sprung in `AppJumper.swift`).
+  Dost hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern reicht `ClipboardController.handleKey` selbst weiter.
 - `MenuBarStats`, `StatsTile`, `ConsoleWindow`, `SystemStats` – Modul Systemwerte (Konsole nur Anzeige, bewusst kein Terminal)
 - `InputTracker`, `TrackerView`, `MotionTile` – Modul Bewegung
 - `ModulesView.swift` – Willkommensfenster (Module, „Deine Docks“, Berechtigung) und Reiter „Allgemein“

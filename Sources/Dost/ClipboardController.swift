@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 
 /// Modul „Zwischenablage“: Verlauf, angeheftete Einträge, #Kürzel und das Suchfenster.
 @MainActor
@@ -27,6 +28,16 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     private var ctrlDirty = false
     private var typed = ""
     private var hotKeySignature = ""
+    private var jumpSignature = ""
+    private var resizeStartFrame: NSRect?
+
+    // Kachel „Kürzel“ am Bildschirmrand
+    private var tilePanel: DockPanel?
+    private var tileHost: NSHostingView<AnyView>?
+    private var tileWatch: Set<AnyCancellable> = []
+
+    static let defaultSize = NSSize(width: 1140, height: 540)
+    static let minSize = NSSize(width: 820, height: 380)
 
     private var cfg: ClipboardConfig { dockStore.config.clipboard }
 
@@ -57,7 +68,31 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             store.save()
         }
         updateHotKey()
+        updateJumpHotKeys()
         updateMonitors()
+        syncTile()
+    }
+
+    /// Kürzel „zu App springen“ anmelden
+    private func updateJumpHotKeys() {
+        let jumps = enabled ? cfg.appJumps.filter { $0.hotKey != nil } : []
+        let sig = jumps.map { "\($0.bundleID)-\($0.hotKey!.keyCode)-\($0.hotKey!.modifiers)" }.joined(separator: ",")
+        guard sig != jumpSignature else { return }
+        jumpSignature = sig
+        if jumps.isEmpty {
+            HotKeyManager.shared.clear(group: "appjump")
+        } else {
+            HotKeyManager.shared.set(group: "appjump", bindings: jumps.map { jump in
+                .init(keyCode: jump.hotKey!.keyCode, modifiers: jump.hotKey!.modifiers) { [weak self] in
+                    self?.jump(to: jump.bundleID)
+                }
+            })
+        }
+    }
+
+    private func jump(to bundleID: String) {
+        if panel?.isVisible == true { close(paste: nil) }
+        AppJumper.jump(to: bundleID)
     }
 
     private func updateHotKey() {
@@ -190,6 +225,13 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
     private func makePanel() -> ClipboardPanel {
         let panel = ClipboardPanel()
+        let d = UserDefaults.standard
+        let w = d.double(forKey: "clipWindowWidth"), h = d.double(forKey: "clipWindowHeight")
+        panel.setContentSize(NSSize(width: max(w > 0 ? w : Self.defaultSize.width, Self.minSize.width),
+                                    height: max(h > 0 ? h : Self.defaultSize.height, Self.minSize.height)))
+        panel.minSize = Self.minSize
+        NotificationCenter.default.addObserver(self, selector: #selector(panelResized(_:)),
+                                               name: NSWindow.didEndLiveResizeNotification, object: panel)
         let bounds = NSRect(origin: .zero, size: panel.frame.size)
 
         let effect = NSVisualEffectView(frame: bounds)
@@ -222,6 +264,14 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             guard let self, let field = self.searchField else { return }
             self.panel?.makeFirstResponder(field)
         }
+        model.onResizeWindow = { [weak self] delta in self?.resizePanel(by: delta) }
+        model.onEndResizeWindow = { [weak self] in
+            self?.resizeStartFrame = nil
+            self?.saveSize()
+        }
+        model.onCloseWindow = { [weak self] in self?.close(paste: nil) }
+        model.onJump = { [weak self] bundleID in self?.jump(to: bundleID) }
+        model.onChooseOtherApp = { [weak self] in self?.chooseOtherApp() }
         list.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - 60)
         list.autoresizingMask = [.width, .height]
 
@@ -241,6 +291,119 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
         image.resizingMode = .stretch
         return image
+    }
+
+    // MARK: Größe
+
+    private func resizePanel(by delta: CGSize) {
+        guard let panel else { return }
+        let start = resizeStartFrame ?? panel.frame
+        resizeStartFrame = start
+        let maxSize = panel.screen?.visibleFrame.size ?? NSSize(width: 4000, height: 3000)
+        let w = min(max(start.width + delta.width, Self.minSize.width), maxSize.width)
+        let h = min(max(start.height + delta.height, Self.minSize.height), maxSize.height)
+        panel.setFrame(NSRect(x: start.minX, y: start.maxY - h, width: w, height: h), display: true)
+    }
+
+    @objc private func panelResized(_ note: Notification) { saveSize() }
+
+    private func saveSize() {
+        guard let panel else { return }
+        UserDefaults.standard.set(Double(panel.frame.width), forKey: "clipWindowWidth")
+        UserDefaults.standard.set(Double(panel.frame.height), forKey: "clipWindowHeight")
+    }
+
+    /// „Andere App …“: Auswahl im Programme-Ordner. Das Fenster tritt dafür kurz zurück.
+    private func chooseOtherApp() {
+        guard let panel else { return }
+        let level = panel.level
+        panel.level = .normal
+        NSApp.activate(ignoringOtherApps: true)
+        let open = NSOpenPanel()
+        open.title = "App wählen, zu der ein Kürzel springt"
+        open.prompt = "Hinzufügen"
+        open.allowedContentTypes = [.applicationBundle]
+        open.directoryURL = URL(fileURLWithPath: "/Applications")
+        let result = open.runModal()
+        panel.level = level
+        panel.makeKeyAndOrderFront(nil)
+        guard result == .OK, let url = open.url, let bid = Bundle(url: url)?.bundleIdentifier else { return }
+        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        model.addJump(bundleID: bid, name: name)
+    }
+
+    // MARK: Kachel „Kürzel“ am Bildschirmrand
+
+    private func syncTile() {
+        guard enabled, cfg.shortcutTile else {
+            tilePanel?.orderOut(nil)
+            return
+        }
+        let panel = tilePanel ?? makeTile()
+        tilePanel = panel
+        fitTile()
+        let size = panel.frame.size
+        if let x = cfg.tileX, let y = cfg.tileY,
+           NSScreen.screens.contains(where: { $0.visibleFrame.contains(NSPoint(x: x + 20, y: y - 20)) }) {
+            if abs(panel.topLeft.x - x) > 0.5 || abs(panel.topLeft.y - y) > 0.5 {
+                panel.setTopLeft(NSPoint(x: x, y: y))
+            }
+        } else if !panel.isVisible, let vf = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            // rechts am Rand, mittig
+            panel.setTopLeft(NSPoint(x: vf.maxX - size.width - 10, y: vf.midY + size.height / 2))
+        }
+        panel.orderFrontRegardless()
+    }
+
+    private func makeTile() -> DockPanel {
+        let panel = DockPanel(dockID: UUID())
+        panel.level = .floating
+        panel.hasShadow = true
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 300))
+        let effect = NSVisualEffectView(frame: root.bounds)
+        effect.material = .hudWindow
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.maskImage = Self.roundedMask(radius: 14)
+        effect.autoresizingMask = [.width, .height]
+        root.addSubview(effect)
+        let host = NSHostingView(rootView: AnyView(
+            ShortcutSheetView(model: model, dockStore: dockStore, clips: store, inTile: true,
+                              onJump: { AppJumper.jump(to: $0) })
+                .frame(width: 240)
+        ))
+        host.frame = root.bounds
+        host.autoresizingMask = [.width, .height]
+        root.addSubview(host)
+        tileHost = host
+        panel.contentView = root
+        panel.onMoved = { [weak self] point in self?.saveTilePosition(point) }
+
+        // Größe nachführen, wenn sich Inhalte ändern (neue Kürzel, Textbausteine)
+        store.$pinned.map { _ in () }
+            .merge(with: dockStore.$config.map { _ in () })
+            .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
+            .sink { [weak self] in self?.fitTile() }
+            .store(in: &tileWatch)
+        return panel
+    }
+
+    private func fitTile() {
+        guard let panel = tilePanel, let host = tileHost else { return }
+        host.layoutSubtreeIfNeeded()
+        let maxH = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+        let h = min(max(host.fittingSize.height, 90), maxH * 0.85)
+        guard abs(panel.frame.height - h) > 0.5 || abs(panel.frame.width - 240) > 0.5 else { return }
+        let topLeft = panel.topLeft
+        panel.suppressMoveCallback = true
+        panel.setFrame(NSRect(x: topLeft.x, y: topLeft.y - h, width: 240, height: h), display: true)
+        panel.suppressMoveCallback = false
+    }
+
+    private func saveTilePosition(_ point: NSPoint) {
+        guard dockStore.config.clipboard.tileX != Double(point.x) || dockStore.config.clipboard.tileY != Double(point.y) else { return }
+        dockStore.config.clipboard.tileX = Double(point.x)
+        dockStore.config.clipboard.tileY = Double(point.y)
     }
 
     /// Eingabefeld im Fenster (z. B. Titel im Editor) in den Vordergrund holen,
@@ -290,6 +453,18 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         }
     }
 
+    /// Bearbeiten-Befehle für Eingabefelder (normalerweise aus dem Menü „Bearbeiten“)
+    private static func editAction(for keyCode: UInt16, shift: Bool) -> Selector? {
+        switch keyCode {
+        case 9: return #selector(NSText.paste(_:))                 // ⌘V
+        case 8: return #selector(NSText.copy(_:))                  // ⌘C
+        case 7: return #selector(NSText.cut(_:))                   // ⌘X
+        case 0: return #selector(NSText.selectAll(_:))             // ⌘A
+        case 6: return shift ? Selector(("redo:")) : Selector(("undo:"))   // ⌘Z / ⇧⌘Z
+        default: return nil
+        }
+    }
+
     private static let digitCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29]   // 1 … 9, 0
     private static let keypadCodes: [UInt16] = [83, 84, 85, 86, 87, 88, 89, 91, 92, 82]  // Ziffernblock 1 … 9, 0
 
@@ -299,10 +474,31 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         let cmd = flags.contains(.command)
         let option = flags.contains(.option)
 
-        // Beim Schreiben im Editor oder am Seitennamen gehören die Tasten dem Feld – nur esc nicht
+        // Kürzel für eine App wird aufgenommen: jede Taste gehört der Aufnahme
+        if model.recordingJumpID != nil {
+            if event.keyCode == 53 { model.stopRecording() }
+            else if let combo = HotKeyCombo(event: event) { model.record(combo) }
+            else { NSSound.beep() }
+            return true
+        }
+        // Beim Schreiben im Editor oder am Seitennamen gehören die Tasten dem Feld – nur esc nicht.
+        // Dost hat kein Bearbeiten-Menü, darum ⌘V, ⌘C, ⌘X, ⌘A, ⌘Z hier selbst weiterreichen.
         if editingText {
+            if cmd, let action = Self.editAction(for: event.keyCode, shift: flags.contains(.shift)) {
+                NSApp.sendAction(action, to: nil, from: nil)
+                return true
+            }
             guard event.keyCode == 53 else { return false }
             if model.renamingPage { model.endRenaming() } else { model.closeEditor() }
+            return true
+        }
+        // Bildvorschau: Leertaste öffnet/schließt (in der Spalte Bilder), esc schließt
+        if model.previewID != nil, event.keyCode == 53 || event.keyCode == 49 {
+            model.previewID = nil
+            return true
+        }
+        if event.keyCode == 49, !cmd, model.column == .images, model.query.isEmpty {
+            model.togglePreview()
             return true
         }
         if event.keyCode == 53, model.renamingPage || model.editingID != nil {
@@ -381,6 +577,8 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         if model.editingID != nil { model.closeEditor() }
         model.renamingPage = false
         model.hoveredID = nil
+        model.previewID = nil
+        model.stopRecording()
         guard panel?.isVisible == true else { return }
         panel?.orderOut(nil)
         if let prev = previousApp, NSWorkspace.shared.frontmostApplication != prev {

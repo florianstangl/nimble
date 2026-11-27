@@ -434,6 +434,30 @@ struct ModulesConfig: Codable, Equatable {
 
 // MARK: - Zwischenablage (Einstellungen; Inhalte liegen in clipboard.json)
 
+/// Tastenkürzel, das zu einer App springt: Mauszeiger auf ihr Fenster, App nach vorn – das Fenster bleibt, wo es ist
+struct AppJump: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var bundleID: String
+    var name: String
+    var hotKey: HotKeyCombo?
+
+    init(bundleID: String, name: String, hotKey: HotKeyCombo? = nil) {
+        self.bundleID = bundleID
+        self.name = name
+        self.hotKey = hotKey
+    }
+
+    enum CodingKeys: String, CodingKey { case id, bundleID, name, hotKey }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        bundleID = try c.decodeIfPresent(String.self, forKey: .bundleID) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? bundleID
+        hotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey)
+    }
+}
+
 struct ClipboardConfig: Codable {
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, keyLabel: "V")
     var controlTap: Bool = true            // STRG kurz antippen öffnet das Fenster
@@ -444,6 +468,10 @@ struct ClipboardConfig: Codable {
     var textRetentionDays: Double = 7      // Texte so lange behalten
     var imageRetentionHours: Double = 24   // Bilder so lange behalten
     var pinPages: Int = 5                  // Seiten der Pinnwand (5 oder 10)
+    var appJumps: [AppJump] = []           // Kürzel, die zu einer App springen
+    var shortcutTile: Bool = false         // Spalte „Kürzel“ als Kachel am Bildschirmrand
+    var tileX: Double?                     // Position der Kachel (linke obere Ecke)
+    var tileY: Double?
     var excludedApps: [String] = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
         "com.apple.keychainaccess", "com.apple.Passwords"
@@ -451,7 +479,7 @@ struct ClipboardConfig: Codable {
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages }
+    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -470,6 +498,10 @@ struct ClipboardConfig: Codable {
         imageRetentionHours = try c.decodeIfPresent(Double.self, forKey: .imageRetentionHours) ?? d.imageRetentionHours
         excludedApps = try c.decodeIfPresent([String].self, forKey: .excludedApps) ?? d.excludedApps
         pinPages = try c.decodeIfPresent(Int.self, forKey: .pinPages) ?? d.pinPages
+        appJumps = try c.decodeIfPresent([AppJump].self, forKey: .appJumps) ?? []
+        shortcutTile = try c.decodeIfPresent(Bool.self, forKey: .shortcutTile) ?? false
+        tileX = try c.decodeIfPresent(Double.self, forKey: .tileX)
+        tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -484,6 +516,10 @@ struct ClipboardConfig: Codable {
         try c.encode(imageRetentionHours, forKey: .imageRetentionHours)
         try c.encode(excludedApps, forKey: .excludedApps)
         try c.encode(pinPages, forKey: .pinPages)
+        try c.encode(appJumps, forKey: .appJumps)
+        try c.encode(shortcutTile, forKey: .shortcutTile)
+        try c.encodeIfPresent(tileX, forKey: .tileX)
+        try c.encodeIfPresent(tileY, forKey: .tileY)
     }
 }
 
