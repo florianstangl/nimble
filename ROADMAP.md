@@ -11,10 +11,10 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 ## Phase 1 – Sicherheit
 
 - [x] **Terminal aus der Systemkonsole entfernen** (v0.24). Die Anzeige bleibt (Systemprotokoll, Prozesse/CPU-Last, Netzwerkverbindungen), Eingabefeld und Terminal-Knopf sind weg.
-- [x] **Updates nur mit gleicher Signatur installieren** (v0.24). Der Updater prüft bisher nur die Bundle-ID, entfernt dann die Quarantäne und startet die neue App. Künftig wird die Code-Signatur der neuen App gegen das Dost-Zertifikat geprüft, bevor etwas ersetzt wird.
+- [x] **Updates nur mit gleicher Signatur installieren** (v0.24). Vorher reichte die passende Bundle-ID. Jetzt wird die Signatur gegen das Dost-Zertifikat geprüft, vor und nach dem Kopieren.
 - [x] **Dateirechte härten** (v0.24). Ordner `Dost` und `clips` stehen auf 700. Hinweis: `~/Library` war schon vorher nur für das eigene Konto lesbar, das Risiko war also gering.
-- [x] **Ausnahmeliste für die Zwischenablage mit Oberfläche** (v0.24). `excludedApps` gibt es schon in der Konfiguration, aber ohne Schalter. Einstellung „Diese Apps nie aufzeichnen“ ergänzen.
-- [x] **Standard-Textbaustein ohne festen Namen** (v0.24, gilt für Neuinstallationen). „Viele Grüße / Florian“ durch den Namen aus dem Benutzerkonto des Macs ersetzen.
+- [x] **Ausnahmeliste für die Zwischenablage mit Oberfläche** (v0.24). Neue Einstellung „Nie aufzeichnen“ im Reiter Zwischenablage.
+- [x] **Standard-Textbaustein ohne festen Namen** (v0.24, gilt für Neuinstallationen). Statt „Florian“ steht dort der Name aus dem Benutzerkonto des Macs.
 - [x] **Signatur-Zertifikat sichern.** `.p12` aus dem GitHub-Secret zurückgeholt, Fingerabdruck und Passwort geprüft, liegt im Passwortmanager. Lokale Kopie gelöscht.
 
 ## Phase 2 – Installation
