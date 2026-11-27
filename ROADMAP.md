@@ -15,7 +15,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Dateirechte härten** (v0.24). Ordner `Dost` und `clips` stehen auf 700. Hinweis: `~/Library` war schon vorher nur für das eigene Konto lesbar, das Risiko war also gering.
 - [x] **Ausnahmeliste für die Zwischenablage mit Oberfläche** (v0.24). `excludedApps` gibt es schon in der Konfiguration, aber ohne Schalter. Einstellung „Diese Apps nie aufzeichnen“ ergänzen.
 - [x] **Standard-Textbaustein ohne festen Namen** (v0.24, gilt für Neuinstallationen). „Viele Grüße / Florian“ durch den Namen aus dem Benutzerkonto des Macs ersetzen.
-- [ ] **Signatur-Zertifikat sichern.** Die `.p12` ist aus dem GitHub-Secret zurückgeholt (Fingerabdruck stimmt mit dem Hash im Updater überein, Passwort passt). Offen: Florian legt sie samt Passwort im Passwortmanager ab und löscht `~/Downloads/Dost-Zertifikat`.
+- [x] **Signatur-Zertifikat sichern.** `.p12` aus dem GitHub-Secret zurückgeholt, Fingerabdruck und Passwort geprüft, liegt im Passwortmanager. Lokale Kopie gelöscht.
 
 ## Phase 2 – Installation
 
