@@ -292,8 +292,13 @@ struct DockDetailView: View {
                     set: { dock.radius = $0 ? 0 : 110 }
                 ))
                 if dock.radius > 0 {
-                    SliderRow(title: "Kreisgröße", value: $dock.radius, range: 50...320, step: 5, unit: "pt")
+                    SliderRow(title: "Kreisgröße", value: $dock.radius, range: 30...320, step: 5, unit: "pt")
                 }
+                Text(dock.radius > 0
+                     ? "Gilt auch für den Halbkreis am Bildschirmrand. Ist er sehr klein, rücken die Symbole dort zusammen."
+                     : "Am Bildschirmrand öffnet der Kreis als Halbkreis, in einer Ecke als Viertelkreis.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Picker("Richtung", selection: $dock.orientation) {
                     Text("Waagerecht").tag(DockOrientation.horizontal)

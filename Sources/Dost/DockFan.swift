@@ -363,9 +363,14 @@ final class FanView: NSView {
     private func radius(for count: Int) -> CGFloat {
         let gap = iconSize + spacing + 4
         if let arc, count > 1 {
-            // Bogen: lieber größer als enger – die Symbole behalten ihren Abstand
-            let needed = CGFloat(count - 1) * gap / max(arc.span, 0.3)
-            return max(radiusOverride > 0 ? radiusOverride : iconSize * 0.95, needed)
+            let span = max(arc.span, 0.3)
+            if radiusOverride > 0 {
+                // Eigene Kreisgröße gilt auch am Rand. Die Symbole rücken dabei zusammen,
+                // überlappen sich aber höchstens um ein Viertel.
+                return max(radiusOverride, CGFloat(count - 1) * iconSize * 0.75 / span)
+            }
+            // automatisch: lieber größer als enger – die Symbole behalten ihren Abstand
+            return max(iconSize * 0.95, CGFloat(count - 1) * gap / span)
         }
         if radiusOverride > 0 { return radiusOverride }
         return max(iconSize * 0.95, CGFloat(max(count, 1)) * gap / (2 * .pi))

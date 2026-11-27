@@ -325,8 +325,7 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
     var droppedOnDock = false
     /// Zusammengeklappt: Ziehen bewegt das ganze Dock, Klick klappt auf
     var collapsedMode = false
-    private var windowDragStartMouse: NSPoint?
-    private var windowDragStartOrigin: NSPoint?
+    private var mouseDownEvent: NSEvent?
     private var movingWindow = false
 
     private var image: NSImage?
@@ -475,18 +474,20 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
     override func mouseDown(with event: NSEvent) {
         mouseDownPoint = event.locationInWindow
         movingWindow = false
-        windowDragStartMouse = NSEvent.mouseLocation
-        windowDragStartOrigin = window?.frame.origin
+        mouseDownEvent = event
     }
 
     override func mouseDragged(with event: NSEvent) {
         // Zusammengeklappt oder mit gedrückter ⌘-Taste: das ganze Dock verschieben
+        // macOS zieht das Fenster selbst. Eigenes Verschieben bricht ab, sobald das Dock beim
+        // Speichern der Position neu aufgebaut wird und dieses Symbol nicht mehr im Fenster hängt.
         if collapsedMode || event.modifierFlags.contains(.command) || movingWindow {
-            guard let startMouse = windowDragStartMouse, let origin = windowDragStartOrigin else { return }
-            let now = NSEvent.mouseLocation
-            if !movingWindow && hypot(now.x - startMouse.x, now.y - startMouse.y) < 3 { return }
+            guard !movingWindow, let start = mouseDownPoint else { return }
+            let p = event.locationInWindow
+            guard hypot(p.x - start.x, p.y - start.y) >= 3 else { return }
             movingWindow = true
-            window?.setFrameOrigin(NSPoint(x: origin.x + now.x - startMouse.x, y: origin.y + now.y - startMouse.y))
+            mouseDownPoint = nil
+            window?.performDrag(with: mouseDownEvent ?? event)
             return
         }
         guard !dragging, let start = mouseDownPoint, let item else { return }
@@ -509,7 +510,7 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { mouseDownPoint = nil }
+        defer { mouseDownPoint = nil; mouseDownEvent = nil }
         if movingWindow {
             movingWindow = false
             return

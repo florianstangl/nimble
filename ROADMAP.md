@@ -58,6 +58,8 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Klappkreis am Rand** (v0.25): als Halbkreis zur freien Seite, in der Ecke als Viertelkreis. Der Knopf bleibt an seinem Platz, die Reihenfolge liest sich von oben nach unten bzw. links nach rechts.
 - [x] **Mehrere Kreise nebeneinander** (v0.25): Immer nur ein Dock offen, das offene liegt oben. Nachbarn unter dem offenen Fächer klappen nicht mit auf.
 - [x] **Stapel am Rand** (v0.25): Beim Aufklappen sprang der Stapel erst zur Seite (Animation startete an der Fensterkante). Außerdem lag die oberste Karte innen, sodass sich die Karten beim Auf- und Zuklappen kreuzten. Jetzt liegt sie außen am Rand, die anderen gleiten darunter hervor.
+- [x] **Halbkreis kleiner** (v0.26): Die eigene Kreisgröße gilt auch für Halb- und Viertelkreise am Rand (ab 30 pt). Bei sehr kleinem Radius rücken die Symbole zusammen, sie überlappen sich höchstens um ein Viertel.
+- [x] **Stapel ohne Hintergrund verschieben** (v0.26): ⌘ + Ziehen am Symbol riss nach dem ersten Ruck ab. Jetzt zieht macOS das Fenster selbst, wie beim Ziehen an der Platte.
 
 ## Nächste Schritte
 
