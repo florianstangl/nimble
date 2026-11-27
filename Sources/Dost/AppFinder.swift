@@ -37,9 +37,10 @@ enum AppFinder {
         return apps.first(where: { appName($0).hasPrefix(wanted) })
     }
 
-    // MARK: Vorschläge beim ersten Start
+    // MARK: macOS-Dock aufteilen
 
-    /// Start-Docks aus den Apps im echten macOS-Dock, sortiert nach Themen.
+    /// Docks aus den Apps im echten macOS-Dock, sortiert nach Themen (nur auf Wunsch, nie automatisch).
+    /// Das macOS-Dock selbst bleibt unverändert – die Docks sind eine Kopie.
     /// Jede Gruppe bekommt eine andere Dock-Art, damit man gleich sieht, was Dost kann.
     /// Ist das macOS-Dock leer oder nicht lesbar, dienen bekannte Apple-Apps als Grundlage.
     static func suggestedDocks() -> [DockConfig] {
@@ -65,6 +66,7 @@ enum AppFinder {
             guard let urls = groups[group], !urls.isEmpty else { continue }
             var dock = DockConfig(name: group.title, items: urls.prefix(12).map { DockItem(path: $0.path) })
             group.configure(&dock)
+            dock.fromSplit = true
             docks.append(dock)
         }
         return docks

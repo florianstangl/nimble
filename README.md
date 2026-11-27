@@ -11,7 +11,7 @@ Extra-Docks, Zwischenablage mit Verlauf und #Textbausteinen, Systemwerte in der 
 
 Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen. Dost installiert nur Versionen mit der eigenen Signatur.
 
-Umzug oder Neuinstallation: Einstellungen → **Allgemein** → **Einstellungen sichern …**, auf dem neuen Mac **Einstellungen laden …**. Beim allerersten Start schlägt Dost Docks aus den Apps im macOS-Dock vor.
+Umzug oder Neuinstallation: Einstellungen → **Allgemein** → **Einstellungen sichern …**, auf dem neuen Mac **Einstellungen laden …**. Im Willkommensfenster kann man das macOS-Dock in thematische Docks aufteilen lassen – nur auf Knopfdruck, „Zurücksetzen“ macht es rückgängig.
 
 ## Module
 | Modul | Was es macht |

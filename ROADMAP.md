@@ -42,13 +42,16 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Per Kürzel eingeblendete Docks verschwinden bei einem Klick daneben** (v0.24), auch nach dem Start einer App daraus. Über Menü oder „Immer sichtbar“ eingeblendete Docks bleiben stehen.
 - [x] **Einstellungen grundlegend überarbeitet** (v0.24). Eine Wahl „Art des Docks“ (Leiste, Klappleiste, Klappkreis, Leiste oder Kreis an der Maus). Darunter erscheinen nur passende Optionen, z. B. beim Kreis keine Richtung, bei der Leiste kein Radius. Seite „Alle Docks“ für das gemeinsame Design, das Kürzel für alle und die Hinweis-Punkte.
 
-- [x] **Vorschläge beim ersten Start** (v0.24). Dost liest die Apps aus dem macOS-Dock und sortiert sie nach Browser, Kommunikation, Arbeit, KI, Medien, System und Weiteres. Jede Gruppe bekommt eine andere Dock-Art, Einzel-Apps landen gesammelt unter „Privat & Weitere“. Die fest eingebauten persönlichen Start-Docks sind entfernt.
+- [x] **„macOS-Dock aufteilen“ als Einstieg** (v0.24). Der erste Start legt keine Docks an. Im Willkommensfenster (und unter Allgemein) gibt es die Karte „Deine Docks“:
+  - **„macOS-Dock aufteilen“** spiegelt die Apps aus dem macOS-Dock in Docks nach Themen, jedes in einer anderen Dock-Art. Das macOS-Dock bleibt unverändert.
+  - **„Docks anpassen …“** öffnet die Dock-Einstellungen.
+  - **„Zurücksetzen“** entfernt genau die aufgeteilten Docks wieder.
+  - **„Selbst ein Dock anlegen“** für alle, die von Hand anfangen wollen.
 - [x] **Einstellungen sichern und laden** (v0.24). Unter Allgemein → „Sichern & Übertragen“ landen Docks mit Position und Design, Kürzel, Module und Textbausteine in einer JSON-Datei. Laden geht auch mit einer alten `docks.json`.
-- [x] **Zurücksetzen** (v0.24): „Docks neu vorschlagen …“ und „Alles zurücksetzen …“. Textbausteine, Verlauf und Statistik bleiben dabei erhalten.
+- [x] **„Alles zurücksetzen …“** (v0.24) unter Allgemein: entfernt alle Docks, Design, Kürzel und Module gehen auf Anfang. Textbausteine, Verlauf und Statistik bleiben.
 - [x] **Fehler behoben:** Bei ausgeschaltetem Modul Zwischenablage hätte das Beenden die Textbausteine mit einer leeren Liste überschrieben.
 
 ## Nächste Schritte
 
-- [ ] Testfassung 0.24 auf dem eigenen Mac prüfen (Update über „Update installieren …“)
-- [ ] Erststart auf einem frischen Mac oder Benutzerkonto testen (Freischaltung, Hängen behoben?)
+- [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen

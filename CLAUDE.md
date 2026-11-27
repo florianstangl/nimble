@@ -53,8 +53,10 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
 - `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel)
 - `MenuBarStats`, `StatsTile`, `ConsoleWindow`, `SystemStats` – Modul Systemwerte (Konsole nur Anzeige, bewusst kein Terminal)
 - `InputTracker`, `TrackerView`, `MotionTile` – Modul Bewegung
-- `ModulesView.swift` – Willkommensfenster und Reiter „Allgemein“ (Module, Sichern, Zurücksetzen)
-- `AppFinder.swift` – Vorschläge beim ersten Start: Apps aus dem macOS-Dock → Gruppen (`AppGroup`), je Gruppe eine Dock-Art
+- `ModulesView.swift` – Willkommensfenster (Module, „Deine Docks“, Berechtigung) und Reiter „Allgemein“
+- `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),
+  je Gruppe eine Dock-Art. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
+  Erster Start legt bewusst keine Docks an.
 - `SettingsTransfer.swift` – Einstellungen sichern/laden (`DostBackup`, JSON) und zurücksetzen
 - `Updater.swift` – „Update installieren …“ (ersetzt die App aus einer DMG). Installiert nur Apps mit dem
   Zertifikat „Dost Signatur“ (Hash in `requiredSignature`). Wird das Zertifikat ersetzt, Hash dort mitändern.

@@ -10,6 +10,9 @@ final class SettingsSelection: ObservableObject {
     /// Eintrag „Alle Docks“ oben in der Liste
     static let allDocks = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     @Published var id: UUID?
+    @Published var tab: Tab = .general
+
+    enum Tab: Hashable { case general, docks, clipboard, system, motion }
 }
 
 struct SettingsView: View {
@@ -19,24 +22,29 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabView {
+            TabView(selection: $sel.tab) {
                 ModulesSettingsView(store: store, controller: controller)
                     .tabItem { Label("Allgemein", systemImage: "gearshape") }
+                    .tag(SettingsSelection.Tab.general)
                 if store.config.modules.docks {
                     docksArea
                         .tabItem { Label("Docks", systemImage: "dock.rectangle") }
+                        .tag(SettingsSelection.Tab.docks)
                 }
                 if store.config.modules.clipboard {
                     ClipboardSettingsView(store: store, clips: ClipboardStore.shared, controller: controller)
                         .tabItem { Label("Zwischenablage", systemImage: "doc.on.clipboard") }
+                        .tag(SettingsSelection.Tab.clipboard)
                 }
                 if store.config.modules.system {
                     SystemSettingsView(store: store)
                         .tabItem { Label("Systemwerte", systemImage: "gauge.with.dots.needle.33percent") }
+                        .tag(SettingsSelection.Tab.system)
                 }
                 if store.config.modules.motion {
                     MotionSettingsView(store: store)
                         .tabItem { Label("Bewegung", systemImage: "computermouse") }
+                        .tag(SettingsSelection.Tab.motion)
                 }
             }
             .padding(.top, 6)

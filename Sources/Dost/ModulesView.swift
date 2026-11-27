@@ -77,6 +77,7 @@ struct ModuleToggleRow: View {
 struct ModulesSettingsView: View {
     @ObservedObject var store: DockStore
     let controller: DockController
+    @ObservedObject private var sel = SettingsSelection.shared
 
     var body: some View {
         Form {
@@ -88,6 +89,15 @@ struct ModulesSettingsView: View {
                 Text("Ausgeschaltete Module laufen gar nicht – kein Fenster, kein Kürzel, keine Rechenzeit. Deine Einstellungen bleiben erhalten.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if store.config.modules.docks {
+                Section {
+                    DockSplitCard(store: store, controller: controller) { sel.tab = .docks }
+                        .padding(.vertical, 4)
+                } header: {
+                    Text("macOS-Dock aufteilen")
+                }
             }
 
             Section {
@@ -104,14 +114,11 @@ struct ModulesSettingsView: View {
             }
 
             Section {
-                HStack {
-                    Button("Docks neu vorschlagen …") { SettingsTransfer.resetDocks(controller: controller) }
-                    Button("Alles zurücksetzen …", role: .destructive) { SettingsTransfer.resetAll(controller: controller) }
-                }
+                Button("Alles zurücksetzen …", role: .destructive) { SettingsTransfer.resetAll(controller: controller) }
             } header: {
                 Text("Zurücksetzen")
             } footer: {
-                Text("Die Vorschläge entstehen aus den Apps in deinem macOS-Dock, sortiert nach Browser, Kommunikation, Arbeit, KI, Medien, System und Weiteres – jede Gruppe in einer anderen Dock-Art.")
+                Text("Entfernt alle Docks und setzt Design, Kürzel und Module auf Anfang. Textbausteine, Verlauf und Bewegungs-Statistik bleiben.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -120,14 +127,69 @@ struct ModulesSettingsView: View {
     }
 }
 
+// MARK: - „Deine Docks“: macOS-Dock aufteilen, anpassen, zurücksetzen
+
+/// Einstieg für die Docks – im Willkommensfenster und unter Einstellungen → Allgemein.
+/// Nichts passiert automatisch: Docks entstehen erst, wenn man „macOS-Dock aufteilen“ drückt.
+struct DockSplitCard: View {
+    @ObservedObject var store: DockStore
+    let controller: DockController
+    /// Öffnet die Dock-Einstellungen (mit dem gerade gewählten Dock)
+    let openDockSettings: @MainActor () -> Void
+    /// Im Willkommensfenster gibt es zusätzlich „Selbst anlegen“
+    var offerOwnDock = false
+
+    private var split: [DockConfig] { store.config.docks.filter(\.fromSplit) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if split.isEmpty {
+                HStack {
+                    Button("macOS-Dock aufteilen") { SettingsTransfer.splitMacDock(controller: controller) }
+                        .buttonStyle(.borderedProminent)
+                    if offerOwnDock {
+                        Button("Selbst ein Dock anlegen") {
+                            SettingsSelection.shared.id = store.addNewDock()
+                            openDockSettings()
+                        }
+                    }
+                }
+                Text("Dost verteilt die Apps aus deinem macOS-Dock auf Docks nach Themen – Browser, Kommunikation, Arbeit, KI, Medien, System. Jedes Dock zeigt eine andere Art (Leiste, Knopf zum Aufklappen, Kreis an der Maus …), damit du siehst, was möglich ist. Dein macOS-Dock bleibt unverändert, die Docks sind nur eine Kopie.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label("\(split.count) Docks angelegt: \(split.map(\.name).joined(separator: ", "))",
+                      systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                HStack {
+                    Button("Docks anpassen …") {
+                        SettingsSelection.shared.id = split.first?.id
+                        openDockSettings()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Zurücksetzen") { SettingsTransfer.removeSplit(controller: controller) }
+                }
+                Text("„Zurücksetzen“ entfernt die aufgeteilten Docks wieder – danach ist alles wie vorher, und du kannst deine Docks selbst gestalten.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 // MARK: - Willkommensfenster
 
 struct WelcomeView: View {
     @ObservedObject var store: DockStore
+    let controller: DockController
+    let openDockSettings: @MainActor () -> Void
     let onDone: @MainActor () -> Void
     @StateObject private var permission = PermissionState()
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
                 if let icon = NSApp.applicationIconImage {
@@ -148,6 +210,15 @@ struct WelcomeView: View {
                             .fill(Color.primary.opacity(0.05)))
                 }
             }
+            if store.config.modules.docks {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Deine Docks").font(.headline)
+                    DockSplitCard(store: store, controller: controller, openDockSettings: openDockSettings, offerOwnDock: true)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.08)))
+            }
             permissionBox
             HStack {
                 Text("Dost wohnt oben in der Menüleiste.")
@@ -160,7 +231,9 @@ struct WelcomeView: View {
             }
         }
         .padding(28)
-        .frame(width: 600)
+        }
+        // Passt auch auf kleine Bildschirme: höchstens so hoch wie der freie Platz, Rest scrollt
+        .frame(width: 600, height: min(940, (NSScreen.main?.visibleFrame.height ?? 900) - 80))
         .onReceive(Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()) { _ in
             permission.refresh()
         }

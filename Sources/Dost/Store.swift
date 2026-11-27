@@ -33,11 +33,15 @@ final class DockStore: ObservableObject {
         save()
     }
 
-    /// Neue Einstellungen mit Vorschlägen aus dem macOS-Dock; Kürzel ⌃⌥1 … ⌃⌥9 der Reihe nach
+    /// Erster Start: keine Docks – die legt man selbst an oder lässt das macOS-Dock aufteilen
     static func freshConfig() -> AppConfig {
-        var cfg = AppConfig(docks: AppFinder.suggestedDocks())
-        for i in cfg.docks.indices { cfg.docks[i].hotKey = HotKeyCombo.controlOptionDigit(i + 1) }
-        return cfg
+        AppConfig()
+    }
+
+    /// Nächstes freies Kürzel ⌃⌥1 … ⌃⌥9
+    func nextFreeHotKey(excluding extra: [HotKeyCombo] = []) -> HotKeyCombo? {
+        let used = config.docks.compactMap { $0.hotKey } + extra
+        return (1...9).lazy.compactMap { HotKeyCombo.controlOptionDigit($0) }.first { !used.contains($0) }
     }
 
     /// v0.2 → v0.3: Design des ersten Docks wird zum globalen Design, alle Docks nutzen es

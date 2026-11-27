@@ -93,36 +93,62 @@ enum SettingsTransfer {
         mergeSnippets(snippets)
     }
 
-    // MARK: Zurücksetzen
+    // MARK: macOS-Dock aufteilen / zurücksetzen
 
-    /// Nur die Docks durch neue Vorschläge aus dem macOS-Dock ersetzen (Design und Rest bleiben)
-    static func resetDocks(controller: DockController) {
-        guard confirm("Docks neu vorschlagen?",
-                      "Deine Docks werden durch neue Vorschläge aus den Apps im macOS-Dock ersetzt. Design, Zwischenablage und Module bleiben. Tipp: vorher „Einstellungen sichern …“.",
-                      button: "Neu vorschlagen") else { return }
-        var config = DockStore.shared.config
-        config.docks = DockStore.freshConfig().docks
-        apply(config, controller: controller)
+    /// Anzahl der Docks, die aus der Aufteilung stammen
+    static var splitCount: Int { DockStore.shared.config.docks.filter(\.fromSplit).count }
+
+    /// Spiegelt die Apps des macOS-Docks in thematische Docks. Eine frühere Aufteilung wird ersetzt,
+    /// selbst angelegte Docks bleiben. Das macOS-Dock wird nicht verändert.
+    static func splitMacDock(controller: DockController) {
+        let store = DockStore.shared
+        var config = store.config
+        config.docks.removeAll(where: \.fromSplit)
+        var docks = AppFinder.suggestedDocks()
+        guard !docks.isEmpty else {
+            info("Keine Apps gefunden", "Im macOS-Dock wurden keine Apps gefunden, die Dost aufteilen könnte.", warning: true)
+            return
+        }
+        var taken: [HotKeyCombo] = config.docks.compactMap(\.hotKey)
+        for i in docks.indices {
+            let free = (1...9).lazy.compactMap { HotKeyCombo.controlOptionDigit($0) }.first { !taken.contains($0) }
+            docks[i].hotKey = free
+            if let free { taken.append(free) }
+        }
+        config.docks.append(contentsOf: docks)
+        apply(config, controller: controller, select: docks.first?.id)
     }
 
-    /// Alle Einstellungen auf Anfang (Textbausteine, Verlauf und Statistik bleiben)
+    /// Entfernt alle Docks aus der Aufteilung – danach ist alles wie vorher
+    static func removeSplit(controller: DockController) {
+        let count = splitCount
+        guard count > 0, confirm("Aufteilung zurücksetzen?",
+                                 "Die \(count) Docks aus der Aufteilung werden entfernt, auch wenn du sie angepasst hast. Selbst angelegte Docks und dein macOS-Dock bleiben, wie sie sind.",
+                                 button: "Zurücksetzen") else { return }
+        var config = DockStore.shared.config
+        config.docks.removeAll(where: \.fromSplit)
+        apply(config, controller: controller, select: nil)
+    }
+
+    /// Alle Einstellungen auf Anfang: keine Docks, Standard-Design und -Module.
+    /// Textbausteine, Verlauf und Bewegungs-Statistik bleiben.
     static func resetAll(controller: DockController) {
         guard confirm("Alle Einstellungen zurücksetzen?",
-                      "Docks, Design, Kürzel und Module gehen auf Anfang, die Docks werden neu aus dem macOS-Dock vorgeschlagen. Textbausteine, Verlauf der Zwischenablage und Bewegungs-Statistik bleiben erhalten. Tipp: vorher „Einstellungen sichern …“.",
+                      "Alle Docks werden entfernt, Design, Kürzel und Module gehen auf Anfang. Textbausteine, Verlauf der Zwischenablage und Bewegungs-Statistik bleiben erhalten.",
                       button: "Zurücksetzen") else { return }
         var config = DockStore.freshConfig()
         config.loginItemOffered = DockStore.shared.config.loginItemOffered
         config.welcomeShown = true
-        apply(config, controller: controller)
+        apply(config, controller: controller, select: nil)
     }
 
     // MARK: Hilfsfunktionen
 
-    private static func apply(_ config: AppConfig, controller: DockController) {
+    private static func apply(_ config: AppConfig, controller: DockController, select: UUID? = nil) {
         DockStore.shared.config = config
         DockStore.shared.save()
         controller.sync(forcePosition: true)
-        SettingsSelection.shared.id = config.docks.first?.id ?? SettingsSelection.allDocks
+        SettingsSelection.shared.id = select ?? config.docks.first?.id ?? SettingsSelection.allDocks
     }
 
     private static func mergeSnippets(_ snippets: [ClipItem]) {

@@ -197,6 +197,8 @@ struct DockConfig: Codable, Identifiable {
     var anchor: DockAnchor = .start
     var radius: Double = 0              // Kreis-Radius in pt, 0 = automatisch
     var symbolHex: String = "#3B82F6"
+    /// Von „macOS-Dock aufteilen“ angelegt – „Zurücksetzen“ entfernt genau diese Docks wieder
+    var fromSplit: Bool = false
 
     /// Obere linke Ecke in globalen Bildschirmkoordinaten
     var originX: Double? = nil
@@ -208,7 +210,7 @@ struct DockConfig: Codable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, items, orientation, mode, level, hotKey, visible, useGlobalStyle, style, collapse, expand, anchor, radius, symbolHex, originX, originY
+        case id, name, items, orientation, mode, level, hotKey, visible, useGlobalStyle, style, collapse, expand, anchor, radius, symbolHex, originX, originY, fromSplit
     }
 
     init(from decoder: Decoder) throws {
@@ -228,6 +230,7 @@ struct DockConfig: Codable, Identifiable {
         anchor = try c.decodeIfPresent(DockAnchor.self, forKey: .anchor) ?? .start
         radius = try c.decodeIfPresent(Double.self, forKey: .radius) ?? 0
         symbolHex = try c.decodeIfPresent(String.self, forKey: .symbolHex) ?? "#3B82F6"
+        fromSplit = try c.decodeIfPresent(Bool.self, forKey: .fromSplit) ?? false
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
         if let saved = try c.decodeIfPresent(DockStyle.self, forKey: .style) {

@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try? SMAppService.mainApp.register()
             }
         }
-        controller.openSettings = { [weak self] in self?.openSettings() }
+        controller.openSettings = { [weak self] in self?.openSettings(tab: .docks) }
         controller.afterSync = { [weak self] in self?.syncExtras() }
         AppActions.shared.openConsole = { [weak self] in self?.console.show() }
         AppActions.shared.openTracker = { [weak self] in self?.openTracker() }
@@ -176,8 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func newDock(_ sender: NSMenuItem) {
-        store.addNewDock()
-        openSettings()
+        SettingsSelection.shared.id = store.addNewDock()
+        openSettings(tab: .docks)
     }
 
     @objc private func openSettingsFromMenu(_ sender: NSMenuItem) {
@@ -223,11 +223,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func openWelcome() {
         store.config.welcomeShown = true
         if welcomeWindow == nil {
-            let host = NSHostingController(rootView: WelcomeView(store: store) { [weak self] in
-                guard let self else { return }
-                self.welcomeWindow?.close()
-                if self.store.isFirstLaunch && self.store.config.modules.docks { self.openSettings() }
-            })
+            let host = NSHostingController(rootView: WelcomeView(
+                store: store,
+                controller: controller,
+                openDockSettings: { [weak self] in self?.openSettings(tab: .docks) },
+                onDone: { [weak self] in self?.welcomeWindow?.close() }
+            ))
             let window = NSWindow(contentViewController: host)
             window.title = "Dost"
             window.styleMask = [.titled, .closable, .fullSizeContentView]
@@ -242,7 +243,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Einstellungsfenster
 
-    func openSettings() {
+    func openSettings(tab: SettingsSelection.Tab? = nil) {
+        if let tab { SettingsSelection.shared.tab = tab }
         if settingsWindow == nil {
             let host = NSHostingController(rootView: SettingsView(store: store, controller: controller))
             let window = NSWindow(contentViewController: host)
