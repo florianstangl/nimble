@@ -119,6 +119,8 @@ final class ClipboardStore: ObservableObject {
     }
 
     func save() {
+        // Nie geladen (z. B. Modul aus) → nichts schreiben, sonst wären die Textbausteine weg
+        guard loaded else { return }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted]

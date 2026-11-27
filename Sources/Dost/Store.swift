@@ -28,11 +28,16 @@ final class DockStore: ObservableObject {
             config = cfg
         } else {
             isFirstLaunch = true
-            var cfg = AppConfig(docks: AppFinder.defaultDocks())
-            for i in cfg.docks.indices { cfg.docks[i].hotKey = HotKeyCombo.controlOptionDigit(i + 1) }
-            config = cfg
+            config = Self.freshConfig()
         }
         save()
+    }
+
+    /// Neue Einstellungen mit Vorschlägen aus dem macOS-Dock; Kürzel ⌃⌥1 … ⌃⌥9 der Reihe nach
+    static func freshConfig() -> AppConfig {
+        var cfg = AppConfig(docks: AppFinder.suggestedDocks())
+        for i in cfg.docks.indices { cfg.docks[i].hotKey = HotKeyCombo.controlOptionDigit(i + 1) }
+        return cfg
     }
 
     /// v0.2 → v0.3: Design des ersten Docks wird zum globalen Design, alle Docks nutzen es

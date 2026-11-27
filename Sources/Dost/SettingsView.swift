@@ -20,8 +20,8 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             TabView {
-                ModulesSettingsView(store: store)
-                    .tabItem { Label("Module", systemImage: "square.grid.2x2") }
+                ModulesSettingsView(store: store, controller: controller)
+                    .tabItem { Label("Allgemein", systemImage: "gearshape") }
                 if store.config.modules.docks {
                     docksArea
                         .tabItem { Label("Docks", systemImage: "dock.rectangle") }

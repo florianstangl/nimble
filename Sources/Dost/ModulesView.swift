@@ -73,15 +73,45 @@ struct ModuleToggleRow: View {
     }
 }
 
+/// Reiter „Allgemein“: Module, Sichern & Übertragen, Zurücksetzen
 struct ModulesSettingsView: View {
     @ObservedObject var store: DockStore
+    let controller: DockController
 
     var body: some View {
         Form {
             Section {
                 ForEach(ModuleCatalog.all) { ModuleToggleRow(store: store, info: $0) }
+            } header: {
+                Text("Module")
             } footer: {
                 Text("Ausgeschaltete Module laufen gar nicht – kein Fenster, kein Kürzel, keine Rechenzeit. Deine Einstellungen bleiben erhalten.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Button("Einstellungen sichern …") { SettingsTransfer.export() }
+                    Button("Einstellungen laden …") { SettingsTransfer.import(controller: controller) }
+                }
+            } header: {
+                Text("Sichern & Übertragen")
+            } footer: {
+                Text("Speichert Docks mit Position und Design, Kürzel, Module und Textbausteine in einer Datei – für einen neuen Mac oder eine Neuinstallation. Der Verlauf der Zwischenablage bleibt privat und wird nicht gesichert.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Button("Docks neu vorschlagen …") { SettingsTransfer.resetDocks(controller: controller) }
+                    Button("Alles zurücksetzen …", role: .destructive) { SettingsTransfer.resetAll(controller: controller) }
+                }
+            } header: {
+                Text("Zurücksetzen")
+            } footer: {
+                Text("Die Vorschläge entstehen aus den Apps in deinem macOS-Dock, sortiert nach Browser, Kommunikation, Arbeit, KI, Medien, System und Weiteres – jede Gruppe in einer anderen Dock-Art.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -108,7 +138,7 @@ struct WelcomeView: View {
                     Text("Dock your Stuff").font(.title3).foregroundStyle(.secondary)
                 }
             }
-            Text("Wähle aus, was Dost für dich tun soll. Du kannst das jederzeit in den Einstellungen unter „Module“ ändern.")
+            Text("Wähle aus, was Dost für dich tun soll. Du kannst das jederzeit in den Einstellungen unter „Allgemein“ ändern.")
                 .foregroundStyle(.secondary)
             VStack(spacing: 10) {
                 ForEach(ModuleCatalog.all) { info in
