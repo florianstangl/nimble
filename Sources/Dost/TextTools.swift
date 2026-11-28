@@ -20,8 +20,14 @@ enum TextAction: String, CaseIterable, Identifiable {
         }
     }
 
-    func apply(_ text: String) -> String {
+    func apply(_ raw: String) -> String {
         let de = Locale(identifier: "de_DE")
+        // Zeilenumbrüche aus Apps und Webseiten vereinheitlichen (\r\n, \r, U+2028, U+2029, U+0085)
+        let text = raw.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .replacingOccurrences(of: "\u{2029}", with: "\n\n")
+            .replacingOccurrences(of: "\u{0085}", with: "\n")
         switch self {
         case .joinLines:
             // Absätze (Leerzeile) bleiben, einzelne Umbrüche werden zu Leerzeichen
