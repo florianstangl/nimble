@@ -905,8 +905,11 @@ final class DockController: NSObject {
         guard let i = store.index(of: id) else { return }
         var items = store.config.docks[i].items
         var pos = min(max(index ?? items.count, 0), items.count)
-        for url in urls where !items.contains(where: { $0.path == url.path }) {
-            items.insert(DockItem(path: url.path), at: pos)
+        for url in urls {
+            // Web-Link (aus dem Browser gezogen) oder Datei/App/Ordner
+            let item = url.isFileURL ? DockItem(path: url.path) : DockItem.link(url.absoluteString)
+            guard !items.contains(where: { $0.kind == item.kind && $0.path == item.path }) else { continue }
+            items.insert(item, at: pos)
             pos += 1
         }
         store.config.docks[i].items = items
@@ -992,7 +995,9 @@ final class DockController: NSObject {
         }
         menu.addItem(.separator())
         add("Trennstrich dahinter einfügen", #selector(insertSeparatorAfter(_:)))
-        if !item.isSeparator {
+        if item.isLink {
+            add("Link bearbeiten …", #selector(editLink(_:)))
+        } else if !item.isSeparator {
             add("Im Finder zeigen", #selector(revealItem(_:)))
         }
         menu.addItem(.separator())
@@ -1043,6 +1048,7 @@ final class DockController: NSObject {
         folderParent.submenu = folderSub
         menu.addItem(folderParent)
 
+        add("Link hinzufügen …", #selector(addLink(_:)))
         add("Trennstrich hinzufügen", #selector(appendSeparator(_:)))
         menu.addItem(.separator())
         if let dock, !dock.kind.isCircle { add("Ausrichtung wechseln", #selector(toggleOrientation(_:))) }
@@ -1142,6 +1148,21 @@ final class DockController: NSObject {
             store.config.docks[i].visible = false
         }
         sync()
+    }
+
+    @objc private func editLink(_ sender: NSMenuItem) {
+        guard let loc = locate(sender) else { return }
+        let item = store.config.docks[loc.dock].items[loc.item]
+        SettingsSelection.shared.id = loc.ref.dockID
+        openSettings?()
+        LinkEditing.shared.begin(dockID: loc.ref.dockID, item: item)
+    }
+
+    @objc private func addLink(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        SettingsSelection.shared.id = id
+        openSettings?()
+        LinkEditing.shared.begin(dockID: id)
     }
 
     @objc private func showSettingsForItem(_ sender: NSMenuItem) {

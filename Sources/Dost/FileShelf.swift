@@ -284,7 +284,10 @@ final class FileShelf: NSObject, NSDraggingSource {
             hint.heightAnchor.constraint(equalToConstant: 76).isActive = true
             stack.addArrangedSubview(hint)
         } else {
-            let pile = ShelfPileView(urls: urls, width: inner)
+            let pile = ShelfPileView(urls: urls, width: inner) { [weak self] in
+                guard let self else { return }
+                self.remove(self.urls)
+            }
             pile.onDrag = { [weak self, weak pile] event in
                 guard let self, let pile else { return }
                 self.beginDrag(self.urls, from: pile, event: event)
@@ -421,7 +424,7 @@ class ShelfDragView: NSView {
 
 /// Stapel mit bis zu drei Symbolen – zieht alle Dateien auf einmal
 final class ShelfPileView: ShelfDragView {
-    init(urls: [URL], width: CGFloat) {
+    init(urls: [URL], width: CGFloat, onRemove: @escaping @MainActor () -> Void) {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 60))
         translatesAutoresizingMaskIntoConstraints = false
         widthAnchor.constraint(equalToConstant: width).isActive = true
@@ -440,11 +443,17 @@ final class ShelfPileView: ShelfDragView {
         let textX = 8 + CGFloat(shown.count - 1) * 10 + 52
         let name = urls.count == 1 ? FileManager.default.displayName(atPath: urls[0].path) : "Alle \(urls.count) Dateien"
         let title = FileShelf.label(name, size: 12.5, weight: .medium, color: .labelColor)
-        title.frame = NSRect(x: textX, y: 31, width: width - textX - 8, height: 17)
+        title.frame = NSRect(x: textX, y: 31, width: width - textX - 30, height: 17)
         addSubview(title)
         let sub = FileShelf.label("Zum Ziel ziehen", size: 11, weight: .regular, color: .secondaryLabelColor)
-        sub.frame = NSRect(x: textX, y: 13, width: width - textX - 8, height: 15)
+        sub.frame = NSRect(x: textX, y: 13, width: width - textX - 30, height: 15)
         addSubview(sub)
+        // Entfernen: bei einer Datei genau diese, sonst alle (die Dateien selbst bleiben, wo sie sind)
+        let help = urls.count == 1 ? "Aus der Ablage nehmen (Datei bleibt, wo sie ist)"
+                                   : "Alle aus der Ablage nehmen (Dateien bleiben, wo sie sind)"
+        let remove = ShelfButton(symbol: "xmark", help: help, action: onRemove)
+        remove.frame = NSRect(x: width - 24, y: 22, width: 16, height: 16)
+        addSubview(remove)
         toolTip = urls.map(\.path).joined(separator: "\n")
     }
 

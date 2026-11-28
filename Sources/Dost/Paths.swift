@@ -28,6 +28,13 @@ enum AppPaths {
         support.appendingPathComponent(name)
     }
 
+    /// Eigene Symbole für Links in Docks
+    static let icons: URL = {
+        let url = support.appendingPathComponent("icons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
     /// Ordner für Bilder aus der Zwischenablage
     static let clips: URL = {
         let url = support.appendingPathComponent("clips", isDirectory: true)

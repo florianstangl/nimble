@@ -77,7 +77,7 @@ final class DockContainerView: NSView {
     convenience init(empty: Bool) {
         self.init(frame: NSRect(x: 0, y: 0, width: 120, height: 70))
         wantsLayer = true
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL, .URL])
         indicator.wantsLayer = true
         indicator.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
         indicator.layer?.cornerRadius = 1.5
@@ -190,11 +190,15 @@ final class DockContainerView: NSView {
 
     // MARK: Drag & Drop
 
+    /// Dateien aus dem Finder – oder, wenn keine dabei sind, Web-Links (z. B. aus der Adresszeile des Browsers)
     private func fileURLs(from info: NSDraggingInfo) -> [URL] {
-        let objects = info.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]) ?? []
-        return objects.compactMap { $0 as? URL }
+        let pb = info.draggingPasteboard
+        let files = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) ?? [])
+            .compactMap { $0 as? URL }
+        if !files.isEmpty { return files }
+        return (pb.readObjects(forClasses: [NSURL.self], options: nil) ?? [])
+            .compactMap { $0 as? URL }
+            .filter { ["http", "https"].contains($0.scheme?.lowercased() ?? "") }
     }
 
     private var entryViews: [NSView] {
@@ -372,7 +376,7 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
             : NSImage(systemSymbolName: "questionmark.app.dashed", accessibilityDescription: nil)
         baseToolTip = item.exists ? item.name : "\(item.name) – nicht gefunden"
         toolTip = baseToolTip
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL, .URL])
 
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -384,6 +388,7 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
     /// Selbst gesetzte Symbole (z. B. eigene Ordnersymbole) direkt laden –
     /// NSWorkspace setzt sie unter macOS 26 sonst manchmal auf eine helle Platte.
     static func icon(for item: DockItem) -> NSImage {
+        if item.isLink { return LinkIcon.image(for: item) }
         if let values = try? item.url.resourceValues(forKeys: [.customIconKey]),
            let custom = values.customIcon,
            let copy = custom.copy() as? NSImage {
@@ -563,7 +568,7 @@ final class SeparatorView: NSView, DockEntryView {
         self.init(frame: NSRect(origin: .zero, size: size))
         self.item = item
         self.horizontalDock = horizontalDock
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL, .URL])
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: size.width),

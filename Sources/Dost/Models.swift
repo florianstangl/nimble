@@ -113,15 +113,43 @@ struct HotKeyCombo: Codable, Equatable {
 
 enum DockItemKind: String, Codable {
     case item, separator
+    case link          // Web-Adresse (oder mailto: usw.); die Adresse steht in `path`
 }
 
 struct DockItem: Codable, Identifiable, Hashable {
     var id: UUID = UUID()
     var kind: DockItemKind = .item
     var path: String = ""
+    /// Nur bei Links: eigener Name, Symbol (SF Symbol) mit Farbe oder ein eigenes Bild (Dateiname in `icons/`)
+    var title: String?
+    var symbol: String?
+    var colorHex: String?
+    var iconFile: String?
 
     init(path: String) {
         self.path = path
+    }
+
+    static func link(_ address: String, title: String? = nil, symbol: String = "globe", colorHex: String = "#3B82F6") -> DockItem {
+        var item = DockItem(path: address)
+        item.kind = .link
+        item.title = title
+        item.symbol = symbol
+        item.colorHex = colorHex
+        return item
+    }
+
+    /// Eingetippte Adresse in einen öffnbaren Link verwandeln („example.org“ → „https://example.org“)
+    static func normalizeLink(_ raw: String) -> String? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !s.contains(" ") else { return nil }
+        let full = s.contains("://") || s.lowercased().hasPrefix("mailto:") ? s : "https://" + s
+        guard let url = URL(string: full), let scheme = url.scheme, !scheme.isEmpty else { return nil }
+        if scheme == "http" || scheme == "https" {
+            guard let host = url.host, host.contains(".") || host == "localhost" else { return nil }
+        }
+        guard scheme != "file" else { return nil }
+        return full
     }
 
     static func separator() -> DockItem {
@@ -130,22 +158,43 @@ struct DockItem: Codable, Identifiable, Hashable {
         return s
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, path }
+    enum CodingKeys: String, CodingKey { case id, kind, path, title, symbol, colorHex, iconFile }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         kind = try c.decodeIfPresent(DockItemKind.self, forKey: .kind) ?? .item
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex)
+        iconFile = try c.decodeIfPresent(String.self, forKey: .iconFile)
     }
 
     var isSeparator: Bool { kind == .separator }
-    var url: URL { URL(fileURLWithPath: path) }
-    var name: String { isSeparator ? "Trennstrich" : url.deletingPathExtension().lastPathComponent }
-    var exists: Bool { isSeparator || FileManager.default.fileExists(atPath: path) }
-    var isApp: Bool { url.pathExtension == "app" }
+    var isLink: Bool { kind == .link }
+    var url: URL {
+        if isLink { return URL(string: path) ?? URL(string: "about:blank")! }
+        return URL(fileURLWithPath: path)
+    }
+    /// Kurzform der Adresse ohne „https://www.“
+    var linkHost: String {
+        guard isLink else { return "" }
+        if let host = url.host { return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host }
+        return path
+    }
+    var name: String {
+        if isSeparator { return "Trennstrich" }
+        if isLink {
+            let t = (title ?? "").trimmingCharacters(in: .whitespaces)
+            return t.isEmpty ? linkHost : t
+        }
+        return url.deletingPathExtension().lastPathComponent
+    }
+    var exists: Bool { isSeparator || isLink || FileManager.default.fileExists(atPath: path) }
+    var isApp: Bool { !isLink && url.pathExtension == "app" }
     var isFolder: Bool {
-        guard !isSeparator, !isApp else { return false }
+        guard !isSeparator, !isLink, !isApp else { return false }
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }

@@ -194,6 +194,7 @@ struct DockDetailView: View {
     @Binding var dock: DockConfig
     @ObservedObject var store: DockStore
     let controller: DockController
+    @ObservedObject private var links = LinkEditing.shared
 
     var body: some View {
         Form {
@@ -207,6 +208,9 @@ struct DockDetailView: View {
             content
         }
         .formStyle(.grouped)
+        .sheet(item: $links.draft) { draft in
+            LinkEditorView(draft: draft, store: store) { links.draft = nil }
+        }
     }
 
     // 1. Name, Kürzel, Sichtbarkeit
@@ -372,11 +376,17 @@ struct DockDetailView: View {
                             .foregroundStyle(.secondary)
                         Text("Trennstrich").foregroundStyle(.secondary)
                     } else {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: item.path))
+                        Image(nsImage: IconView.icon(for: item))
                             .resizable()
                             .frame(width: 22, height: 22)
                         Text(item.name)
                             .foregroundStyle(item.exists ? Color.primary : Color.secondary)
+                        if item.isLink {
+                            Text(item.title?.isEmpty == false ? item.linkHost : "Link")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Button { links.begin(dockID: dock.id, item: item) } label: { Image(systemName: "pencil") }
+                                .help("Link bearbeiten")
+                        }
                         if item.isFolder {
                             Text("Ordner").font(.caption).foregroundStyle(.secondary)
                         }
@@ -402,11 +412,12 @@ struct DockDetailView: View {
                     let id = dock.id
                     controller.chooseApps(foldersOnly: true) { urls in controller.add(urls: urls, to: id) }
                 }
+                Button("Link hinzufügen …") { links.begin(dockID: dock.id) }
                 if !dock.kind.isCircle {
                     Button("Trennstrich") { dock.items.append(.separator()) }
                 }
             }
-            Text("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen.")
+            Text("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen – Links auch aus der Adresszeile des Browsers.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } header: {
