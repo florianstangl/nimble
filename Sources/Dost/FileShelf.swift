@@ -214,7 +214,8 @@ final class FileShelf: NSObject, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? [.copy, .move, .generic, .link] : []
+        // Auch innerhalb von Dost (Ordnersymbole in Docks); die Ablage selbst lehnt eigene Dateien ab
+        [.copy, .move, .generic, .link]
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
@@ -718,10 +719,47 @@ final class ShelfButton: NSButton {
     @objc private func fire() { handler?() }
 }
 
+// MARK: - Teilen
+
+/// Untermenü „Teilen“ mit den Diensten von macOS (AirDrop, Mail, Nachrichten …).
+/// Der Standard-Menüpunkt von `NSSharingServicePicker` bleibt in Menüs aus schwebenden Fenstern leer –
+/// darum die Dienste selbst auflisten.
+@MainActor
+enum ShareMenu {
+    static func item(for items: [URL]) -> NSMenuItem {
+        let parent = NSMenuItem(title: "Teilen", action: nil, keyEquivalent: "")
+        parent.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
+        let sub = NSMenu()
+        sub.autoenablesItems = false
+        for service in services(for: items) {
+            let entry = ShelfMenuItem(service.title) {
+                NSApp.activate(ignoringOtherApps: true)
+                service.perform(withItems: items)
+            }
+            entry.image = service.image
+            sub.addItem(entry)
+        }
+        if sub.items.isEmpty { sub.addItem(ShelfMenuItem("Kein Dienst verfügbar", enabled: false) {}) }
+        parent.submenu = sub
+        return parent
+    }
+
+    /// Als Menü direkt unter einem Knopf zeigen
+    static func popUp(for items: [URL], below view: NSView) {
+        guard let sub = item(for: items).submenu else { return }
+        sub.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+
+    // Die Liste der Dienste gibt es nur noch über diese (als veraltet markierte, aber funktionierende) Abfrage.
+    private static func services(for items: [URL]) -> [NSSharingService] {
+        NSSharingService.sharingServices(forItems: items)
+    }
+}
+
 // MARK: - Aktionen (Rechtsklick und „⋯“)
 
 /// Menüpunkt mit eigener Aktion
-private final class ShelfMenuItem: NSMenuItem {
+final class ShelfMenuItem: NSMenuItem {
     private var handler: (@MainActor () -> Void)?
 
     convenience init(_ title: String, symbol: String? = nil, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
@@ -747,8 +785,7 @@ extension FileShelf {
 
         // Ansehen und weitergeben
         menu.addItem(ShelfMenuItem("Schnellansicht", symbol: "eye") { [weak self] in self?.quickLook(targets) })
-        let share = NSSharingServicePicker(items: targets).standardShareMenuItem
-        menu.addItem(share)
+        menu.addItem(ShareMenu.item(for: targets))
         menu.addItem(ShelfMenuItem("Im Finder zeigen", symbol: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting(targets)
         })
@@ -815,6 +852,8 @@ extension FileShelf {
         menu.addItem(ShelfMenuItem(many ? "Alle aus der Ablage nehmen" : "Aus der Ablage nehmen", symbol: "xmark") { [weak self] in
             self?.remove(targets)
         })
+        menu.addItem(.separator())
+        menu.addItem(Guide.menuItem("ablage"))
         return menu
     }
 

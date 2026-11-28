@@ -1,0 +1,203 @@
+import SwiftUI
+import AppKit
+
+/// Öffnet die Anleitung (Reiter in den Einstellungen), auf Wunsch gleich an einem Kapitel.
+/// Den Weg dorthin setzt der AppDelegate.
+@MainActor
+enum Guide {
+    static var handler: ((String?) -> Void)?
+
+    static func open(_ section: String? = nil) {
+        handler?(section)
+    }
+
+    /// Menüpunkt „Anleitung …“ für Rechtsklick- und Menüleisten-Menüs
+    static func menuItem(_ section: String? = nil) -> NSMenuItem {
+        let item = ShelfMenuItem("Anleitung …", symbol: "book") { Guide.open(section) }
+        return item
+    }
+}
+
+struct GuideSection: Identifiable {
+    let id: String
+    let title: String
+    let symbol: String
+    let intro: String
+    let points: [(String, String)]
+}
+
+enum GuideContent {
+    static let sections: [GuideSection] = [
+        GuideSection(
+            id: "ueberblick", title: "Überblick", symbol: "sparkles",
+            intro: "Dost lebt in der Menüleiste (Symbol mit dem kleinen Dock) und hilft beim konzentrierten Arbeiten. Alles bleibt auf deinem Mac: kein Konto, kein Tracking, keine Daten im Netz.",
+            points: [
+                ("Module", "Docks, Zwischenablage (mit Ablage für Dateien und Bildschirmfotos) und Systemwerte. Ein- und ausschalten unter Einstellungen → Allgemein."),
+                ("Menüleiste", "Klick auf das Dost-Symbol zeigt alle Docks, die Zwischenablage, die Ablage, „Bildschirmfoto aufnehmen“ und die Einstellungen – mit den Tastenkürzeln rechts daneben."),
+                ("Rechtsklick", "Fast überall gibt es ein Rechtsklick-Menü mit den passenden Aktionen: auf Docks, auf Symbole, auf Einträge der Zwischenablage und auf Dateien in der Ablage. Dort steht auch „Anleitung …“."),
+            ]),
+        GuideSection(
+            id: "docks", title: "Docks", symbol: "dock.rectangle",
+            intro: "Zusätzliche Docks für die Apps, Ordner, Dateien und Links, die du für eine Aufgabe brauchst.",
+            points: [
+                ("Neues Dock", "Menüleiste → „Neues Dock …“ oder Einstellungen → Docks → ＋. „macOS-Dock aufteilen“ (Einstellungen → Allgemein) verteilt die Apps aus dem normalen Dock auf Gruppen."),
+                ("Dock-Arten", "Leiste (immer offen), Klappleiste und Klappkreis (eingeklappt als Knopf oder Stapel, öffnen beim Drüberfahren), Leiste oder Kreis an der Maus (erscheinen per Kürzel direkt am Mauszeiger)."),
+                ("Inhalt", "Apps, Ordner und Dateien aus dem Finder auf das Dock ziehen. Links aus der Adresszeile des Browsers ebenso – oder Rechtsklick → „Link hinzufügen …“, mit frei wählbarem Symbol."),
+                ("Sortieren", "Symbole einfach ziehen, auch in ein anderes Dock. Aus allen Docks herausgezogen und losgelassen, verschwindet ein Symbol."),
+                ("Ordner", "Klick auf ein Ordnersymbol zeigt den Inhalt als Menü. Zieht man Dateien direkt auf ein Ordnersymbol, landen sie in diesem Ordner: auf demselben Laufwerk verschoben, sonst kopiert, mit ⌥ immer kopiert."),
+                ("Verschieben", "Das ganze Dock mit gedrückter ⌘-Taste ziehen (eingeklappte Stapel auch ohne). Ist das macOS-Dock dauerhaft eingeblendet, hält Dost dessen Bereich frei."),
+                ("Sperren", "Menüleiste oder Rechtsklick → „Docks sperren“. Gesperrt lässt sich kein Symbol mehr verschieben, herausziehen, entfernen oder hinzufügen – Ziehen an einem Symbol bewegt einfach das ganze Dock. Ordnersymbole nehmen weiter Dateien auf. Ideal für ein Dock mit deinen Zielordnern für die Ablage."),
+                ("Kürzel", "Jedes Dock kann ein eigenes Tastenkürzel zum Ein- und Ausblenden bekommen, dazu eines für „Alle Docks ein/aus“."),
+                ("Aussehen", "Einstellungen → Docks → „Alle Docks“ legt das gemeinsame Design fest; jedes Dock kann ein eigenes bekommen. Während ein Dock in den Einstellungen gewählt ist, bleibt es aufgeklappt."),
+            ]),
+        GuideSection(
+            id: "zwischenablage", title: "Zwischenablage", symbol: "doc.on.clipboard",
+            intro: "Alles, was du kopierst, landet im Verlauf. Das Fenster zeigt vier Spalten: Pinnwand, Texte, Bilder und Kürzel.",
+            points: [
+                ("Öffnen", "Mit dem Kürzel (Standard ⌃⌥V) oder durch kurzes Antippen von STRG. Ein Klick in eine andere App schließt das Fenster wieder."),
+                ("Suchen und einfügen", "Einfach lostippen sucht. ↑↓ wählt, ← → wechselt die Spalte, ↩ fügt ein, ⌘1 … ⌘0 fügt einen Platz der Pinnwand ein, esc schließt."),
+                ("Text umwandeln", "Rechtsklick auf einen Text → „Text umwandeln“: Zeilenumbrüche entfernen, Leerzeichen bereinigen, GROSS/klein, Satzanfang groß, Tracking aus Links entfernen. Das Ergebnis steht danach oben und ist kopiert."),
+                ("Bilder", "Leertaste zeigt eine große Vorschau. Rechtsklick → Bearbeiten, „Text erkennen und kopieren“ (offline) oder „In die Ablage legen“."),
+                ("Einstellungen", "Das kleine Zahnrad unten rechts im Fenster führt direkt zu den Einstellungen der Zwischenablage, z. B. Schriftgröße, Verlauf und „Nie aufzeichnen“ für Passwort-Apps."),
+            ]),
+        GuideSection(
+            id: "pinnwand", title: "Pinnwand und Textbausteine", symbol: "pin",
+            intro: "Links im Fenster liegen deine festen Einträge – auf bis zu 10 Seiten mit je 10 Plätzen.",
+            points: [
+                ("Seiten", "Reiter anklicken, Ziffernblock oder ⌥1 … ⌥9. Doppelklick auf einen Reiter benennt die Seite um."),
+                ("Neu und bearbeiten", "＋ oder ⌘N legt einen Textbaustein an, ⌘E bearbeitet, ⌘P heftet einen Eintrag aus dem Verlauf an, ⌘⌫ löscht."),
+                ("Sortieren", "Einträge ziehen oder ⌥↑↓ – auch auf einen anderen Seiten-Reiter."),
+                ("#Kürzel", "Gib einem Baustein ein #Kürzel (z. B. #gruss). Tippst du es in irgendeiner App, ersetzt Dost es durch den Text. Braucht die Freigabe „Bedienungshilfen“."),
+            ]),
+        GuideSection(
+            id: "kuerzel", title: "Kürzel und App-Sprünge", symbol: "keyboard",
+            intro: "Die Spalte „Kürzel“ ganz rechts zeigt alle Tastenkürzel auf einen Blick.",
+            points: [
+                ("Zu App springen", "＋ in der Spalte „Kürzel“ → App wählen → Kürzel festlegen. Das Kürzel holt die App nach vorn und setzt den Mauszeiger auf ihr Fenster – auch auf einem zweiten Bildschirm."),
+                ("Mit Maustaste", "Als Kürzel geht auch ⌃, ⌥ oder ⌘ zusammen mit einer Zusatztaste der Maus (z. B. ⌃⌥ + Maus-Vor)."),
+                ("Als Kachel", "Die Spalte lässt sich als schmale Kachel an den Bildschirmrand legen (Einstellungen → Zwischenablage → Kürzel)."),
+            ]),
+        GuideSection(
+            id: "ablage", title: "Ablage für Dateien", symbol: "tray.and.arrow.down",
+            intro: "Ein Zwischenparkplatz für Dateien: ablegen, in Ruhe den Ordner oder die App wechseln, dann ans Ziel ziehen.",
+            points: [
+                ("Öffnen", "Dateien ziehen und dabei die Maus kurz schütteln – oder Menüleiste → „Ablage für Dateien“. Sie erscheint unter dem Menüleistensymbol oder an der Maus (einstellbar)."),
+                ("Herausziehen", "Den Stapel oben ziehen = alle Dateien, eine Zeile ziehen = nur diese. Der Finder entscheidet wie immer: gleiches Laufwerk verschieben, sonst kopieren, ⌥ kopiert."),
+                ("Entfernen", "× am Stapel nimmt die Datei (oder alle) aus der Ablage, × an einer Zeile nur diese. Die Dateien selbst bleiben, wo sie sind."),
+                ("Aktionen", "Rechtsklick auf eine Datei oder ⋯ oben: Vorschau, Teilen (AirDrop, Mail …), Im Finder zeigen, Pfad kopieren, als ZIP packen oder entpacken, Bild bearbeiten, Text erkennen, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern, Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen."),
+                ("Ergebnisse", "Ein Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert. Die Ergebnisse liegen in einem Arbeitsordner, der beim Start von Dost geleert wird – also vorher an ihr Ziel ziehen."),
+                ("Ordner im Dock", "Lege dir deine meistgenutzten Ordner in ein Dock. Dateien aus der Ablage dann einfach auf das passende Ordnersymbol ziehen."),
+            ]),
+        GuideSection(
+            id: "bildschirmfoto", title: "Bildschirmfotos", symbol: "camera.viewfinder",
+            intro: "Dost nimmt selbst Bildschirmfotos auf und übernimmt die von macOS.",
+            points: [
+                ("Aufnehmen", "Kürzel (Standard ⌘⇧2) oder Menüleiste → „Bildschirmfoto aufnehmen“. Bereich mit der Maus aufziehen, Leertaste nimmt ein ganzes Fenster, esc bricht ab."),
+                ("Danach", "Das Bild öffnet sich im Bearbeitungsfenster. „OK“ legt es in die Zwischenablage. Ohne Bearbeiten geht es direkt in die Zwischenablage (einstellbar)."),
+                ("Freigabe", "Beim ersten Mal fragt macOS nach „Bildschirmaufnahme“. Ohne diese Freigabe zeigt das Bild nur den Schreibtisch."),
+                ("macOS-Bildschirmfotos", "Mit ⌘⇧3, ⌘⇧4 oder ⌘⇧5 aufgenommene Bilder erscheinen automatisch unter „Bilder“ in der Zwischenablage (abschaltbar)."),
+            ]),
+        GuideSection(
+            id: "editor", title: "Bildbearbeitung", symbol: "pencil.tip.crop.circle",
+            intro: "Öffnet sich nach einem Bildschirmfoto oder per Rechtsklick → Bearbeiten auf einem Bild. Die Werkzeugleiste von links nach rechts:",
+            points: [
+                ("⊗ Verwerfen", "Schließt ohne zu übernehmen (fragt nach, wenn du schon etwas eingezeichnet hast). Auch esc."),
+                ("Rechteck, Ellipse, Linie, Pfeil", "Mit der Maus aufziehen. Mit ⇧ entstehen Quadrate und Kreise, Linien und Pfeile rasten auf 45° ein. Tasten: R, O, L, A."),
+                ("Textmarker (M)", "Halbtransparent über Text streichen, wie ein Leuchtstift."),
+                ("Verpixeln (P)", "Bereich aufziehen – Namen, Adressen oder Kontonummern werden unkenntlich."),
+                ("Text (T)", "Ins Bild klicken, tippen, ↩ übernimmt, esc bricht ab."),
+                ("Rahmen", "Menü mit Hintergrund (Verläufe, Hellgrau, Weiß, Dunkel oder eigene Farbe) und Abstand (schmal, mittel, breit). Das Bild bekommt runde Ecken und einen weichen Schatten – schön für Präsentationen. „Ohne Rahmen“ schaltet ihn ab."),
+                ("Farbe", "Der Farbkreis öffnet die Farben, „Andere Farbe …“ jede beliebige."),
+                ("Stärke", "Die drei Striche daneben: dünn, mittel, dick (Tasten 1, 2, 3). Gilt für Linien, Formen, Marker und die Textgröße."),
+                ("Rückgängig", "Nimmt die letzte Markierung zurück (auch ⌘Z oder ⌫); ⌘⇧Z stellt sie wieder her."),
+                ("Text erkennen", "Liest den Text im Bild (offline) und kopiert ihn in die Zwischenablage."),
+                ("Anheften", "Das fertige Bild schwebt danach als kleines Fenster über allen anderen Fenstern – praktisch zum Abtippen oder Vergleichen. Verschieben durch Ziehen, Größe am Rand ändern, schließen mit × oder Doppelklick, Rechtsklick → Kopieren."),
+                ("Teilen und Sichern", "Teilen über AirDrop, Mail und Co. Sichern in „Downloads“, auf dem Schreibtisch oder an einem Ort deiner Wahl (⌘S)."),
+                ("OK", "Übernimmt das Bild in die Zwischenablage (↩ oder ⌘C) – es steht dann auch im Verlauf unter „Bilder“."),
+            ]),
+        GuideSection(
+            id: "systemwerte", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
+            intro: "Kleine Anzeige in der Menüleiste: CPU, GPU, Arbeitsspeicher, freier Festplattenspeicher und Akku – jeweils einzeln ein- und ausschaltbar unter Einstellungen → Systemwerte.",
+            points: []),
+        GuideSection(
+            id: "freigaben", title: "Freigaben und Datenschutz", symbol: "lock.shield",
+            intro: "Manche Funktionen brauchen eine Freigabe in Systemeinstellungen → Datenschutz & Sicherheit.",
+            points: [
+                ("Bedienungshilfen", "Für direktes Einfügen, #Kürzel in jeder App, Kürzel mit Maustasten und die Hinweis-Punkte an App-Symbolen."),
+                ("Bildschirmaufnahme", "Für Bildschirmfotos mit Dost."),
+                ("Deine Daten", "Docks, Verlauf und Bilder liegen nur auf deinem Mac (~/Library/Application Support/Dost). Passwort-Apps zeichnet die Zwischenablage nie auf; weitere Apps lassen sich ausschließen."),
+                ("Sichern und Update", "Einstellungen → Allgemein → „Einstellungen sichern …“ bzw. laden. Neue Versionen installierst du über „Update installieren …“ mit der DMG – Dost prüft dabei die Signatur."),
+            ]),
+    ]
+}
+
+struct GuideView: View {
+    @ObservedObject private var sel = SettingsSelection.shared
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Anleitung").font(.title2.weight(.semibold))
+                        Text("Was Dost kann und wie es geht. Kapitel anklicken springt direkt dorthin.")
+                            .foregroundStyle(.secondary)
+                        // Inhaltsverzeichnis
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 6) {
+                            ForEach(GuideContent.sections) { section in
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(section.id, anchor: .top) }
+                                } label: {
+                                    Label(section.title, systemImage: section.symbol)
+                                }
+                                .buttonStyle(.link)
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+                    ForEach(GuideContent.sections) { section in
+                        sectionView(section).id(section.id)
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onAppear { jump(proxy) }
+            .onChange(of: sel.guideSection) { _, _ in jump(proxy) }
+        }
+    }
+
+    private func jump(_ proxy: ScrollViewProxy) {
+        guard let id = sel.guideSection else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            proxy.scrollTo(id, anchor: .top)
+            sel.guideSection = nil
+        }
+    }
+
+    private func sectionView(_ section: GuideSection) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(section.title, systemImage: section.symbol)
+                .font(.title3.weight(.semibold))
+            Text(section.intro)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(point.0).font(.callout.weight(.semibold))
+                    Text(point.1)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, 10)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1).fill(Color.accentColor.opacity(0.5)).frame(width: 2)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.04)))
+    }
+}

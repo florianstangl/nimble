@@ -11,8 +11,10 @@ final class SettingsSelection: ObservableObject {
     static let allDocks = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     @Published var id: UUID?
     @Published var tab: Tab = .general
+    /// Kapitel der Anleitung, zu dem gesprungen werden soll
+    @Published var guideSection: String?
 
-    enum Tab: Hashable { case general, docks, clipboard, system }
+    enum Tab: Hashable { case general, docks, clipboard, system, guide }
 }
 
 struct SettingsView: View {
@@ -41,6 +43,9 @@ struct SettingsView: View {
                         .tabItem { Label("Systemwerte", systemImage: "gauge.with.dots.needle.33percent") }
                         .tag(SettingsSelection.Tab.system)
                 }
+                GuideView()
+                    .tabItem { Label("Anleitung", systemImage: "book") }
+                    .tag(SettingsSelection.Tab.guide)
             }
             .padding(.top, 6)
             Divider()
@@ -158,6 +163,11 @@ struct AllDocksView: View {
                         set: { store.config.toggleAllHotKey = $0 }
                     ), controller: controller)
                 }
+                Toggle("Docks sperren", isOn: $store.config.docksLocked)
+                Text("Gesperrt lassen sich Symbole nicht mehr verschieben, herausziehen, entfernen oder hinzufügen – Ziehen an einem Symbol bewegt einfach das ganze Dock. Ordnersymbole nehmen weiter Dateien auf. Hier in den Einstellungen lässt sich der Inhalt weiter ändern. Auch im Rechtsklick-Menü und in der Menüleiste umschaltbar.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 BadgeSettings(store: store)
             } header: {
                 Text("Für alle Docks")

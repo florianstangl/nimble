@@ -69,6 +69,9 @@ nicht wieder in Dost einbauen.
 - `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
   (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.
 - Ordnersymbole in Docks nehmen Dateien auf (`IconView.folderDrop`), sonst geht ein Drop ans Dock.
+- `AppConfig.docksLocked` sperrt alle Docks (kein Ziehen/Entfernen/Hinzufügen, Ordner nehmen weiter Dateien).
+- `GuideView.swift` – Anleitung (Reiter „Anleitung“, Kapitel in `GuideContent`, Sprung per `Guide.open("kapitel")`).
+  Bei neuen Funktionen die Anleitung mit ergänzen.
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku in der Menüleiste
 - `ModulesView.swift` – Willkommensfenster (Module, „Deine Docks“, Berechtigung) und Reiter „Allgemein“
 - `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),

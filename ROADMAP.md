@@ -107,6 +107,9 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Bildschirmfotos von macOS parken** (v0.38): neue Bildschirmfotos (Merkmal `kMDItemIsScreenCapture`) landen automatisch unter „Bilder“. Bilder aus der Zwischenablage lassen sich in die Ablage legen.
 - [x] **Zwischenablage-Fenster** (v0.38): kleines Zahnrad unten rechts öffnet die Einstellungen; Klick in eine andere App schließt das Fenster.
 - [x] **Ordner im Dock als Ablageziel** (v0.38): Dateien auf ein Ordnersymbol ziehen → verschieben (gleiches Laufwerk) bzw. kopieren (⌥ oder anderes Laufwerk).
+- [x] **Korrekturen nach dem ersten Test** (v0.39): Ablage → Ordner im Dock klappt jetzt auch (vorher ließ die Ablage nur Ziehen in andere Apps zu); „Teilen“ in der Ablage und im Editor listet die Dienste selbst auf; Strichstärke richtet sich nach der Anzeige und hat eigene Knöpfe (1/2/3); Rahmen mit wählbarem Hintergrund (Verläufe, Grau, Weiß, Dunkel, eigene Farbe) und Abstand; Anheften setzt das Bild als schwebendes Fenster an seine Stelle und schließt den Editor, mit sichtbarem ×.
+- [x] **Docks sperren** (v0.39): Menüleiste, Rechtsklick oder Einstellungen. Gesperrt lässt sich nichts verschieben, herausziehen, entfernen oder hinzufügen; Ziehen an einem Symbol bewegt das Dock; Ordnersymbole nehmen weiter Dateien auf.
+- [x] **Anleitung** (v0.39): eigener Reiter in den Einstellungen mit Kapiteln; „Anleitung …“ in der Menüleiste, im Rechtsklick-Menü der Docks, der Zwischenablage und der Ablage sowie „?“ im Bildeditor.
 
 ## Nächste Schritte
 

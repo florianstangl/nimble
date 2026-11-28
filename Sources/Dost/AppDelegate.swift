@@ -39,6 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.openSettings = { [weak self] in self?.openSettings(tab: .docks) }
         controller.afterSync = { [weak self] in self?.syncExtras() }
         clipboard.openSettings = { [weak self] in self?.openSettings(tab: .clipboard) }
+        Guide.handler = { [weak self] section in
+            SettingsSelection.shared.guideSection = section
+            self?.openSettings(tab: .guide)
+        }
         clipboard.putFilesInShelf = { [weak self] urls in
             guard let self else { return }
             self.shelf.show(byShake: false)
@@ -89,6 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !store.config.docks.isEmpty {
                 _ = item("Alle Docks ein/aus", #selector(toggleAll(_:)), combo: store.config.toggleAllHotKey)
             }
+            if !store.config.docks.isEmpty {
+                let lock = item("Docks sperren", #selector(toggleDockLock(_:)), state: store.config.docksLocked)
+                lock.image = NSImage(systemSymbolName: store.config.docksLocked ? "lock.fill" : "lock.open", accessibilityDescription: nil)
+            }
             _ = item("Neues Dock …", #selector(newDock(_:)))
         }
         if mods.clipboard {
@@ -108,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = NSMenuItem(title: "Einstellungen …", action: #selector(openSettingsFromMenu(_:)), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
+        menu.addItem(Guide.menuItem())
         _ = item("Update installieren …", #selector(installUpdate(_:)))
         let version = NSMenuItem(title: "Dost \(Updater.currentVersion)", action: nil, keyEquivalent: "")
         version.isEnabled = false
@@ -170,6 +179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleAll(_ sender: NSMenuItem) {
         controller.toggleAll(temporary: false)
+    }
+
+    @objc private func toggleDockLock(_ sender: NSMenuItem) {
+        store.config.docksLocked.toggle()
     }
 
     @objc private func newDock(_ sender: NSMenuItem) {

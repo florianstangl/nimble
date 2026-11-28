@@ -172,15 +172,19 @@ enum MarkRenderer {
         return CIContext().createCGImage(output, from: input.extent)
     }
 
-    /// Rahmen-Hintergrund (sanfter Verlauf)
-    static func drawBackdrop(in rect: CGRect) {
-        let top = NSColor(hex: "#7AA2F7") ?? .systemBlue
-        let bottom = NSColor(hex: "#B48EF0") ?? .systemPurple
-        NSGradient(starting: top, ending: bottom)?.draw(in: rect, angle: -60)
+    /// Rahmen-Hintergrund: eine Farbe = einfarbig, zwei = Verlauf
+    static func drawBackdrop(in rect: CGRect, colors: [NSColor]) {
+        if colors.count >= 2, let gradient = NSGradient(colors: colors) {
+            gradient.draw(in: rect, angle: -60)
+        } else {
+            (colors.first ?? .white).setFill()
+            rect.fill()
+        }
     }
 
     /// Fertiges Bild: Original + Markierungen (+ Rahmen). Größe in Pixeln, DPI wie das Original.
-    static func export(base: CGImage, marks: [Mark], pixelated: CGImage?, framed: Bool, pointsPerPixel: CGFloat) -> NSBitmapImageRep? {
+    static func export(base: CGImage, marks: [Mark], pixelated: CGImage?, framed: Bool, backdrop: [NSColor],
+                       padFactor: CGFloat = 0.07, pointsPerPixel: CGFloat) -> NSBitmapImageRep? {
         let w = base.width, h = base.height
         let size = CGSize(width: w, height: h)
         guard let flat = bitmap(width: w, height: h, draw: {
@@ -189,11 +193,11 @@ enum MarkRenderer {
         }) else { return nil }
         var result = flat
         if framed, let flatImage = flat.cgImage {
-            let pad = Int((CGFloat(max(w, h)) * 0.06).rounded())
+            let pad = Int((CGFloat(max(w, h)) * padFactor).rounded())
             let ow = w + 2 * pad, oh = h + 2 * pad
             let pxPerPt = 1 / max(pointsPerPixel, 0.01)
             guard let framedRep = bitmap(width: ow, height: oh, draw: {
-                drawBackdrop(in: CGRect(x: 0, y: 0, width: ow, height: oh))
+                drawBackdrop(in: CGRect(x: 0, y: 0, width: ow, height: oh), colors: backdrop)
                 drawFramed(flatImage, in: CGRect(x: pad, y: pad, width: w, height: h), pxPerPt: pxPerPt)
             }) else { return nil }
             result = framedRep
@@ -243,6 +247,55 @@ extension NSColor {
     }
 }
 
+// MARK: - Rahmen-Hintergründe
+
+@MainActor
+enum EditorBackdrop {
+    struct Preset {
+        let name: String
+        let hex: [String]
+        var colors: [NSColor] { hex.compactMap { NSColor(hex: $0) } }
+    }
+
+    static let presets: [Preset] = [
+        Preset(name: "Blau–Lila (Verlauf)", hex: ["#7AA2F7", "#B48EF0"]),
+        Preset(name: "Sonnenuntergang (Verlauf)", hex: ["#FF9A62", "#F25C7A"]),
+        Preset(name: "Mint (Verlauf)", hex: ["#5EE7C1", "#3B9DDB"]),
+        Preset(name: "Hellgrau", hex: ["#E9ECEF"]),
+        Preset(name: "Weiß", hex: ["#FFFFFF"]),
+        Preset(name: "Dunkel", hex: ["#1F2329"]),
+    ]
+
+    static let padFactors: [CGFloat] = [0.035, 0.07, 0.12]
+
+    static var saved: [NSColor] {
+        get {
+            let hex = UserDefaults.standard.stringArray(forKey: "editor.backdrop") ?? presets[0].hex
+            let colors = hex.compactMap { NSColor(hex: $0) }
+            return colors.isEmpty ? presets[0].colors : colors
+        }
+        set { UserDefaults.standard.set(newValue.map(\.hexString), forKey: "editor.backdrop") }
+    }
+
+    static var savedPadding: Int {
+        get { UserDefaults.standard.object(forKey: "editor.padding") as? Int ?? 1 }
+        set { UserDefaults.standard.set(newValue, forKey: "editor.padding") }
+    }
+
+    static func swatch(_ colors: [NSColor]) -> NSImage {
+        NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
+            let path = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4)
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            MarkRenderer.drawBackdrop(in: r, colors: colors)
+            NSGraphicsContext.restoreGraphicsState()
+            NSColor.labelColor.withAlphaComponent(0.3).setStroke()
+            path.stroke()
+            return true
+        }
+    }
+}
+
 // MARK: - Zeichenfläche
 
 @MainActor
@@ -261,6 +314,12 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
     var color: NSColor = NSColor(hex: "#FF3B30") ?? .systemRed
     var widthLevel = 1                       // 0 dünn, 1 mittel, 2 dick
     var framed = false { didSet { needsLayout = true; needsDisplay = true; onChange?() } }
+    /// Hintergrund und Abstand des Rahmens (zuletzt gewählte Werte bleiben gespeichert)
+    var backdrop: [NSColor] = EditorBackdrop.saved { didSet { EditorBackdrop.saved = backdrop; needsDisplay = true; onChange?() } }
+    var paddingLevel: Int = EditorBackdrop.savedPadding {
+        didSet { EditorBackdrop.savedPadding = paddingLevel; needsLayout = true; needsDisplay = true; onChange?() }
+    }
+    var padFactor: CGFloat { EditorBackdrop.padFactors[min(max(paddingLevel, 0), 2)] }
     var onChange: (() -> Void)?
 
     private var imageRect = CGRect.zero      // wo das Bild im Fenster steht
@@ -281,8 +340,10 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
     var imagePixelSize: CGSize { CGSize(width: base.width, height: base.height) }
     private var pxPerPt: CGFloat { 1 / max(pointsPerPixel, 0.01) }
 
-    var strokeWidth: CGFloat { [2.0, 4.0, 7.0][widthLevel] * pxPerPt }
-    var fontSize: CGFloat { [15.0, 21.0, 30.0][widthLevel] * pxPerPt }
+    /// Stärke und Schriftgröße so, wie man sie im Fenster sieht (Punkte), umgerechnet in Bildpixel –
+    /// sonst wären Striche auf großen, verkleinert angezeigten Bildern kaum zu sehen
+    var strokeWidth: CGFloat { [3.0, 6.0, 10.0][widthLevel] / max(scale, 0.01) }
+    var fontSize: CGFloat { [16.0, 24.0, 36.0][widthLevel] / max(scale, 0.01) }
 
     var hasChanges: Bool { !marks.isEmpty || framed }
 
@@ -291,7 +352,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let w = CGFloat(base.width), h = CGFloat(base.height)
-        let pad = framed ? (max(w, h) * 0.06).rounded() : 0
+        let pad = framed ? (max(w, h) * padFactor).rounded() : 0
         let outer = CGSize(width: w + 2 * pad, height: h + 2 * pad)
         let avail = bounds.insetBy(dx: 16, dy: 16)
         // nie größer als 1:1 in Punkten
@@ -318,7 +379,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
         bounds.fill()
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         if framed {
-            MarkRenderer.drawBackdrop(in: outerRect)
+            MarkRenderer.drawBackdrop(in: outerRect, colors: backdrop)
             // Bild mit Markierungen als Ebene, damit die runden Ecken auch die Markierungen beschneiden
             NSGraphicsContext.saveGraphicsState()
             let radius = 10 * scale * pxPerPt
@@ -475,7 +536,14 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
         endTextEditing(commit: true)
         let needsPixels = marks.contains { $0.tool == .pixelate }
         if needsPixels && pixelated == nil { pixelated = MarkRenderer.pixelate(base) }
-        return MarkRenderer.export(base: base, marks: marks, pixelated: pixelated, framed: framed, pointsPerPixel: pointsPerPixel)
+        return MarkRenderer.export(base: base, marks: marks, pixelated: pixelated, framed: framed, backdrop: backdrop,
+                                   padFactor: padFactor, pointsPerPixel: pointsPerPixel)
+    }
+
+    /// Wo das Bild (mit Rahmen) gerade auf dem Bildschirm steht – dort erscheint das angeheftete Bild
+    func shownRectOnScreen() -> NSRect? {
+        guard let window else { return nil }
+        return window.convertToScreen(convert(framed ? outerRect : imageRect, to: nil))
     }
 }
 
@@ -487,9 +555,13 @@ final class EditorToolButton: NSButton {
     var isActive = false { didSet { updateLook() } }
 
     convenience init(symbol: String, help: String, action: @escaping () -> Void) {
+        self.init(image: NSImage(systemSymbolName: symbol, accessibilityDescription: help)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular)), help: help, action: action)
+    }
+
+    convenience init(image: NSImage?, help: String, action: @escaping () -> Void) {
         self.init(frame: NSRect(x: 0, y: 0, width: 30, height: 28))
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+        self.image = image
         imagePosition = .imageOnly
         isBordered = false
         toolTip = help
@@ -521,6 +593,9 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
     let canvas: EditorCanvas
     private var toolButtons: [EditTool: EditorToolButton] = [:]
     private var frameButton: EditorToolButton?
+    private var widthButtons: [EditorToolButton] = []
+    private enum ColorTarget { case stroke, backdrop }
+    private var colorTarget = ColorTarget.stroke
     private var colorButton: NSButton?
     private let toast = NSTextField(labelWithString: "")
     private var toastTask: Task<Void, Never>?
@@ -592,10 +667,9 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
             toolButtons[tool] = b
             bar.addArrangedSubview(b)
         }
-        let frame = EditorToolButton(symbol: "photo.artframe", help: "Rahmen mit Hintergrund") { [weak self] in
-            guard let self else { return }
-            self.canvas.framed.toggle()
-        }
+        let frame = EditorToolButton(symbol: "photo.artframe", help: "Rahmen: Hintergrund und Abstand wählen") { }
+        frame.target = self
+        frame.action = #selector(showFrameMenu(_:))
         frameButton = frame
         bar.addArrangedSubview(frame)
         bar.addArrangedSubview(divider())
@@ -603,17 +677,24 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         let color = NSButton(frame: NSRect(x: 0, y: 0, width: 30, height: 28))
         color.isBordered = false
         color.imagePosition = .imageOnly
-        color.toolTip = "Farbe und Stärke"
+        color.toolTip = "Farbe"
         color.target = self
         color.action = #selector(showStyleMenu(_:))
         color.translatesAutoresizingMaskIntoConstraints = false
         color.widthAnchor.constraint(equalToConstant: 30).isActive = true
         colorButton = color
         bar.addArrangedSubview(color)
+        for level in 0..<3 {
+            let b = EditorToolButton(image: Self.widthIcon(level), help: ["Dünn (1)", "Mittel (2)", "Dick (3)"][level]) { [weak self] in
+                self?.setWidth(level)
+            }
+            widthButtons.append(b)
+            bar.addArrangedSubview(b)
+        }
         bar.addArrangedSubview(EditorToolButton(symbol: "arrow.uturn.backward", help: "Rückgängig (⌘Z)") { [weak self] in self?.canvas.undo() })
         bar.addArrangedSubview(divider())
         bar.addArrangedSubview(EditorToolButton(symbol: "text.viewfinder", help: "Text erkennen und kopieren") { [weak self] in self?.recognizeText() })
-        bar.addArrangedSubview(EditorToolButton(symbol: "pin", help: "Als Fenster anheften (bleibt im Vordergrund)") { [weak self] in self?.pin() })
+        bar.addArrangedSubview(EditorToolButton(symbol: "pin", help: "Anheften: Das Bild schwebt als kleines Fenster über allen anderen (z. B. zum Abtippen oder Vergleichen). Verschieben durch Ziehen, schließen mit × oder Doppelklick.") { [weak self] in self?.pin() })
         let share = EditorToolButton(symbol: "square.and.arrow.up", help: "Teilen") { }
         share.target = self
         share.action = #selector(shareImage(_:))
@@ -624,6 +705,7 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         bar.addArrangedSubview(save)
         bar.addArrangedSubview(divider())
 
+        bar.addArrangedSubview(EditorToolButton(symbol: "questionmark.circle", help: "Anleitung") { Guide.open("editor") })
         let ok = NSButton(title: "OK", target: self, action: #selector(confirm))
         ok.bezelStyle = .rounded
         ok.keyEquivalent = "\r"
@@ -668,7 +750,8 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
     private func updateButtons() {
         for (tool, b) in toolButtons { b.isActive = tool == canvas.tool }
         frameButton?.isActive = canvas.framed
-        colorButton?.image = Self.swatch(canvas.color, level: canvas.widthLevel)
+        colorButton?.image = Self.swatch(canvas.color, level: 1)
+        for (i, b) in widthButtons.enumerated() { b.isActive = i == canvas.widthLevel }
     }
 
     private static func swatch(_ color: NSColor, level: Int) -> NSImage {
@@ -701,13 +784,9 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        for (i, name) in ["Dünn", "Mittel", "Dick"].enumerated() {
-            let item = NSMenuItem(title: name, action: #selector(pickWidth(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = i
-            item.state = canvas.widthLevel == i ? .on : .off
-            menu.addItem(item)
-        }
+        let other = NSMenuItem(title: "Andere Farbe …", action: #selector(pickOtherColor), keyEquivalent: "")
+        other.target = self
+        menu.addItem(other)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
@@ -716,8 +795,109 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         updateButtons()
     }
 
-    @objc private func pickWidth(_ sender: NSMenuItem) {
-        canvas.widthLevel = sender.tag
+    private func setWidth(_ level: Int) {
+        canvas.widthLevel = level
+        updateButtons()
+    }
+
+    /// Strich in drei Stärken als Symbol
+    private static func widthIcon(_ level: Int) -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: 3, y: r.midY))
+            path.line(to: NSPoint(x: r.width - 3, y: r.midY))
+            path.lineWidth = [1.5, 3, 5.5][level]
+            path.lineCapStyle = .round
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    @objc private func pickOtherColor() {
+        colorTarget = .stroke
+        showColorPanel(canvas.color)
+    }
+
+    private func showColorPanel(_ color: NSColor) {
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = false
+        panel.color = color
+        panel.setTarget(self)
+        panel.setAction(#selector(colorPanelChanged(_:)))
+        panel.level = .floating
+        panel.orderFront(nil)
+    }
+
+    @objc private func colorPanelChanged(_ sender: NSColorPanel) {
+        switch colorTarget {
+        case .stroke: canvas.color = sender.color
+        case .backdrop:
+            canvas.backdrop = [sender.color]
+            canvas.framed = true
+        }
+        updateButtons()
+    }
+
+    // MARK: Rahmen
+
+    @objc private func showFrameMenu(_ sender: NSButton) {
+        let menu = NSMenu()
+        let off = NSMenuItem(title: "Ohne Rahmen", action: #selector(frameOff), keyEquivalent: "")
+        off.target = self
+        off.state = canvas.framed ? .off : .on
+        menu.addItem(off)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem.sectionHeader(title: "Hintergrund"))
+        let current = canvas.backdrop.map(\.hexString)
+        for (i, preset) in EditorBackdrop.presets.enumerated() {
+            let item = NSMenuItem(title: preset.name, action: #selector(pickBackdrop(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+            item.image = EditorBackdrop.swatch(preset.colors)
+            item.state = canvas.framed && preset.colors.map(\.hexString) == current ? .on : .off
+            menu.addItem(item)
+        }
+        let custom = NSMenuItem(title: "Eigene Farbe …", action: #selector(pickBackdropColor), keyEquivalent: "")
+        custom.target = self
+        if canvas.backdrop.count == 1, !EditorBackdrop.presets.contains(where: { $0.colors.map(\.hexString) == current }) {
+            custom.image = EditorBackdrop.swatch(canvas.backdrop)
+            custom.state = canvas.framed ? .on : .off
+        }
+        menu.addItem(custom)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem.sectionHeader(title: "Abstand"))
+        for (i, name) in ["Schmal", "Mittel", "Breit"].enumerated() {
+            let item = NSMenuItem(title: name, action: #selector(pickPadding(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i
+            item.state = canvas.paddingLevel == i ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func frameOff() {
+        canvas.framed = false
+        updateButtons()
+    }
+
+    @objc private func pickBackdrop(_ sender: NSMenuItem) {
+        canvas.backdrop = EditorBackdrop.presets[sender.tag].colors
+        canvas.framed = true
+        updateButtons()
+    }
+
+    @objc private func pickBackdropColor() {
+        colorTarget = .backdrop
+        showColorPanel(canvas.backdrop.first ?? .white)
+    }
+
+    @objc private func pickPadding(_ sender: NSMenuItem) {
+        canvas.paddingLevel = sender.tag
+        canvas.framed = true
         updateButtons()
     }
 
@@ -736,6 +916,7 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         if event.keyCode == 53 { cancel(); return }                 // esc
         if event.keyCode == 51 || event.keyCode == 117 { canvas.undo(); return }   // ⌫ entfernt die letzte Markierung
         if !cmd, let tool = EditTool.allCases.first(where: { $0.key == chars }) { select(tool); return }
+        if !cmd, let n = Int(chars), (1...3).contains(n) { setWidth(n - 1); return }
         super.keyDown(with: event)
     }
 
@@ -813,11 +994,15 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         }
     }
 
-    private func pin() {
+    /// Bild als schwebendes Fenster genau dort anheften, wo es gerade zu sehen ist; der Editor schließt sich
+    func pin() {
         guard let rep = canvas.render() else { return }
         let image = NSImage(size: rep.size)
         image.addRepresentation(rep)
-        PinnedImageWindow.show(image, near: frame)
+        let rect = canvas.shownRectOnScreen()
+        finished = true
+        close()
+        PinnedImageWindow.show(image, at: rect)
     }
 
     /// Fertiges Bild als Datei im Arbeitsordner (zum Teilen)
@@ -897,10 +1082,13 @@ final class PinnedImageWindow: NSPanel {
     private static var pinned: [PinnedImageWindow] = []
     private let image: NSImage
 
-    static func show(_ image: NSImage, near rect: NSRect) {
+    static func show(_ image: NSImage, at rect: NSRect?) {
         let w = PinnedImageWindow(image: image)
-        let size = w.frame.size
-        w.setFrameOrigin(NSPoint(x: rect.minX + 30, y: rect.maxY - size.height - 60))
+        if let rect, rect.width > 20 {
+            w.setFrame(rect, display: true)
+        } else {
+            w.center()
+        }
         w.orderFrontRegardless()
         pinned.append(w)
     }
@@ -932,8 +1120,18 @@ final class PinnedImageWindow: NSPanel {
             pb.clearContents()
             pb.writeObjects([self.image])
         }
-        view.toolTip = "Angeheftet · Doppelklick schließt · Rechtsklick für mehr"
+        view.toolTip = "Angeheftet · Ziehen verschiebt · Doppelklick oder × schließt · Rechtsklick für mehr"
         contentView = view
+        // Sichtbarer Schließen-Knopf oben rechts
+        let close = ShelfButton(symbol: "xmark.circle.fill", help: "Angeheftetes Bild schließen") { [weak self] in self?.closePin() }
+        close.contentTintColor = .white
+        close.wantsLayer = true
+        close.layer?.shadowOpacity = 0.6
+        close.layer?.shadowRadius = 2
+        close.layer?.shadowOffset = .zero
+        close.frame = NSRect(x: size.width - 24, y: size.height - 24, width: 18, height: 18)
+        close.autoresizingMask = [.minXMargin, .minYMargin]
+        view.addSubview(close)
     }
 
     override var canBecomeKey: Bool { true }

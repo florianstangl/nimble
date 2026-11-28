@@ -621,12 +621,14 @@ struct AppConfig: Codable {
     var modules = ModulesConfig()
     var welcomeShown = false
     var clipboard = ClipboardConfig()
+    /// Docks gesperrt: Symbole lassen sich nicht ziehen, entfernen oder hinzufügen; Ordner nehmen weiter Dateien auf
+    var docksLocked = false
 
     init(docks: [DockConfig] = []) {
         self.docks = docks
     }
 
-    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, welcomeShown, clipboard }
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, welcomeShown, clipboard, docksLocked }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -639,6 +641,7 @@ struct AppConfig: Codable {
         modules = try c.decodeIfPresent(ModulesConfig.self, forKey: .modules) ?? ModulesConfig()
         welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
         clipboard = try c.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? ClipboardConfig()
+        docksLocked = try c.decodeIfPresent(Bool.self, forKey: .docksLocked) ?? false
         if c.contains(.toggleAllHotKey) {
             toggleAllHotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .toggleAllHotKey)
         } else {
@@ -658,6 +661,7 @@ struct AppConfig: Codable {
         try c.encode(loginItemOffered, forKey: .loginItemOffered)
         try c.encode(modules, forKey: .modules)
         try c.encode(welcomeShown, forKey: .welcomeShown)
+        try c.encode(docksLocked, forKey: .docksLocked)
         try c.encode(clipboard, forKey: .clipboard)
     }
 }

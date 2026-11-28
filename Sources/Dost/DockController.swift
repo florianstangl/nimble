@@ -978,8 +978,9 @@ final class DockController: NSObject {
             menu.addItem(mi)
         }
 
+        let locked = store.config.docksLocked
         let others = store.config.docks.filter { $0.id != dockID }
-        if !others.isEmpty {
+        if !locked && !others.isEmpty {
             let sub = NSMenu()
             for other in others {
                 let mi = NSMenuItem(title: other.name, action: #selector(moveItemToDock(_:)), keyEquivalent: "")
@@ -991,20 +992,26 @@ final class DockController: NSObject {
             parent.submenu = sub
             menu.addItem(parent)
         }
-        menu.addItem(.separator())
-        add("Trennstrich dahinter einfügen", #selector(insertSeparatorAfter(_:)))
+        if !locked {
+            menu.addItem(.separator())
+            add("Trennstrich dahinter einfügen", #selector(insertSeparatorAfter(_:)))
+        }
         if item.isLink {
             add("Link bearbeiten …", #selector(editLink(_:)))
         } else if !item.isSeparator {
             add("Im Finder zeigen", #selector(revealItem(_:)))
         }
+        if !locked {
+            menu.addItem(.separator())
+            add(item.isSeparator ? "Trennstrich entfernen" : "Aus Dock entfernen", #selector(removeItem(_:)))
+        }
         menu.addItem(.separator())
-        add(item.isSeparator ? "Trennstrich entfernen" : "Aus Dock entfernen", #selector(removeItem(_:)))
-        menu.addItem(.separator())
+        menu.addItem(lockItem())
         let settings = NSMenuItem(title: "Dock-Einstellungen …", action: #selector(showSettingsForItem(_:)), keyEquivalent: "")
         settings.target = self
         settings.representedObject = ref
         menu.addItem(settings)
+        menu.addItem(Guide.menuItem("docks"))
         return menu
     }
 
@@ -1018,7 +1025,9 @@ final class DockController: NSObject {
             menu.addItem(mi)
         }
         let dock = store.index(of: dockID).map { store.config.docks[$0] }
+        let locked = store.config.docksLocked
 
+        if !locked {
         add("App hinzufügen …", #selector(addViaPanel(_:)))
 
         let folderSub = NSMenu()
@@ -1049,11 +1058,14 @@ final class DockController: NSObject {
         add("Link hinzufügen …", #selector(addLink(_:)))
         add("Trennstrich hinzufügen", #selector(appendSeparator(_:)))
         menu.addItem(.separator())
+        }
+        menu.addItem(lockItem())
         if let dock, !dock.kind.isCircle { add("Ausrichtung wechseln", #selector(toggleOrientation(_:))) }
         add("Immer im Vordergrund", #selector(toggleLevel(_:)), state: dock?.level == .front)
         menu.addItem(.separator())
         add("Dock ausblenden", #selector(hideDock(_:)))
         add("Einstellungen …", #selector(showSettings(_:)))
+        menu.addItem(Guide.menuItem("docks"))
         return menu
     }
 
@@ -1136,6 +1148,19 @@ final class DockController: NSObject {
             store.config.docks[i].visible = false
         }
         sync()
+    }
+
+    /// „Docks sperren“ – gilt für alle Docks
+    private func lockItem() -> NSMenuItem {
+        let mi = NSMenuItem(title: "Docks sperren", action: #selector(toggleLock(_:)), keyEquivalent: "")
+        mi.target = self
+        mi.state = store.config.docksLocked ? .on : .off
+        mi.image = NSImage(systemSymbolName: store.config.docksLocked ? "lock.fill" : "lock.open", accessibilityDescription: nil)
+        return mi
+    }
+
+    @objc func toggleLock(_ sender: Any?) {
+        store.config.docksLocked.toggle()
     }
 
     @objc private func editLink(_ sender: NSMenuItem) {

@@ -273,6 +273,11 @@ final class DockContainerView: NSView {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // Gesperrt: nichts einfügen (Ordnersymbole nehmen Dateien selbst an)
+        if DockStore.shared.config.docksLocked {
+            indicator.isHidden = true
+            return []
+        }
         let isInternal = sender.draggingSource is IconView
         guard isInternal || !fileURLs(from: sender).isEmpty else { return [] }
         let point = convert(sender.draggingLocation, from: nil)
@@ -296,6 +301,7 @@ final class DockContainerView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         indicator.isHidden = true
+        if DockStore.shared.config.docksLocked { return false }
         let index = insertionIndex(at: convert(sender.draggingLocation, from: nil))
         if let source = sender.draggingSource as? IconView, let item = source.item {
             source.droppedOnDock = true
@@ -500,7 +506,9 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
         // Zusammengeklappt oder mit gedrückter ⌘-Taste: das ganze Dock verschieben
         // macOS zieht das Fenster selbst. Eigenes Verschieben bricht ab, sobald das Dock beim
         // Speichern der Position neu aufgebaut wird und dieses Symbol nicht mehr im Fenster hängt.
-        if collapsedMode || event.modifierFlags.contains(.command) || movingWindow {
+        // Gesperrte Docks: Ziehen an einem Symbol bewegt immer das ganze Dock, nie das Symbol
+        let locked = DockStore.shared.config.docksLocked
+        if collapsedMode || locked || event.modifierFlags.contains(.command) || movingWindow {
             guard !movingWindow, let start = mouseDownPoint else { return }
             let p = event.locationInWindow
             guard hypot(p.x - start.x, p.y - start.y) >= 3 else { return }

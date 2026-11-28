@@ -743,6 +743,11 @@ struct ClipListView: View {
         Button("Entfernen") {
             if store.isPinned(item.id) { store.delete(item.id); model.rebuild() } else { model.remove(item, in: c) }
         }
+        Divider()
+        Button("Anleitung …") {
+            model.onCloseWindow?()
+            Guide.open("zwischenablage")
+        }
     }
 
     private var footer: some View {
