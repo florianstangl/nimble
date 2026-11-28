@@ -83,6 +83,8 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 - [x] **Maustasten in Kürzeln** (v0.30): ⌃, ⌥, ⇧ oder ⌘ plus eine Zusatztaste der Maus (Mausrad-Klick, Zurück, Vor, weitere) – für App-Sprünge, Docks und die Zwischenablage. Der Klick wird dabei verschluckt (kein „Zurück“ im Browser). Braucht „Bedienungshilfen“.
 
+- [x] **Docks bis an den unteren Rand** (v0.31): Ruhende Docks dürfen wieder bis an den echten Bildschirmrand (auch über das macOS-Dock). Die Begrenzung auf den sichtbaren Bereich galt bei jedem Neuaufbau und hielt seit dem Ziehen durch macOS (v0.26) das Dock fest.
+
 ## Nächste Schritte
 
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen

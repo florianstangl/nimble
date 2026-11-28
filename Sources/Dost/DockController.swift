@@ -302,8 +302,8 @@ final class DockController: NSObject {
         let collapsedSize = fan.layout(for: collapsedArrangement(dock)).size
         var topLeft: NSPoint
         if let x = dock.originX, let y = dock.originY,
-           NSScreen.screens.contains(where: { $0.visibleFrame.intersects(NSRect(x: x, y: y - collapsedSize.height,
-                                                                                 width: collapsedSize.width, height: collapsedSize.height)) }) {
+           NSScreen.screens.contains(where: { $0.frame.intersects(NSRect(x: x, y: y - collapsedSize.height,
+                                                                          width: collapsedSize.width, height: collapsedSize.height)) }) {
             topLeft = NSPoint(x: x, y: y)
         } else {
             topLeft = defaultTopLeft(for: panel, index: store.index(of: dock.id) ?? 0)
@@ -380,8 +380,12 @@ final class DockController: NSObject {
             }
             frame = NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height)
         }
-        if let screen = NSScreen.screens.first(where: { $0.visibleFrame.intersects(collapsedFrame) }) ?? NSScreen.main {
-            let vf = screen.visibleFrame
+        if let screen = NSScreen.screens.first(where: { $0.frame.intersects(collapsedFrame) }) ?? NSScreen.main {
+            // Ruhend (eingeklappt oder feste Leiste) darf ein Dock bis an den echten Bildschirmrand, auch über
+            // das macOS-Dock. Nur Aufgefächertes bleibt im sichtbaren Bereich, damit nichts darunter verschwindet.
+            // Wichtig: Diese Begrenzung greift bei jedem Neuaufbau, also auch mitten im Ziehen.
+            let resting = dock.collapse == .never || arrangement == collapsedArrangement(dock)
+            let vf = resting ? screen.frame : screen.visibleFrame
             frame.origin.x = min(max(frame.origin.x, vf.minX), vf.maxX - frame.width)
             frame.origin.y = min(max(frame.origin.y, vf.minY), vf.maxY - frame.height)
         }
@@ -608,15 +612,15 @@ final class DockController: NSObject {
         // Die gespeicherte Position bleibt erhalten, damit es beim Wiederanschließen zurückkommt.
         let rect = NSRect(x: target.x, y: target.y - panel.frame.height,
                           width: panel.frame.width, height: panel.frame.height)
-        if !NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) {
+        if !NSScreen.screens.contains(where: { $0.frame.intersects(rect) }) {
             target = defaultTopLeft(for: panel, index: index)
         }
-        // Ragt das Dock über den Bildschirmrand (z. B. beim Auffächern), vorübergehend hineinschieben
+        // Ragt das Dock über den Bildschirmrand, vorübergehend hineinschieben (bis an den echten Rand)
         let w = panel.frame.width, h = panel.frame.height
         if let screen = NSScreen.screens.first(where: {
-            $0.visibleFrame.intersects(NSRect(x: target.x, y: target.y - h, width: w, height: h))
+            $0.frame.intersects(NSRect(x: target.x, y: target.y - h, width: w, height: h))
         }) {
-            let vf = screen.visibleFrame
+            let vf = screen.frame
             target.x = min(max(target.x, vf.minX), vf.maxX - w)
             target.y = min(max(target.y, vf.minY + h), vf.maxY)
         }
