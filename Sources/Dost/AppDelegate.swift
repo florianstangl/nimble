@@ -12,6 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var appearanceObservation: NSKeyValueObservation?
     private lazy var menuStats = MenuBarStats(store: store)
     private lazy var clipboard = ClipboardController(dockStore: store)
+    private lazy var shelf: FileShelf = {
+        let shelf = FileShelf(store: store)
+        shelf.menuBarAnchor = { [weak self] in self?.statusItem?.button?.window?.frame }
+        return shelf
+    }()
     private var welcomeWindow: NSWindow?
     private var editingWatch: Set<AnyCancellable> = []
 
@@ -83,6 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if mods.clipboard {
             menu.addItem(.sectionHeader(title: "Zwischenablage"))
             _ = item("Zwischenablage öffnen", #selector(openClipboard(_:)), combo: store.config.clipboard.hotKey)
+            let count = shelf.urls.count
+            _ = item(count > 0 ? "Ablage für Dateien (\(count))" : "Ablage für Dateien", #selector(toggleShelf(_:)),
+                     state: shelf.isVisible)
         }
         if mods.system {
             menu.addItem(.sectionHeader(title: "Systemwerte"))
@@ -134,6 +142,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.async { [weak self] in self?.clipboard.open() }
     }
 
+    @objc private func toggleShelf(_ sender: NSMenuItem) {
+        DispatchQueue.main.async { [weak self] in self?.shelf.toggle() }
+    }
+
+    func showShelf() { shelf.show(byShake: false) }
+
     @objc private func toggleMenuStats(_ sender: NSMenuItem) {
         store.config.stats.menuBar.toggle()
     }
@@ -160,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func syncExtras() {
         menuStats.sync()
         clipboard.sync()
+        shelf.sync()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

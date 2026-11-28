@@ -439,6 +439,28 @@ struct AppJump: Codable, Identifiable, Equatable {
     }
 }
 
+/// Ablage für Dateien: Dateien beim Ziehen kurz parken und später woanders hinziehen
+struct ShelfConfig: Codable, Equatable {
+    enum Position: String, Codable, CaseIterable { case menuBar, mouse }
+    var shake: Bool = true                 // Schütteln der Maus beim Ziehen öffnet die Ablage
+    var position: Position = .menuBar      // unter dem Menüleistensymbol oder an der Maus
+    var removeAfterDrop: Bool = true       // von einer anderen App angenommene Dateien verlassen die Ablage
+    var closeAfterDrop: Bool = false       // Ablage schließt, sobald ein Ziel die Dateien annimmt
+    var clearOnClose: Bool = false         // Schließen-Taste leert die Ablage
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ShelfConfig()
+        shake = try c.decodeIfPresent(Bool.self, forKey: .shake) ?? d.shake
+        position = (try? c.decodeIfPresent(Position.self, forKey: .position)) ?? d.position
+        removeAfterDrop = try c.decodeIfPresent(Bool.self, forKey: .removeAfterDrop) ?? d.removeAfterDrop
+        closeAfterDrop = try c.decodeIfPresent(Bool.self, forKey: .closeAfterDrop) ?? d.closeAfterDrop
+        clearOnClose = try c.decodeIfPresent(Bool.self, forKey: .clearOnClose) ?? d.clearOnClose
+    }
+}
+
 struct ClipboardConfig: Codable {
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, keyLabel: "V")
     var controlTap: Bool = true            // STRG kurz antippen öffnet das Fenster
@@ -454,6 +476,7 @@ struct ClipboardConfig: Codable {
     var tileX: Double?                     // Position der Kachel (linke obere Ecke)
     var tileY: Double?
     var fontScale: Double = 1.0            // Schriftgröße im Fenster und in der Kachel (0,8 … 1,6)
+    var shelf = ShelfConfig()              // Ablage für Dateien
     var excludedApps: [String] = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
         "com.apple.keychainaccess", "com.apple.Passwords"
@@ -461,7 +484,7 @@ struct ClipboardConfig: Codable {
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY, fontScale }
+    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY, fontScale, shelf }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -485,6 +508,7 @@ struct ClipboardConfig: Codable {
         tileX = try c.decodeIfPresent(Double.self, forKey: .tileX)
         tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
         fontScale = min(max(try c.decodeIfPresent(Double.self, forKey: .fontScale) ?? 1.0, 0.8), 1.6)
+        shelf = (try? c.decodeIfPresent(ShelfConfig.self, forKey: .shelf)) ?? ShelfConfig()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -503,6 +527,7 @@ struct ClipboardConfig: Codable {
         try c.encode(shortcutTile, forKey: .shortcutTile)
         try c.encodeIfPresent(tileX, forKey: .tileX)
         try c.encode(fontScale, forKey: .fontScale)
+        try c.encode(shelf, forKey: .shelf)
         try c.encodeIfPresent(tileY, forKey: .tileY)
     }
 }

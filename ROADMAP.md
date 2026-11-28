@@ -89,6 +89,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 - [x] **Schnickschnack raus** (v0.33): Systemkachel, Systemkonsole und Bewegungszähler entfernt. Dost konzentriert sich auf Docks, Zwischenablage und die Systemwerte in der Menüleiste (inkl. freiem Festplattenspeicher). Die entfernten Teile leben als eigene App „Puls“ im Ordner `Vibe-Coding/Puls` weiter (eigene CLAUDE.md und ANLEITUNG.md, übernimmt die Bewegungs-Statistik).
 - [x] **Schriftgröße der Zwischenablage einstellbar** (v0.34): Regler 80–160 % im Reiter Zwischenablage. Gilt für alle Texte im Fenster, das Suchfeld und die Kachel „Kürzel“ (die Kachel wird entsprechend breiter).
+- [x] **Ablage für Dateien** (v0.35): Dateien ziehen und dabei die Maus schütteln öffnet eine Ablage (unter dem Menüleistensymbol oder an der Maus). Dateien dort parken und später an ihr Ziel ziehen. Nur Verweise, nichts wird kopiert. Einstellungen: Position, nach dem Ablegen entfernen/schließen, beim Schließen leeren. ⚠️ Schütteln über fremde Apps noch nicht am echten Mac getestet. Offen: Finder-Auswahl per Kürzel in die Ablage, Ablage am Bildschirmrand.
 
 ## Nächste Schritte
 

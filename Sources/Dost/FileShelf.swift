@@ -1,0 +1,518 @@
+import AppKit
+
+// MARK: - Schütteln erkennen
+
+/// Erkennt ein kurzes Hin-und-her der Maus: mehrere Richtungswechsel mit genug Ausschlag in kurzer Zeit.
+/// Langsames Hin- und Herziehen oder Zittern zählt nicht.
+struct ShakeDetector {
+    static let minSwing: CGFloat = 30        // so weit muss die Maus je Ausschlag laufen (Punkte)
+    static let window: TimeInterval = 0.7    // in dieser Zeit …
+    static let neededTurns = 3               // … so viele Richtungswechsel
+
+    private var extreme: CGFloat?
+    private var direction: CGFloat = 0
+    private var turns: [TimeInterval] = []
+
+    mutating func reset() {
+        extreme = nil
+        direction = 0
+        turns = []
+    }
+
+    /// true, sobald ein Schütteln erkannt ist (danach beginnt die Zählung neu)
+    mutating func add(x: CGFloat, at t: TimeInterval) -> Bool {
+        guard let e = extreme else { extreme = x; return false }
+        let delta = x - e
+        if direction == 0 {
+            if abs(delta) >= Self.minSwing {
+                direction = delta > 0 ? 1 : -1
+                extreme = x
+            }
+            return false
+        }
+        if delta * direction > 0 { extreme = x; return false }    // weiter in dieselbe Richtung
+        guard abs(delta) >= Self.minSwing else { return false }   // kleines Zittern
+        direction = -direction
+        extreme = x
+        turns.append(t)
+        turns.removeAll { t - $0 > Self.window }
+        guard turns.count >= Self.neededTurns else { return false }
+        turns.removeAll()
+        return true
+    }
+}
+
+// MARK: - Ablage
+
+/// Ablage für Dateien: Wer Dateien zieht und dabei die Maus schüttelt, bekommt eine kleine Ablage
+/// (unter dem Menüleistensymbol oder an der Maus). Dort parken die Dateien, bis man sie woanders hinzieht.
+/// Die Ablage merkt sich nur, wo die Dateien liegen – kopiert wird nichts. Ob das Ziel verschiebt oder
+/// kopiert, entscheidet wie immer der Finder (gleiches Laufwerk: verschieben, ⌥: kopieren).
+@MainActor
+final class FileShelf: NSObject, NSDraggingSource {
+    static let width: CGFloat = 240
+
+    private let store: DockStore
+    /// Rahmen des Dost-Symbols in der Menüleiste (Bildschirmkoordinaten)
+    var menuBarAnchor: (@MainActor () -> NSRect?)?
+
+    private var monitor: Any?
+    private(set) var panel: NSPanel?
+    private var dropView: ShelfDropView?
+    private var stack: NSStackView?
+    private(set) var urls: [URL] = []
+    private var shownByShake = false
+    private var shake = ShakeDetector()
+    private var dragBaseline = 0          // changeCount der Zieh-Zwischenablage beim letzten Loslassen
+    private var checkedCount = -1
+    private var checkedHasFiles = false
+    private var outgoing: [URL] = []
+
+    private var cfg: ShelfConfig { store.config.clipboard.shelf }
+
+    init(store: DockStore) {
+        self.store = store
+        super.init()
+    }
+
+    // MARK: Ein/aus
+
+    func sync() {
+        let moduleOn = store.config.modules.clipboard
+        let watch = moduleOn && cfg.shake
+        if watch, monitor == nil {
+            dragBaseline = NSPasteboard(name: .drag).changeCount
+            // Mausereignisse anderer Apps mitlesen – braucht keine Berechtigung
+            monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
+                let up = event.type == .leftMouseUp
+                MainActor.assumeIsolated { self?.mouse(up: up) }
+            }
+        } else if !watch, let m = monitor {
+            NSEvent.removeMonitor(m)
+            monitor = nil
+        }
+        if !moduleOn { hide(clear: true) }
+    }
+
+    private func mouse(up: Bool) {
+        let pb = NSPasteboard(name: .drag)
+        if up {
+            dragBaseline = pb.changeCount
+            shake.reset()
+            // Geschüttelt, aber nichts abgelegt → wieder weg
+            if shownByShake && urls.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.shownByShake, self.urls.isEmpty else { return }
+                        self.hide(clear: false)
+                    }
+                }
+            }
+            return
+        }
+        guard panel?.isVisible != true else { return }
+        let count = pb.changeCount
+        guard count != dragBaseline else { return }          // gerade wird nichts Neues gezogen
+        if count != checkedCount {
+            checkedCount = count
+            checkedHasFiles = pb.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        }
+        guard checkedHasFiles else { return }
+        if shake.add(x: NSEvent.mouseLocation.x, at: ProcessInfo.processInfo.systemUptime) {
+            show(byShake: true)
+        }
+    }
+
+    // MARK: Zeigen und schließen
+
+    var isVisible: Bool { panel?.isVisible == true }
+
+    func toggle() {
+        if isVisible { hide(clear: cfg.clearOnClose) } else { show(byShake: false) }
+    }
+
+    func show(byShake: Bool) {
+        if panel == nil { makePanel() }
+        guard let panel else { return }
+        if !panel.isVisible {
+            shownByShake = byShake
+            rebuild()
+            place(panel)
+        } else if !byShake {
+            shownByShake = false
+        }
+        panel.orderFrontRegardless()
+    }
+
+    private func place(_ panel: NSPanel) {
+        let size = panel.frame.size
+        var origin: NSPoint
+        if cfg.position == .menuBar, let anchor = menuBarAnchor?(), anchor.width > 0 {
+            origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.minY - 6 - size.height)
+        } else {
+            let m = NSEvent.mouseLocation
+            origin = NSPoint(x: m.x - size.width / 2, y: m.y - size.height / 2)
+        }
+        let probe = NSPoint(x: origin.x + size.width / 2, y: origin.y + size.height)
+        if let vf = (NSScreen.screens.first { NSMouseInRect(probe, $0.frame, false) } ?? NSScreen.main)?.visibleFrame {
+            origin.x = min(max(origin.x, vf.minX + 8), vf.maxX - size.width - 8)
+            origin.y = min(max(origin.y, vf.minY + 8), vf.maxY - size.height - 6)
+        }
+        panel.setFrameOrigin(origin)
+    }
+
+    func hide(clear: Bool) {
+        if clear { urls = [] }
+        shownByShake = false
+        panel?.orderOut(nil)
+    }
+
+    // MARK: Inhalt
+
+    func add(_ new: [URL]) {
+        let known = Set(urls.map { $0.standardizedFileURL.path })
+        urls += new.filter { !known.contains($0.standardizedFileURL.path) }
+        shownByShake = false
+        rebuild()
+    }
+
+    func remove(_ gone: [URL]) {
+        let paths = Set(gone.map { $0.standardizedFileURL.path })
+        urls.removeAll { paths.contains($0.standardizedFileURL.path) }
+        if urls.isEmpty { hide(clear: true) } else { rebuild() }
+    }
+
+    // MARK: Herausziehen
+
+    private func beginDrag(_ list: [URL], from view: NSView, event: NSEvent) {
+        guard !list.isEmpty else { return }
+        outgoing = list
+        let p = view.convert(event.locationInWindow, from: nil)
+        let items: [NSDraggingItem] = list.enumerated().map { i, url in
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+            let icon = NSWorkspace.shared.icon(forFile: url.path)
+            let off = CGFloat(min(i, 4)) * 4
+            item.setDraggingFrame(NSRect(x: p.x - 24 + off, y: p.y - 24 - off, width: 48, height: 48), contents: icon)
+            return item
+        }
+        let session = view.beginDraggingSession(with: items, event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = true
+        session.draggingFormation = .pile
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? [.copy, .move, .generic, .link] : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        // Eigene Ziehvorgänge sieht der globale Monitor nicht – Stand hier nachziehen
+        dragBaseline = NSPasteboard(name: .drag).changeCount
+        shake.reset()
+        let done = outgoing
+        outgoing = []
+        guard operation != [] else { return }
+        // Verschoben: die Datei liegt nicht mehr am alten Ort → in jedem Fall raus
+        let moved = done.filter { !FileManager.default.fileExists(atPath: $0.path) }
+        if cfg.removeAfterDrop { remove(done) } else if !moved.isEmpty { remove(moved) }
+        if cfg.closeAfterDrop { hide(clear: cfg.clearOnClose) }
+    }
+
+    fileprivate func received(_ new: [URL]) {
+        dragBaseline = NSPasteboard(name: .drag).changeCount
+        shake.reset()
+        add(new)
+    }
+
+    // MARK: Fenster
+
+    private func makePanel() {
+        let panel = ShelfPanel(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 140),
+                               styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = .floating
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.hasShadow = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.isMovableByWindowBackground = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+
+        let drop = ShelfDropView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 140))
+        drop.autoresizingMask = [.width, .height]
+        drop.onDrop = { [weak self] urls in self?.received(urls) }
+        drop.isOwnDrag = { [weak self] info in (info.draggingSource as AnyObject?) === self }
+
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        drop.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: drop.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: drop.leadingAnchor),
+            stack.widthAnchor.constraint(equalToConstant: Self.width),
+        ])
+        panel.contentView = drop
+        self.panel = panel
+        self.dropView = drop
+        self.stack = stack
+    }
+
+    private func rebuild() {
+        guard let panel, let stack else { return }
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let inner = Self.width - 20
+
+        // Kopfzeile: Titel und Schließen
+        let titleText = urls.isEmpty ? "Ablage" : (urls.count == 1 ? "Ablage · 1 Datei" : "Ablage · \(urls.count) Dateien")
+        let title = Self.label(titleText, size: 11, weight: .semibold, color: .secondaryLabelColor)
+        let close = ShelfButton(symbol: "xmark.circle.fill",
+                                help: cfg.clearOnClose ? "Ablage leeren und schließen" : "Ablage schließen (Inhalt bleibt)") { [weak self] in
+            guard let self else { return }
+            self.hide(clear: self.cfg.clearOnClose)
+        }
+        let header = NSStackView(views: [title, NSView(), close])
+        header.orientation = .horizontal
+        header.widthAnchor.constraint(equalToConstant: inner).isActive = true
+        stack.addArrangedSubview(header)
+
+        if urls.isEmpty {
+            let hint = ShelfHintView(text: "Dateien hier ablegen")
+            hint.widthAnchor.constraint(equalToConstant: inner).isActive = true
+            hint.heightAnchor.constraint(equalToConstant: 76).isActive = true
+            stack.addArrangedSubview(hint)
+        } else {
+            let pile = ShelfPileView(urls: urls, width: inner)
+            pile.onDrag = { [weak self, weak pile] event in
+                guard let self, let pile else { return }
+                self.beginDrag(self.urls, from: pile, event: event)
+            }
+            stack.addArrangedSubview(pile)
+            if urls.count > 1 {
+                for url in urls.prefix(8) {
+                    let row = ShelfRowView(url: url, width: inner) { [weak self] in self?.remove([url]) }
+                    row.onDrag = { [weak self, weak row] event in
+                        guard let self, let row else { return }
+                        self.beginDrag([url], from: row, event: event)
+                    }
+                    stack.addArrangedSubview(row)
+                }
+                if urls.count > 8 {
+                    stack.addArrangedSubview(Self.label("+ \(urls.count - 8) weitere", size: 11, weight: .regular,
+                                                        color: .tertiaryLabelColor))
+                }
+            }
+        }
+        stack.layoutSubtreeIfNeeded()
+        let h = ceil(stack.fittingSize.height)
+        let top = panel.frame.maxY
+        panel.setFrame(NSRect(x: panel.frame.minX, y: top - h, width: Self.width, height: h), display: true)
+    }
+
+    static func label(_ text: String, size: CGFloat, weight: NSFont.Weight, color: NSColor) -> NSTextField {
+        let l = NSTextField(labelWithString: text)
+        l.font = .systemFont(ofSize: size, weight: weight)
+        l.textColor = color
+        l.lineBreakMode = .byTruncatingMiddle
+        l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return l
+    }
+
+    static func roundedMask(radius: CGFloat) -> NSImage {
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
+    }
+}
+
+// MARK: - Bausteine
+
+private final class ShelfPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Hintergrund der Ablage, nimmt Dateien an
+final class ShelfDropView: NSVisualEffectView {
+    var onDrop: (@MainActor ([URL]) -> Void)?
+    var isOwnDrag: (@MainActor (NSDraggingInfo) -> Bool)?
+    private var highlighted = false { didSet { updateBorder() } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        material = .popover
+        blendingMode = .behindWindow
+        state = .active
+        maskImage = FileShelf.roundedMask(radius: 14)
+        wantsLayer = true
+        registerForDraggedTypes([.fileURL])
+        let border = CALayer()
+        border.name = "border"
+        layer?.addSublayer(border)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        updateBorder()
+    }
+
+    private func updateBorder() {
+        guard let border = layer?.sublayers?.first(where: { $0.name == "border" }) else { return }
+        border.frame = bounds.insetBy(dx: 1, dy: 1)
+        border.cornerRadius = 13
+        border.borderWidth = highlighted ? 2 : 0
+        border.borderColor = NSColor.controlAccentColor.cgColor
+    }
+
+    private func accepts(_ info: NSDraggingInfo) -> Bool {
+        if isOwnDrag?(info) == true { return false }
+        return info.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard accepts(sender) else { return [] }
+        highlighted = true
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        accepts(sender) ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { highlighted = false }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        highlighted = false
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                         options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else { return false }
+        onDrop?(urls)
+        return true
+    }
+}
+
+/// Fläche, aus der man Dateien herauszieht
+class ShelfDragView: NSView {
+    var onDrag: (@MainActor (NSEvent) -> Void)?
+    private var downPoint: NSPoint?
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) { downPoint = event.locationInWindow }
+    override func mouseUp(with event: NSEvent) { downPoint = nil }
+    override func mouseDragged(with event: NSEvent) {
+        guard let a = downPoint else { return }
+        let b = event.locationInWindow
+        guard hypot(b.x - a.x, b.y - a.y) > 3 else { return }
+        downPoint = nil
+        onDrag?(event)
+    }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+}
+
+/// Stapel mit bis zu drei Symbolen – zieht alle Dateien auf einmal
+final class ShelfPileView: ShelfDragView {
+    init(urls: [URL], width: CGFloat) {
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 60))
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: width).isActive = true
+        heightAnchor.constraint(equalToConstant: 60).isActive = true
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.06).cgColor
+
+        let shown = Array(urls.prefix(3))
+        for (i, url) in shown.enumerated().reversed() {
+            let iv = NSImageView(frame: NSRect(x: 8 + CGFloat(i) * 10, y: 8 - CGFloat(i) * 1.5, width: 44, height: 44))
+            iv.image = NSWorkspace.shared.icon(forFile: url.path)
+            iv.imageScaling = .scaleProportionallyUpOrDown
+            addSubview(iv)
+        }
+        let textX = 8 + CGFloat(shown.count - 1) * 10 + 52
+        let name = urls.count == 1 ? FileManager.default.displayName(atPath: urls[0].path) : "Alle \(urls.count) Dateien"
+        let title = FileShelf.label(name, size: 12.5, weight: .medium, color: .labelColor)
+        title.frame = NSRect(x: textX, y: 31, width: width - textX - 8, height: 17)
+        addSubview(title)
+        let sub = FileShelf.label("Zum Ziel ziehen", size: 11, weight: .regular, color: .secondaryLabelColor)
+        sub.frame = NSRect(x: textX, y: 13, width: width - textX - 8, height: 15)
+        addSubview(sub)
+        toolTip = urls.map(\.path).joined(separator: "\n")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Eine Datei: Symbol, Name, Entfernen
+final class ShelfRowView: ShelfDragView {
+    init(url: URL, width: CGFloat, onRemove: @escaping @MainActor () -> Void) {
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 22))
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: width).isActive = true
+        heightAnchor.constraint(equalToConstant: 22).isActive = true
+        let iv = NSImageView(frame: NSRect(x: 4, y: 3, width: 16, height: 16))
+        iv.image = NSWorkspace.shared.icon(forFile: url.path)
+        addSubview(iv)
+        let name = FileShelf.label(FileManager.default.displayName(atPath: url.path), size: 12, weight: .regular, color: .labelColor)
+        name.frame = NSRect(x: 26, y: 3, width: width - 26 - 24, height: 16)
+        addSubview(name)
+        let remove = ShelfButton(symbol: "xmark", help: "Aus der Ablage nehmen (Datei bleibt, wo sie ist)", action: onRemove)
+        remove.frame = NSRect(x: width - 20, y: 3, width: 16, height: 16)
+        addSubview(remove)
+        toolTip = url.path
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Gestrichelte Fläche, solange die Ablage leer ist
+final class ShelfHintView: NSView {
+    init(text: String) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        let label = FileShelf.label(text, size: 12, weight: .medium, color: .secondaryLabelColor)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10)
+        path.setLineDash([5, 4], count: 2, phase: 0)
+        path.lineWidth = 1.5
+        NSColor.tertiaryLabelColor.setStroke()
+        path.stroke()
+    }
+}
+
+final class ShelfButton: NSButton {
+    private var handler: (@MainActor () -> Void)?
+
+    convenience init(symbol: String, help: String, action: @escaping @MainActor () -> Void) {
+        self.init(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)
+        imagePosition = .imageOnly
+        isBordered = false
+        contentTintColor = .tertiaryLabelColor
+        toolTip = help
+        handler = action
+        target = self
+        self.action = #selector(fire)
+    }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    @objc private func fire() { handler?() }
+}

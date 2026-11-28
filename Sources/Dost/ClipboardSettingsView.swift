@@ -67,6 +67,34 @@ struct ClipboardSettingsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            Text("Ablage für Dateien").font(.headline).padding(.top, 6)
+            Toggle("Durch Schütteln der Maus beim Ziehen öffnen", isOn: $store.config.clipboard.shelf.shake)
+            Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen, kopiert wird nichts. Am Ziel entscheidet der Finder wie immer: auf demselben Laufwerk verschieben, auf ein anderes kopieren, mit ⌥ immer kopieren. Öffnen geht auch über das Dost-Menü.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Picker("Position", selection: $store.config.clipboard.shelf.position) {
+                Text("Unter dem Menüleistensymbol").tag(ShelfConfig.Position.menuBar)
+                Text("An der Maus").tag(ShelfConfig.Position.mouse)
+            }
+            .frame(maxWidth: 380)
+            Toggle("Dateien nach dem Ablegen entfernen", isOn: $store.config.clipboard.shelf.removeAfterDrop)
+            Text("Was eine andere App annimmt, verlässt die Ablage. Ausschalten, um Dateien an mehrere Ziele zu ziehen. Verschobene Dateien gehen immer raus.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Nach dem Ablegen in einer anderen App schließen", isOn: $store.config.clipboard.shelf.closeAfterDrop)
+            Toggle("Beim Schließen leeren", isOn: $store.config.clipboard.shelf.clearOnClose)
+            Text("Sonst bleibt der Inhalt erhalten und ist beim nächsten Öffnen wieder da (bis Dost beendet wird).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                (NSApp.delegate as? AppDelegate)?.showShelf()
+            } label: {
+                Label("Jetzt öffnen", systemImage: "tray.and.arrow.down")
+            }
+
             Text("Einfügen").font(.headline).padding(.top, 6)
             Toggle("Ausgewählten Eintrag direkt in die vorherige App einfügen", isOn: $store.config.clipboard.pasteDirectly)
             Toggle("#Kürzel in jeder App sofort durch den Text ersetzen", isOn: $store.config.clipboard.expandAbbreviations)
