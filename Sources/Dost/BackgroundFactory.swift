@@ -1,6 +1,6 @@
 import AppKit
 
-/// Baut den Hintergrund (Glas, Milchglas, einfarbig …) für Docks und die Systemkachel.
+/// Baut den Hintergrund (Glas, Milchglas, einfarbig …) für Docks.
 @MainActor
 enum DockBackgroundFactory {
     static func make(style dock: DockStyle, size: NSSize) -> NSView {
@@ -85,26 +85,4 @@ enum DockBackgroundFactory {
         return image
     }
 
-}
-
-/// Leicht abdunkelnde bzw. aufhellende Fläche hinter Text in Kacheln.
-/// Sorgt dafür, dass Schrift im hellen wie im dunklen Modus und auf jedem Hintergrundbild lesbar bleibt.
-/// Passt sich beim Umschalten zwischen Hell und Dunkel automatisch an.
-final class ScrimView: NSView {
-    var cornerRadius: CGFloat = 18
-
-    override var isOpaque: Bool { false }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let color = dark ? NSColor.black.withAlphaComponent(0.30) : NSColor.white.withAlphaComponent(0.55)
-        color.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).fill()
-    }
 }

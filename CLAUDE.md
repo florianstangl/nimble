@@ -1,7 +1,9 @@
 # Dost – Hinweise für Claude Code
 
-Menüleisten-App für macOS (Apple Silicon, ab macOS 14): Zusatz-Docks, Zwischenablage mit #Kürzeln,
-Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commit-Texte).
+Menüleisten-App für macOS (Apple Silicon, ab macOS 14) für konzentriertes Arbeiten: Zusatz-Docks,
+Zwischenablage mit #Kürzeln und App-Sprüngen, Systemwerte in der Menüleiste. Alles auf Deutsch.
+Systemkachel, Systemkonsole und Bewegungszähler sind seit 0.33 in der eigenen App „Puls“ (`../../Puls`) –
+nicht wieder in Dost einbauen.
 
 ## Abweichungen von den Vibecoding-Grundregeln
 - Native macOS-App (Swift/SwiftUI) statt Single-File-HTML; Daten in `~/Library/Application Support/Dost`
@@ -13,7 +15,6 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
 
 ## Farbpalette
 - Oberfläche: Systemfarben und Akzentfarbe des Macs (hell/dunkel automatisch).
-- Systemkonsole: Grün `#38E07A` (Standard), Blau `#59B3FF`, Gelb `#FFD43B`, Fehler in Systemrot.
 - Dock-Knopf (eingeklappt): Standard `#3B82F6`, pro Dock änderbar. DMG-Fenster: Blau `#007AFF` auf Weiß.
 
 ## Bauen
@@ -56,8 +57,7 @@ Systemwerte, Bewegungszähler. Alles auf Deutsch (Oberfläche, Kommentare, Commi
   auch als Kachel am Rand) mit den App-Sprüngen (`AppJump` in `ClipboardConfig`, Sprung in `AppJumper.swift`).
   Kürzel mit Maustaste (`HotKeyCombo.mouseButton`) fängt `MouseHotKeys.swift` per Event-Tap ab, Carbon nur Tasten.
   Dost hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern reicht `ClipboardController.handleKey` selbst weiter.
-- `MenuBarStats`, `StatsTile`, `ConsoleWindow`, `SystemStats` – Modul Systemwerte (Konsole nur Anzeige, bewusst kein Terminal)
-- `InputTracker`, `TrackerView`, `MotionTile` – Modul Bewegung
+- `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku in der Menüleiste
 - `ModulesView.swift` – Willkommensfenster (Module, „Deine Docks“, Berechtigung) und Reiter „Allgemein“
 - `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),
   je Gruppe eine Dock-Art. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.

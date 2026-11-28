@@ -9,12 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var controller = DockController(store: store)
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
-    private var trackerWindow: NSWindow?
     private var appearanceObservation: NSKeyValueObservation?
     private lazy var menuStats = MenuBarStats(store: store)
-    private lazy var statsTile = StatsTileController(store: store)
-    private lazy var motionTile = MotionTileController(store: store)
-    private let console = ConsoleWindowController()
     private lazy var clipboard = ClipboardController(dockStore: store)
     private var welcomeWindow: NSWindow?
     private var editingWatch: Set<AnyCancellable> = []
@@ -37,10 +33,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         controller.openSettings = { [weak self] in self?.openSettings(tab: .docks) }
         controller.afterSync = { [weak self] in self?.syncExtras() }
-        AppActions.shared.openConsole = { [weak self] in self?.console.show() }
-        AppActions.shared.openTracker = { [weak self] in self?.openTracker() }
-        menuStats.onOpenConsole = { [weak self] in self?.console.show() }
-        menuStats.onOpenTracker = { [weak self] in self?.openTracker() }
         setupStatusItem()
         controller.start()
         // Hell/Dunkel umgeschaltet → Docks und Kacheln neu aufbauen
@@ -95,13 +87,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if mods.system {
             menu.addItem(.sectionHeader(title: "Systemwerte"))
             _ = item("In der Menüleiste", #selector(toggleMenuStats(_:)), state: store.config.stats.menuBar)
-            _ = item("Systemkachel", #selector(toggleTile(_:)), state: store.config.stats.tileVisible)
-            _ = item("Systemkonsole …", #selector(openConsoleFromMenu(_:)))
-        }
-        if mods.motion {
-            menu.addItem(.sectionHeader(title: "Bewegung"))
-            _ = item("Bewegungskachel", #selector(toggleMotionTile(_:)), state: store.config.tracker.tileVisible)
-            _ = item("Bewegungs-Statistik …", #selector(openTrackerFromMenu(_:)))
         }
 
         menu.addItem(.separator())
@@ -149,28 +134,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.async { [weak self] in self?.clipboard.open() }
     }
 
-    @objc private func toggleTile(_ sender: NSMenuItem) {
-        store.config.stats.tileVisible.toggle()
-    }
-
-    @objc private func openConsoleFromMenu(_ sender: NSMenuItem) {
-        console.show()
-    }
-
-    @objc private func openTrackerFromMenu(_ sender: NSMenuItem) {
-        openTracker()
-    }
-
     @objc private func toggleMenuStats(_ sender: NSMenuItem) {
         store.config.stats.menuBar.toggle()
     }
 
     @objc private func installUpdate(_ sender: NSMenuItem) {
         Updater.chooseAndInstall()
-    }
-
-    @objc private func toggleMotionTile(_ sender: NSMenuItem) {
-        store.config.tracker.tileVisible.toggle()
     }
 
     @objc private func toggleAll(_ sender: NSMenuItem) {
@@ -186,38 +155,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openSettings()
     }
 
-    // MARK: Systemwerte, Kachel, Zähler
+    // MARK: Systemwerte in der Menüleiste, Zwischenablage
 
     private func syncExtras() {
         menuStats.sync()
-        statsTile.sync()
-        motionTile.sync()
         clipboard.sync()
-        InputTracker.shared.configure(enabled: store.config.modules.motion && store.config.tracker.enabled,
-                                      countKeys: store.config.tracker.countKeys)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         guard didStart else { return }
         controller.hideTemporaryDocks()
-        InputTracker.shared.saveIfNeeded()
         ClipboardStore.shared.save()
         store.save()
-    }
-
-    func openTracker() {
-        if trackerWindow == nil {
-            let host = NSHostingController(rootView: TrackerView(store: store))
-            let window = NSWindow(contentViewController: host)
-            window.title = "Dost – Bewegungs-Statistik"
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 820, height: 560))
-            window.isReleasedWhenClosed = false
-            window.center()
-            trackerWindow = window
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        trackerWindow?.makeKeyAndOrderFront(nil)
     }
 
     // MARK: Willkommen / Module

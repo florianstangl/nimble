@@ -12,7 +12,7 @@ final class SettingsSelection: ObservableObject {
     @Published var id: UUID?
     @Published var tab: Tab = .general
 
-    enum Tab: Hashable { case general, docks, clipboard, system, motion }
+    enum Tab: Hashable { case general, docks, clipboard, system }
 }
 
 struct SettingsView: View {
@@ -40,11 +40,6 @@ struct SettingsView: View {
                     SystemSettingsView(store: store)
                         .tabItem { Label("Systemwerte", systemImage: "gauge.with.dots.needle.33percent") }
                         .tag(SettingsSelection.Tab.system)
-                }
-                if store.config.modules.motion {
-                    MotionSettingsView(store: store)
-                        .tabItem { Label("Bewegung", systemImage: "computermouse") }
-                        .tag(SettingsSelection.Tab.motion)
                 }
             }
             .padding(.top, 6)
@@ -663,15 +658,6 @@ extension HotKeyCombo {
     }
 }
 
-// MARK: - Gemeinsame Aktionen (Fenster öffnen)
-
-@MainActor
-final class AppActions {
-    static let shared = AppActions()
-    var openConsole: (@MainActor () -> Void)?
-    var openTracker: (@MainActor () -> Void)?
-}
-
 // MARK: - Reiter „Systemwerte“
 
 struct SystemSettingsView: View {
@@ -693,60 +679,15 @@ struct SystemSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Section("Systemkachel") {
-                Toggle("Systemkachel anzeigen", isOn: $store.config.stats.tileVisible)
-                Picker("Ebene", selection: $store.config.stats.tileLevel) {
-                    ForEach(DockLevel.allCases) { Text($0.label).tag($0) }
-                }
-                Text("Zeigt die Systemwerte animiert auf dem Bildschirm, im gemeinsamen Design der Docks. Verschieben: am Rand anfassen und ziehen.")
+            Section {
+                Text("Systemkachel, Systemkonsole und Bewegungszähler sind ab Dost 0.33 in die eigene App „Puls“ umgezogen. Dost bleibt beim konzentrierten Arbeiten.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-            Section("Systemkonsole") {
-                Text("Zeigt live das Systemprotokoll, die Prozesse mit der meisten Last und die offenen Netzwerkverbindungen – also das, was im Hintergrund wirklich passiert.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Bunt (sonst einfarbig grün)", isOn: $store.config.stats.consoleColorful)
-                SliderRow(title: "Tempo des Protokolls", value: $store.config.stats.consoleSpeed, range: 2...40, step: 1, unit: "Zeilen/s")
-                Button("Systemkonsole öffnen …") { AppActions.shared.openConsole?() }
             }
         }
         .formStyle(.grouped)
     }
 }
-
-// MARK: - Reiter „Bewegung“
-
-struct MotionSettingsView: View {
-    @ObservedObject var store: DockStore
-
-    var body: some View {
-        Form {
-            Section("Zähler") {
-                Toggle("Klicks, Scrollen und Mausweg zählen", isOn: $store.config.tracker.enabled)
-                Toggle("Auch Tastenanschläge zählen", isOn: $store.config.tracker.countKeys)
-                    .disabled(!store.config.tracker.enabled)
-                Text("Gezählt wird nur die Anzahl, nie der Inhalt. Für Tastenanschläge in anderen Apps braucht Dost die Berechtigung „Bedienungshilfen“.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Auswertung") {
-                Toggle("Bewegungskachel mit den heutigen Werten anzeigen", isOn: $store.config.tracker.tileVisible)
-                Button("Bewegungs-Statistik öffnen …") { AppActions.shared.openTracker?() }
-                Button("Alle gezählten Werte löschen …", role: .destructive) {
-                    let alert = NSAlert()
-                    alert.messageText = "Alle Werte löschen?"
-                    alert.informativeText = "Die gesamte Bewegungs-Statistik wird zurückgesetzt. Das lässt sich nicht rückgängig machen."
-                    alert.addButton(withTitle: "Löschen")
-                    alert.addButton(withTitle: "Abbrechen")
-                    if alert.runModal() == .alertFirstButtonReturn { InputTracker.shared.resetAll() }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
 
 // MARK: - Beim Anmelden starten
 

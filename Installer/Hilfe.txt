@@ -28,7 +28,7 @@ Der Befehl beendet einen hängenden Startversuch und entfernt nur den Vermerk
 
 3. NACH DEM START
 • Ein Willkommensfenster fragt, welche Module du nutzen willst:
-  Docks, Zwischenablage, Systemwerte, Bewegung.
+  Docks, Zwischenablage, Systemwerte in der Menüleiste.
 • Unter „Deine Docks“ kannst du dein macOS-Dock automatisch in Docks nach
   Themen aufteilen lassen – oder selbst eines anlegen. „Zurücksetzen“ macht
   die Aufteilung rückgängig, dein macOS-Dock bleibt immer unverändert.

@@ -85,6 +85,10 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 - [x] **Docks und das macOS-Dock** (v0.32): Kein Fehler – ein dauerhaft eingeblendetes macOS-Dock reserviert seinen Bereich, Dost-Docks bleiben draußen (wie vorher). Die Änderung aus v0.31 (Docks über das macOS-Dock) ist zurückgenommen, in den Einstellungen steht ein Hinweis.
 
+## Fokus (Wunsch vom 28.11.2026)
+
+- [x] **Schnickschnack raus** (v0.33): Systemkachel, Systemkonsole und Bewegungszähler entfernt. Dost konzentriert sich auf Docks, Zwischenablage und die Systemwerte in der Menüleiste (inkl. freiem Festplattenspeicher). Die entfernten Teile leben als eigene App „Puls“ im Ordner `Vibe-Coding/Puls` weiter (eigene CLAUDE.md und ANLEITUNG.md, übernimmt die Bewegungs-Statistik).
+
 ## Nächste Schritte
 
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen

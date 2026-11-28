@@ -1,6 +1,6 @@
 # Dost – Dock your Stuff
 
-Extra-Docks, Zwischenablage mit Verlauf und #Textbausteinen, Systemwerte in der Menüleiste und ein Bewegungszähler – in einer schlanken Menüleisten-App für macOS (Apple Silicon, ab macOS 14). Jedes Modul lässt sich einzeln ein- und ausschalten. Nur für den privaten Gebrauch.
+Extra-Docks, Zwischenablage mit Verlauf, #Textbausteinen und App-Sprüngen sowie Systemwerte in der Menüleiste – in einer schlanken Menüleisten-App für konzentriertes Arbeiten für macOS (Apple Silicon, ab macOS 14). Jedes Modul lässt sich einzeln ein- und ausschalten. Nur für den privaten Gebrauch.
 
 ## Installieren
 1. Unter **Releases** die neueste `Dost_vX.Y.dmg` laden und öffnen.
@@ -18,8 +18,9 @@ Umzug oder Neuinstallation: Einstellungen → **Allgemein** → **Einstellungen 
 |---|---|
 | **Docks** | Zusätzliche Docks in fünf Arten: Leiste, Klappleiste, Klappkreis, Leiste oder Kreis an der Maus. Eigene Kürzel (Klick daneben blendet wieder aus), Ordner, Hinweis-Punkte |
 | **Zwischenablage** | Verlauf für Texte und Bilder, Suchfenster (⌃⌥V oder STRG antippen), angeheftete Einträge mit ⌘1–0 in Seiten zu je 10, #Kürzel als Textbausteine in jeder App |
-| **Systemwerte** | CPU, GPU, RAM, Festplatte und Akku in der Menüleiste, Systemkachel, Systemkonsole (Protokoll, Prozesse, Netzwerk) |
-| **Bewegung** | Zählt Klicks, Scrollen, Mausweg und Tastenanschläge mit Statistik |
+| **Systemwerte** | CPU, GPU, RAM, freier Festplattenspeicher und Akku in der Menüleiste |
+
+Systemkachel, Systemkonsole und Bewegungszähler gibt es seit Dost 0.33 als eigene App „Puls“.
 
 ### Zwischenablage – Tasten im Suchfenster
 | Taste | Aktion |

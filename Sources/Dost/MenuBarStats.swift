@@ -22,9 +22,6 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
     private let store: DockStore
     private var item: NSStatusItem?
     private var subscription: UUID?
-    var onOpenTile: (@MainActor () -> Void)?
-    var onOpenConsole: (@MainActor () -> Void)?
-    var onOpenTracker: (@MainActor () -> Void)?
 
     init(store: DockStore) {
         self.store = store
@@ -185,15 +182,6 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         toggle("Farbig", cfg.colorful, "colorful")
         menu.addItem(.separator())
-        toggle("Systemkachel auf dem Bildschirm", cfg.tileVisible, "tile")
-
-        let console = NSMenuItem(title: "Systemkonsole öffnen …", action: #selector(openConsole(_:)), keyEquivalent: "")
-        console.target = self
-        menu.addItem(console)
-        let tracker = NSMenuItem(title: "Bewegungs-Statistik …", action: #selector(openTracker(_:)), keyEquivalent: "")
-        tracker.target = self
-        menu.addItem(tracker)
-        menu.addItem(.separator())
         toggle("Systemwerte in der Menüleiste", true, "menubar")
     }
 
@@ -206,7 +194,6 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         case "ram": cfg.showRAM.toggle()
         case "disk": cfg.showDisk.toggle()
         case "battery": cfg.showBattery.toggle()
-        case "tile": cfg.tileVisible.toggle()
         case "colorful": cfg.colorful.toggle()
         case "menubar":
             cfg.menuBar = false
@@ -215,7 +202,4 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         }
         store.config.stats = cfg
     }
-
-    @objc private func openConsole(_ sender: NSMenuItem) { onOpenConsole?() }
-    @objc private func openTracker(_ sender: NSMenuItem) { onOpenTracker?() }
 }

@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// Inhalt einer Sicherungsdatei: alle Einstellungen (Docks samt Position, Design, Kürzel, Module)
 /// und die Textbausteine. Nicht enthalten: Verlauf der Zwischenablage und Bilder (privat, groß)
-/// sowie die Bewegungs-Statistik.
+/// (Die Bewegungs-Statistik liegt seit 0.33 in der App „Puls“.)
 struct DostBackup: Codable {
     var format = "dost-einstellungen"
     var formatVersion = 1
@@ -131,10 +131,10 @@ enum SettingsTransfer {
     }
 
     /// Alle Einstellungen auf Anfang: keine Docks, Standard-Design und -Module.
-    /// Textbausteine, Verlauf und Bewegungs-Statistik bleiben.
+    /// Textbausteine und Verlauf bleiben.
     static func resetAll(controller: DockController) {
         guard confirm("Alle Einstellungen zurücksetzen?",
-                      "Alle Docks werden entfernt, Design, Kürzel und Module gehen auf Anfang. Textbausteine, Verlauf der Zwischenablage und Bewegungs-Statistik bleiben erhalten.",
+                      "Alle Docks werden entfernt, Design, Kürzel und Module gehen auf Anfang. Textbausteine und Verlauf der Zwischenablage bleiben erhalten.",
                       button: "Zurücksetzen") else { return }
         var config = DockStore.freshConfig()
         config.loginItemOffered = DockStore.shared.config.loginItemOffered

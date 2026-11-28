@@ -363,7 +363,8 @@ enum DockLook: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Systemwerte (Menüleiste, Kachel) und Bewegungs-Tracker
+// MARK: - Systemwerte in der Menüleiste
+// (Systemkachel, Systemkonsole und Bewegung sind seit 0.33 in der eigenen App „Puls“)
 
 struct StatsConfig: Codable {
     var menuBar: Bool = true
@@ -373,18 +374,11 @@ struct StatsConfig: Codable {
     var showDisk: Bool = true
     var showBattery: Bool = true
     var colorful: Bool = false
-    var consoleColorful: Bool = true
-    var consoleSpeed: Double = 8          // Zeilen pro Sekunde
-    var tileVisible: Bool = false
-    var tileLevel: DockLevel = .front
-    var tileX: Double? = nil
-    var tileY: Double? = nil
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case menuBar, showCPU, showGPU, showRAM, showDisk, showBattery, colorful, consoleColorful, consoleSpeed
-        case tileVisible, tileLevel, tileX, tileY
+        case menuBar, showCPU, showGPU, showRAM, showDisk, showBattery, colorful
     }
 
     init(from decoder: Decoder) throws {
@@ -397,33 +391,6 @@ struct StatsConfig: Codable {
         showDisk = try c.decodeIfPresent(Bool.self, forKey: .showDisk) ?? d.showDisk
         showBattery = try c.decodeIfPresent(Bool.self, forKey: .showBattery) ?? d.showBattery
         colorful = try c.decodeIfPresent(Bool.self, forKey: .colorful) ?? d.colorful
-        consoleColorful = try c.decodeIfPresent(Bool.self, forKey: .consoleColorful) ?? d.consoleColorful
-        consoleSpeed = try c.decodeIfPresent(Double.self, forKey: .consoleSpeed) ?? d.consoleSpeed
-        tileVisible = try c.decodeIfPresent(Bool.self, forKey: .tileVisible) ?? d.tileVisible
-        tileLevel = try c.decodeIfPresent(DockLevel.self, forKey: .tileLevel) ?? d.tileLevel
-        tileX = try c.decodeIfPresent(Double.self, forKey: .tileX)
-        tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
-    }
-}
-
-struct TrackerConfig: Codable {
-    var enabled: Bool = true
-    var countKeys: Bool = true
-    var tileVisible: Bool = false
-    var tileX: Double? = nil
-    var tileY: Double? = nil
-
-    init() {}
-
-    enum CodingKeys: String, CodingKey { case enabled, countKeys, tileVisible, tileX, tileY }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        countKeys = try c.decodeIfPresent(Bool.self, forKey: .countKeys) ?? true
-        tileVisible = try c.decodeIfPresent(Bool.self, forKey: .tileVisible) ?? false
-        tileX = try c.decodeIfPresent(Double.self, forKey: .tileX)
-        tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
     }
 }
 
@@ -431,19 +398,17 @@ struct TrackerConfig: Codable {
 
 struct ModulesConfig: Codable, Equatable {
     var docks: Bool = true
-    var system: Bool = true
-    var motion: Bool = true
+    var system: Bool = true      // Systemwerte in der Menüleiste
     var clipboard: Bool = true
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case docks, system, motion, clipboard }
+    enum CodingKeys: String, CodingKey { case docks, system, clipboard }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         docks = try c.decodeIfPresent(Bool.self, forKey: .docks) ?? true
         system = try c.decodeIfPresent(Bool.self, forKey: .system) ?? true
-        motion = try c.decodeIfPresent(Bool.self, forKey: .motion) ?? true
         clipboard = try c.decodeIfPresent(Bool.self, forKey: .clipboard) ?? true
     }
 }
@@ -546,7 +511,6 @@ struct AppConfig: Codable {
     var globalStyle = DockStyle()
     var showBadges: Bool = true
     var stats = StatsConfig()
-    var tracker = TrackerConfig()
     var loginItemOffered = false
     var modules = ModulesConfig()
     var welcomeShown = false
@@ -556,7 +520,7 @@ struct AppConfig: Codable {
         self.docks = docks
     }
 
-    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, tracker, loginItemOffered, modules, welcomeShown, clipboard }
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, welcomeShown, clipboard }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -565,7 +529,6 @@ struct AppConfig: Codable {
         globalStyle = try c.decodeIfPresent(DockStyle.self, forKey: .globalStyle) ?? DockStyle()
         showBadges = try c.decodeIfPresent(Bool.self, forKey: .showBadges) ?? true
         stats = try c.decodeIfPresent(StatsConfig.self, forKey: .stats) ?? StatsConfig()
-        tracker = try c.decodeIfPresent(TrackerConfig.self, forKey: .tracker) ?? TrackerConfig()
         loginItemOffered = try c.decodeIfPresent(Bool.self, forKey: .loginItemOffered) ?? false
         modules = try c.decodeIfPresent(ModulesConfig.self, forKey: .modules) ?? ModulesConfig()
         welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
@@ -586,7 +549,6 @@ struct AppConfig: Codable {
         try c.encode(globalStyle, forKey: .globalStyle)
         try c.encode(showBadges, forKey: .showBadges)
         try c.encode(stats, forKey: .stats)
-        try c.encode(tracker, forKey: .tracker)
         try c.encode(loginItemOffered, forKey: .loginItemOffered)
         try c.encode(modules, forKey: .modules)
         try c.encode(welcomeShown, forKey: .welcomeShown)

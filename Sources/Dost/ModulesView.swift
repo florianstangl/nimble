@@ -18,9 +18,7 @@ enum ModuleCatalog {
         ModuleInfo(id: "clipboard", title: "Zwischenablage", symbol: "doc.on.clipboard",
                    text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder STRG antippen."),
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
-                   text: "CPU, GPU, RAM, Festplatte und Akku in der Menüleiste, als Kachel auf dem Schreibtisch und in der Systemkonsole."),
-        ModuleInfo(id: "motion", title: "Bewegung", symbol: "computermouse",
-                   text: "Zählt Klicks, Scrollen, Mausweg und Tastenanschläge – nur die Anzahl, nie den Inhalt – mit Tages- und Wochenstatistik.")
+                   text: "CPU, GPU, RAM, freier Festplattenspeicher und Akku oben in der Menüleiste.")
     ]
 }
 
@@ -30,7 +28,7 @@ extension ModulesConfig {
         case "docks": return docks
         case "clipboard": return clipboard
         case "system": return system
-        default: return motion
+        default: return false
         }
     }
 
@@ -39,7 +37,7 @@ extension ModulesConfig {
         case "docks": docks = on
         case "clipboard": clipboard = on
         case "system": system = on
-        default: motion = on
+        default: break
         }
     }
 }
@@ -118,7 +116,7 @@ struct ModulesSettingsView: View {
             } header: {
                 Text("Zurücksetzen")
             } footer: {
-                Text("Entfernt alle Docks und setzt Design, Kürzel und Module auf Anfang. Textbausteine, Verlauf und Bewegungs-Statistik bleiben.")
+                Text("Entfernt alle Docks und setzt Design, Kürzel und Module auf Anfang. Textbausteine und Verlauf bleiben.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
