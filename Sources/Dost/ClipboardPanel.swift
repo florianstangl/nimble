@@ -79,6 +79,31 @@ final class ClipPanelModel: ObservableObject {
     var onCloseWindow: (() -> Void)?
     /// Zu einer App springen (aus dem Fenster: vorher schließen)
     var onJump: ((String) -> Void)?
+    var onTextAction: ((ClipItem, TextAction) -> Void)?
+    var onRecognizeText: ((ClipItem) -> Void)?
+    var onEditImage: ((ClipItem) -> Void)?
+    var onToShelf: ((ClipItem) -> Void)?
+    var onOpenSettings: (() -> Void)?
+    /// Kurze Rückmeldung unten im Fenster („Text kopiert“ …)
+    @Published var notice: String?
+    private var noticeTask: Task<Void, Never>?
+
+    func flash(_ text: String) {
+        notice = text
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
+        }
+    }
+
+    /// Neuester Text (oben in „Texte“) auswählen
+    func selectNewestText() {
+        rebuild()
+        column = .texts
+        selections[ClipColumn.texts.rawValue] = 0
+    }
     /// App aus dem Programme-Ordner wählen
     var onChooseOtherApp: (() -> Void)?
 
@@ -424,6 +449,7 @@ final class ClipPanelModel: ObservableObject {
         if let dock = cfg.docks.first(where: { same($0.hotKey) }) { return dock.name }
         if same(cfg.toggleAllHotKey) { return "Alle Docks ein/aus" }
         if same(cfg.clipboard.hotKey) { return "Zwischenablage" }
+        if same(cfg.clipboard.screenshot.hotKey) { return "Bildschirmfoto" }
         if let jump = cfg.clipboard.appJumps.first(where: { $0.id != id && same($0.hotKey) }) { return jump.name }
         return nil
     }
@@ -695,11 +721,20 @@ struct ClipListView: View {
         if item.kind == .image {
             Button("Vorschau (Leertaste)") { model.showPreview(item) }
             Button("In „Vorschau“ öffnen") { model.openInPreviewApp(item) }
+            Button("Bearbeiten …") { model.onEditImage?(item) }
+            Divider()
+            Button("Text erkennen und kopieren") { model.onRecognizeText?(item) }
+            Button("In die Ablage legen") { model.onToShelf?(item) }
             Divider()
         }
         Button("Einfügen") { onActivate(item) }
         if item.kind == .text {
             Button("Bearbeiten …") { model.edit(item) }
+            Menu("Text umwandeln") {
+                ForEach(TextAction.allCases) { action in
+                    Button(action.title) { model.onTextAction?(item, action) }
+                }
+            }
         }
         Button(store.isPinned(item.id) ? "Von der Pinnwand nehmen" : "An die Pinnwand heften") {
             model.togglePin(item)
@@ -712,7 +747,10 @@ struct ClipListView: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            if model.accessibilityMissing {
+            if let notice = model.notice {
+                Label(notice, systemImage: "checkmark.circle")
+                    .foregroundStyle(Color.accentColor)
+            } else if model.accessibilityMissing {
                 Label("Nur kopieren – für direktes Einfügen „Bedienungshilfen“ erlauben", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             } else if model.editingID != nil {
@@ -731,6 +769,11 @@ struct ClipListView: View {
             }
             Spacer()
             Text("esc").foregroundStyle(.tertiary)
+            Button { model.onOpenSettings?() } label: {
+                Image(systemName: "gearshape")
+            }
+            .buttonStyle(.plain)
+            .help("Einstellungen der Zwischenablage")
             ResizeGrip(onChange: { model.onResizeWindow?($0) }, onEnd: { model.onEndResizeWindow?() })
         }
         .lineLimit(1)

@@ -38,6 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         controller.openSettings = { [weak self] in self?.openSettings(tab: .docks) }
         controller.afterSync = { [weak self] in self?.syncExtras() }
+        clipboard.openSettings = { [weak self] in self?.openSettings(tab: .clipboard) }
+        clipboard.putFilesInShelf = { [weak self] urls in
+            guard let self else { return }
+            self.shelf.show(byShake: false)
+            self.shelf.add(urls)
+        }
         setupStatusItem()
         controller.start()
         // Hell/Dunkel umgeschaltet → Docks und Kacheln neu aufbauen
@@ -88,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if mods.clipboard {
             menu.addItem(.sectionHeader(title: "Zwischenablage"))
             _ = item("Zwischenablage öffnen", #selector(openClipboard(_:)), combo: store.config.clipboard.hotKey)
+            _ = item("Bildschirmfoto aufnehmen", #selector(takeScreenshot(_:)), combo: store.config.clipboard.screenshot.hotKey)
             let count = shelf.urls.count
             _ = item(count > 0 ? "Ablage für Dateien (\(count))" : "Ablage für Dateien", #selector(toggleShelf(_:)),
                      state: shelf.isVisible)
@@ -140,6 +147,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openClipboard(_ sender: NSMenuItem) {
         // Menü erst schließen lassen, dann öffnen
         DispatchQueue.main.async { [weak self] in self?.clipboard.open() }
+    }
+
+    @objc private func takeScreenshot(_ sender: NSMenuItem) {
+        // Menü erst schließen lassen, sonst ist es mit auf dem Bild
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.clipboard.takeScreenshot() }
     }
 
     @objc private func toggleShelf(_ sender: NSMenuItem) {

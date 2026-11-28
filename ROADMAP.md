@@ -94,6 +94,13 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Links im Dock** (v0.36): „Link hinzufügen …“ in den Dock-Einstellungen und im Kontextmenü des Docks, auch per Ziehen aus der Adresszeile des Browsers. Symbol frei wählbar: SF Symbol mit Farbe oder eigenes Bild (liegt in `icons/`). Hinweis: Eigene Bilder sind nicht in „Einstellungen sichern“ enthalten.
 - [x] **Dock-Kontextmenü aufgeräumt** (v0.37): „Nach vorne“ und „Nach hinten“ entfernt, Sortieren geht per Ziehen.
 - [x] **Aktionen in der Ablage** (v0.37): Rechtsklick oder ⋯ – Vorschau (eigenes Fenster), Teilen, im Finder zeigen, Pfad kopieren, ZIP packen/entpacken, Bilder umwandeln (JPEG/PNG/HEIC), verkleinern (1280/1920/2560 px), Ortsdaten und Kamera-Infos entfernen, Bilder/PDFs zu einem PDF zusammenfügen. Ergebnisse ersetzen die Dateien in der Ablage und liegen in `~/Library/Caches/de.florian.dost/Ablage` (wird beim Start geleert), Originale bleiben unverändert. Offen: Videos verkleinern/als MP4.
+- [x] **Zwischenablage: Text-Aktionen** (v0.38): Rechtsklick auf einen Text → „Text umwandeln“ (Zeilenumbrüche entfernen, Leerzeichen bereinigen, Groß-/Kleinschreibung, Satzanfang groß, Tracking aus Links entfernen). Ergebnis kommt oben in den Verlauf und in die Zwischenablage.
+- [x] **Text aus Bild kopieren** (v0.38): offline per Vision (Deutsch/Englisch), im Fenster der Zwischenablage, in der Ablage und im Bildeditor.
+- [x] **Bildbearbeitung** (v0.38): Rechteck, Ellipse, Linie, Pfeil, Textmarker, Verpixeln, Text, Rahmen mit Hintergrund, Farbe/Stärke, Rückgängig, Text erkennen, Anheften, Teilen, Sichern; „OK“ legt das Bild in die Zwischenablage. Offen: Markierungen nachträglich verschieben, Zuschneiden, Übersetzen.
+- [x] **Bildschirmfoto mit Dost** (v0.38): Kürzel (Standard ⌘⇧2) → Bereich wählen → Bearbeiten → Zwischenablage. Braucht die Freigabe „Bildschirmaufnahme“. ⚠️ Am echten Mac noch nicht getestet.
+- [x] **Bildschirmfotos von macOS parken** (v0.38): neue Bildschirmfotos (Merkmal `kMDItemIsScreenCapture`) landen automatisch unter „Bilder“. Bilder aus der Zwischenablage lassen sich in die Ablage legen.
+- [x] **Zwischenablage-Fenster** (v0.38): kleines Zahnrad unten rechts öffnet die Einstellungen; Klick in eine andere App schließt das Fenster.
+- [x] **Ordner im Dock als Ablageziel** (v0.38): Dateien auf ein Ordnersymbol ziehen → verschieben (gleiches Laufwerk) bzw. kopieren (⌥ oder anderes Laufwerk).
 
 ## Nächste Schritte
 

@@ -285,6 +285,11 @@ final class DockContainerView: NSView {
         onHover?(false)
     }
 
+    /// Ein Ordnersymbol nimmt die Dateien selbst auf – dann keine Einfügemarke zeigen
+    func hideDropIndicator() {
+        indicator.isHidden = true
+    }
+
     override func draggingEnded(_ sender: NSDraggingInfo) {
         indicator.isHidden = true
     }
@@ -327,6 +332,8 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
     /// Wird beim Rausziehen aus allen Docks aufgerufen (Eintrag entfernen)
     var onDraggedOut: (@MainActor (IconView) -> Void)?
     var droppedOnDock = false
+    /// Dateien werden gerade über dieses Ordnersymbol gezogen
+    private var dropTarget = false { didSet { if dropTarget != oldValue { needsDisplay = true } } }
     /// Zusammengeklappt: Ziehen bewegt das ganze Dock, Klick klappt auf
     var collapsedMode = false
     private var mouseDownEvent: NSEvent?
@@ -406,7 +413,14 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
         // Größe aus dem aktuellen Rahmen – so wird das Symbol beim Vergrößern (Kreis) mitgezogen
         let side = bounds.width
         let iconRect = NSRect(x: 0, y: 0, width: side, height: side)
-        if hovering {
+        if dropTarget {
+            let path = NSBezierPath(roundedRect: iconRect.insetBy(dx: 1, dy: 1), xRadius: side * 0.2, yRadius: side * 0.2)
+            NSColor.controlAccentColor.withAlphaComponent(0.28).setFill()
+            path.fill()
+            NSColor.controlAccentColor.setStroke()
+            path.lineWidth = 2
+            path.stroke()
+        } else if hovering {
             NSColor.labelColor.withAlphaComponent(0.08).setFill()
             NSBezierPath(roundedRect: iconRect, xRadius: side * 0.2, yRadius: side * 0.2).fill()
         }
@@ -542,18 +556,85 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
         }
     }
 
-    // Drag & Drop über dem Symbol an das Dock weiterreichen
+    // Drag & Drop: Ordnersymbole nehmen Dateien auf (wie im Finder), sonst ans Dock weiterreichen
+
+    /// Dateien, die in diesen Ordner verschoben oder kopiert werden können – nil, wenn das Symbol kein Ziel ist
+    private func folderDrop(_ info: NSDraggingInfo) -> (files: [URL], operation: NSDragOperation)? {
+        guard let item, item.isFolder, !(info.draggingSource is IconView) else { return nil }
+        let folder = item.url.standardizedFileURL
+        let files = (info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                         options: [.urlReadingFileURLsOnly: true]) ?? [])
+            .compactMap { ($0 as? URL)?.standardizedFileURL }
+            .filter { src in
+                // nicht in sich selbst und nicht dorthin, wo die Datei schon liegt
+                src.deletingLastPathComponent().path != folder.path && !folder.path.hasPrefix(src.path + "/") && src.path != folder.path
+            }
+        guard !files.isEmpty else { return nil }
+        let mask = info.draggingSourceOperationMask
+        let sameVolume = Self.volume(of: files[0]) != nil && Self.volume(of: files[0]) == Self.volume(of: folder)
+        if mask.contains(.move) && sameVolume && mask != .copy { return (files, .move) }
+        if mask.contains(.copy) || mask.contains(.generic) { return (files, .copy) }
+        return nil
+    }
+
+    private static func volume(of url: URL) -> NSObject? {
+        (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        enclosingDock?.draggingEntered(sender) ?? []
+        let forwarded = enclosingDock?.draggingEntered(sender) ?? []
+        if let drop = folderDrop(sender) {
+            dropTarget = true
+            enclosingDock?.hideDropIndicator()
+            return drop.operation
+        }
+        return forwarded
     }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        enclosingDock?.draggingUpdated(sender) ?? []
+        if let drop = folderDrop(sender) {
+            dropTarget = true
+            enclosingDock?.hideDropIndicator()
+            return drop.operation
+        }
+        dropTarget = false
+        return enclosingDock?.draggingUpdated(sender) ?? []
     }
     override func draggingExited(_ sender: NSDraggingInfo?) {
+        dropTarget = false
         enclosingDock?.draggingExited(sender)
     }
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        dropTarget = false
+    }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        enclosingDock?.performDragOperation(sender) ?? false
+        guard let drop = folderDrop(sender), let folder = item?.url else {
+            dropTarget = false
+            return enclosingDock?.performDragOperation(sender) ?? false
+        }
+        dropTarget = false
+        enclosingDock?.hideDropIndicator()
+        let move = drop.operation == .move
+        let files = drop.files
+        if move {
+            // Verschieben auf demselben Laufwerk geht sofort
+            var failed = false
+            for src in files {
+                do { try FileManager.default.moveItem(at: src, to: ShelfWork.unique(folder.appendingPathComponent(src.lastPathComponent))) }
+                catch { failed = true }
+            }
+            if failed { NSSound.beep() }
+        } else {
+            // Kopieren kann dauern → im Hintergrund
+            Task.detached(priority: .userInitiated) {
+                var failed = false
+                for src in files {
+                    do { try FileManager.default.copyItem(at: src, to: ShelfWork.unique(folder.appendingPathComponent(src.lastPathComponent))) }
+                    catch { failed = true }
+                }
+                if failed { await MainActor.run { NSSound.beep() } }
+            }
+        }
+        return true
     }
 }
 

@@ -510,6 +510,32 @@ struct ShelfConfig: Codable, Equatable {
     }
 }
 
+/// Bildschirmfotos: eigene Aufnahme mit Bearbeitung und Übernahme der macOS-Bildschirmfotos
+struct ScreenshotConfig: Codable, Equatable {
+    var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_2, modifiers: cmdKey | shiftKey, keyLabel: "2")
+    var openEditor: Bool = true            // nach der Aufnahme im Bearbeitungsfenster öffnen
+    var parkSystemScreenshots: Bool = true // Bildschirmfotos von macOS (⌘⇧3/4/5) in die Zwischenablage übernehmen
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey { case hotKey, openEditor, parkSystemScreenshots }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ScreenshotConfig()
+        hotKey = c.contains(.hotKey) ? try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey) : d.hotKey
+        openEditor = try c.decodeIfPresent(Bool.self, forKey: .openEditor) ?? d.openEditor
+        parkSystemScreenshots = try c.decodeIfPresent(Bool.self, forKey: .parkSystemScreenshots) ?? d.parkSystemScreenshots
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(hotKey, forKey: .hotKey)          // nil bewusst speichern (Kürzel entfernt)
+        try c.encode(openEditor, forKey: .openEditor)
+        try c.encode(parkSystemScreenshots, forKey: .parkSystemScreenshots)
+    }
+}
+
 struct ClipboardConfig: Codable {
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, keyLabel: "V")
     var controlTap: Bool = true            // STRG kurz antippen öffnet das Fenster
@@ -526,6 +552,7 @@ struct ClipboardConfig: Codable {
     var tileY: Double?
     var fontScale: Double = 1.0            // Schriftgröße im Fenster und in der Kachel (0,8 … 1,6)
     var shelf = ShelfConfig()              // Ablage für Dateien
+    var screenshot = ScreenshotConfig()    // Bildschirmfotos
     var excludedApps: [String] = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
         "com.apple.keychainaccess", "com.apple.Passwords"
@@ -533,7 +560,7 @@ struct ClipboardConfig: Codable {
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY, fontScale, shelf }
+    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY, fontScale, shelf, screenshot }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -558,6 +585,7 @@ struct ClipboardConfig: Codable {
         tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
         fontScale = min(max(try c.decodeIfPresent(Double.self, forKey: .fontScale) ?? 1.0, 0.8), 1.6)
         shelf = (try? c.decodeIfPresent(ShelfConfig.self, forKey: .shelf)) ?? ShelfConfig()
+        screenshot = (try? c.decodeIfPresent(ScreenshotConfig.self, forKey: .screenshot)) ?? ScreenshotConfig()
     }
 
     func encode(to encoder: Encoder) throws {
@@ -577,6 +605,7 @@ struct ClipboardConfig: Codable {
         try c.encodeIfPresent(tileX, forKey: .tileX)
         try c.encode(fontScale, forKey: .fontScale)
         try c.encode(shelf, forKey: .shelf)
+        try c.encode(screenshot, forKey: .screenshot)
         try c.encodeIfPresent(tileY, forKey: .tileY)
     }
 }

@@ -67,9 +67,36 @@ struct ClipboardSettingsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            Text("Bildschirmfotos").font(.headline).padding(.top, 6)
+            HStack {
+                Text("Kürzel für ein Bildschirmfoto mit Dost")
+                HotKeyRecorder(combo: $store.config.clipboard.screenshot.hotKey, controller: controller)
+            }
+            Toggle("Nach der Aufnahme im Bearbeitungsfenster öffnen", isOn: $store.config.clipboard.screenshot.openEditor)
+            Text("Bereich mit der Maus aufziehen, Leertaste nimmt ein ganzes Fenster, esc bricht ab. Im Bearbeitungsfenster markierst du mit Rechteck, Pfeil, Marker, Text oder verpixelst Stellen. „OK“ (↩) legt das Bild in die Zwischenablage. Bearbeiten geht auch per Rechtsklick auf ein Bild im Fenster der Zwischenablage oder in der Ablage.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !ScreenCapture.hasPermission {
+                Text("Für Bildschirmfotos braucht Dost die Freigabe „Bildschirmaufnahme“ (Systemeinstellungen → Datenschutz & Sicherheit). Ohne sie sieht man auf dem Bild nur den Schreibtisch.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Freigabe öffnen …") {
+                    ScreenCapture.requestPermission()
+                    ScreenCapture.openPrivacySettings()
+                }
+                .controlSize(.small)
+            }
+            Toggle("Bildschirmfotos von macOS automatisch in die Zwischenablage übernehmen", isOn: $store.config.clipboard.screenshot.parkSystemScreenshots)
+            Text("Mit ⌘⇧3, ⌘⇧4 oder ⌘⇧5 aufgenommene Bilder erscheinen sofort im Fenster der Zwischenablage unter „Bilder“. Die Datei bleibt, wo macOS sie ablegt.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             Text("Ablage für Dateien").font(.headline).padding(.top, 6)
             Toggle("Durch Schütteln der Maus beim Ziehen öffnen", isOn: $store.config.clipboard.shelf.shake)
-            Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen, kopiert wird nichts. Am Ziel entscheidet der Finder wie immer: auf demselben Laufwerk verschieben, auf ein anderes kopieren, mit ⌥ immer kopieren. Öffnen geht auch über das Dost-Menü.\n\nRechtsklick auf eine Datei oder ⋯ oben in der Ablage: Vorschau, Teilen (AirDrop, Mail …), als ZIP packen oder entpacken, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern oder Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen. Das Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert.")
+            Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen, kopiert wird nichts. Am Ziel entscheidet der Finder wie immer: auf demselben Laufwerk verschieben, auf ein anderes kopieren, mit ⌥ immer kopieren. Öffnen geht auch über das Dost-Menü.\n\nRechtsklick auf eine Datei oder ⋯ oben in der Ablage: Vorschau, Teilen (AirDrop, Mail …), als ZIP packen oder entpacken, Bilder bearbeiten, Text erkennen, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern oder Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen. Das Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

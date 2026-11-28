@@ -63,6 +63,12 @@ nicht wieder in Dost einbauen.
   Cache-Ordner `Ablage`. Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
 - `DockLinks.swift` – Links als Dock-Einträge (`DockItemKind.link`, Adresse steht in `path`): Symbol zeichnen (`LinkIcon`),
   eigene Bilder in `~/Library/Application Support/Dost/icons`, Editor (`LinkEditorView`, `LinkEditing.shared`).
+- `TextTools.swift` – Text-Aktionen (`TextAction`) und Texterkennung (`TextRecognizer`, Vision, offline)
+- `ImageEditor.swift` – Bildbearbeitung (`ImageEditorWindow`, `EditorCanvas`, `MarkRenderer`), angeheftete Bilder
+  (`PinnedImageWindow`). Markierungen in Bildpixeln, Export in Originalauflösung mit gleicher DPI.
+- `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
+  (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.
+- Ordnersymbole in Docks nehmen Dateien auf (`IconView.folderDrop`), sonst geht ein Drop ans Dock.
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku in der Menüleiste
 - `ModulesView.swift` – Willkommensfenster (Module, „Deine Docks“, Berechtigung) und Reiter „Allgemein“
 - `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),

@@ -794,6 +794,12 @@ extension FileShelf {
             parent.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)
             parent.submenu = sub
             menu.addItem(parent)
+            if images.count == 1, let image = images.first {
+                menu.addItem(ShelfMenuItem("Bild bearbeiten …", symbol: "pencil.tip.crop.circle") { [weak self] in self?.edit(image) })
+            }
+            menu.addItem(ShelfMenuItem("Text erkennen und kopieren", symbol: "text.viewfinder") { [weak self] in
+                self?.recognizeText(in: images)
+            })
         }
 
         // PDF
@@ -810,6 +816,41 @@ extension FileShelf {
             self?.remove(targets)
         })
         return menu
+    }
+
+    /// Bild im Bearbeitungsfenster öffnen; „OK“ ersetzt es in der Ablage durch die bearbeitete Fassung
+    private func edit(_ url: URL) {
+        guard let image = NSImage(contentsOf: url) else { NSSound.beep(); return }
+        ImageEditorWindow.open(image: image, title: url.lastPathComponent) { [weak self] rep in
+            guard let self, let png = rep.representation(using: .png, properties: [:]),
+                  let job = try? ShelfWork.jobFolder() else { return }
+            let out = job.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".png")
+            guard (try? png.write(to: out, options: .atomic)) != nil else { NSSound.beep(); return }
+            self.replace([url], with: [out])
+        }
+    }
+
+    private func recognizeText(in images: [URL]) {
+        busy = "Text wird erkannt …"
+        rebuild()
+        Task { [weak self] in
+            var parts: [String] = []
+            for url in images {
+                let text = await TextRecognizer.recognize(fileAt: url)
+                if !text.isEmpty { parts.append(text) }
+            }
+            guard let self else { return }
+            self.busy = nil
+            if parts.isEmpty {
+                NSSound.beep()
+                self.showNotice("Kein Text gefunden")
+            } else {
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(parts.joined(separator: "\n\n"), forType: .string)
+                self.showNotice("Text kopiert")
+            }
+        }
     }
 
     /// Arbeitsschritt im Hintergrund; das Ergebnis ersetzt die bearbeiteten Dateien an ihrer Stelle in der Ablage

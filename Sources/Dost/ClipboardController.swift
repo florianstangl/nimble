@@ -38,6 +38,15 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     // Aufnahme eines App-Kürzels: Maustasten mithören
     private var recordWatch: AnyCancellable?
     private var recordMouseMonitors: [Any] = []
+    // Bildschirmfotos
+    private let screenshotWatcher = ScreenshotWatcher()
+    private var screenshotSignature = ""
+    /// Während eines eigenen Dialogs (App wählen) nicht automatisch schließen
+    private var suppressAutoClose = false
+
+    /// Von außen gesetzt (AppDelegate): Einstellungen öffnen, Dateien in die Ablage legen
+    var openSettings: (() -> Void)?
+    var putFilesInShelf: (([URL]) -> Void)?
 
     static let defaultSize = NSSize(width: 1140, height: 540)
     static let minSize = NSSize(width: 820, height: 380)
@@ -77,7 +86,128 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         updateHotKey()
         updateJumpHotKeys()
         updateMonitors()
+        updateScreenshots()
         syncTile()
+    }
+
+    // MARK: Bildschirmfotos
+
+    private func updateScreenshots() {
+        let shot = cfg.screenshot
+        let combo = enabled ? shot.hotKey : nil
+        let sig = combo.map(\.signature) ?? "none"
+        if sig != screenshotSignature {
+            screenshotSignature = sig
+            if let combo {
+                HotKeyManager.shared.set(group: "screenshot", bindings: [
+                    .init(combo: combo) { [weak self] in self?.takeScreenshot() }
+                ])
+            } else {
+                HotKeyManager.shared.clear(group: "screenshot")
+            }
+        }
+        if enabled && shot.parkSystemScreenshots {
+            screenshotWatcher.onScreenshot = { [weak self] url in self?.park(screenshot: url) }
+            screenshotWatcher.start()
+        } else {
+            screenshotWatcher.stop()
+        }
+    }
+
+    /// Bildschirmfoto mit Dost: Bereich wählen → (Bearbeiten) → Zwischenablage
+    func takeScreenshot() {
+        guard enabled else { return }
+        if panel?.isVisible == true { close(paste: nil) }
+        ScreenCapture.captureArea { [weak self] image in
+            guard let self, let image else { return }
+            if self.cfg.screenshot.openEditor {
+                ImageEditorWindow.open(image: image, title: "Bildschirmfoto") { [weak self] rep in self?.copyImage(rep) }
+            } else if let rep = Self.bitmap(from: image) {
+                self.copyImage(rep)
+            }
+        }
+    }
+
+    /// Bild in die Zwischenablage (der Verlauf übernimmt es wie jedes kopierte Bild)
+    func copyImage(_ rep: NSBitmapImageRep) {
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setData(png, forType: .png)
+        if let tiff = rep.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
+    }
+
+    static func bitmap(from image: NSImage) -> NSBitmapImageRep? {
+        var rect = NSRect(origin: .zero, size: image.size)
+        guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        rep.size = image.size
+        return rep
+    }
+
+    /// Bildschirmfoto von macOS in den Verlauf übernehmen (die Datei bleibt, wo sie ist)
+    private func park(screenshot url: URL) {
+        guard let data = try? Data(contentsOf: url) else { return }
+        let png: Data
+        var pixels = NSSize.zero
+        if let rep = NSBitmapImageRep(data: data) {
+            pixels = NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+            png = url.pathExtension.lowercased() == "png" ? data : (rep.representation(using: .png, properties: [:]) ?? data)
+        } else {
+            return
+        }
+        store.loadIfNeeded()
+        store.addImage(png: png, pixelSize: pixels, source: "Bildschirmfoto")
+        if panel?.isVisible == true { model.rebuild() }
+    }
+
+    // MARK: Aktionen aus dem Rechtsklick-Menü
+
+    private func applyTextAction(_ action: TextAction, to item: ClipItem) {
+        let result = action.apply(item.text)
+        guard result != item.text else { model.flash("Keine Änderung nötig"); return }
+        put(text: result)
+        model.flash("Umgewandelt und kopiert")
+    }
+
+    /// Text oben in den Verlauf und in die Zwischenablage
+    private func put(text: String) {
+        store.addText(text, source: "Dost")
+        write(ClipItem(kind: .text, text: text))
+        model.selectNewestText()
+    }
+
+    private func recognizeText(in item: ClipItem) {
+        guard let image = store.image(for: item), let cg = TextRecognizer.cgImage(image) else { NSSound.beep(); return }
+        model.flash("Text wird erkannt …")
+        Task { [weak self] in
+            let text = await TextRecognizer.recognize(cg)
+            guard let self else { return }
+            if text.isEmpty {
+                self.model.flash("Kein Text gefunden")
+            } else {
+                self.put(text: text)
+                let lines = text.split(separator: "\n").count
+                self.model.flash(lines == 1 ? "Text erkannt und kopiert (1 Zeile)" : "Text erkannt und kopiert (\(lines) Zeilen)")
+            }
+        }
+    }
+
+    private func editImage(_ item: ClipItem) {
+        guard let image = store.image(for: item) else { NSSound.beep(); return }
+        close(paste: nil, restoreFocus: false)
+        ImageEditorWindow.open(image: image) { [weak self] rep in self?.copyImage(rep) }
+    }
+
+    private func putInShelf(_ item: ClipItem) {
+        guard let data = store.imageData(for: item), let job = try? ShelfWork.jobFolder() else { NSSound.beep(); return }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
+        let url = job.appendingPathComponent("Bild \(f.string(from: item.date)).png")
+        guard (try? data.write(to: url, options: .atomic)) != nil else { NSSound.beep(); return }
+        close(paste: nil, restoreFocus: false)
+        putFilesInShelf?([url])
     }
 
     /// Kürzel „zu App springen“ anmelden
@@ -279,6 +409,17 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         model.onCloseWindow = { [weak self] in self?.close(paste: nil) }
         model.onJump = { [weak self] bundleID in self?.jump(to: bundleID) }
         model.onChooseOtherApp = { [weak self] in self?.chooseOtherApp() }
+        model.onTextAction = { [weak self] item, action in self?.applyTextAction(action, to: item) }
+        model.onRecognizeText = { [weak self] item in self?.recognizeText(in: item) }
+        model.onEditImage = { [weak self] item in self?.editImage(item) }
+        model.onToShelf = { [weak self] item in self?.putInShelf(item) }
+        model.onOpenSettings = { [weak self] in
+            self?.close(paste: nil, restoreFocus: false)
+            self?.openSettings?()
+        }
+        // Klick in eine andere App → Fenster schließen (ohne die vorige App wieder nach vorn zu holen)
+        NotificationCenter.default.addObserver(self, selector: #selector(panelResignedKey(_:)),
+                                               name: NSWindow.didResignKeyNotification, object: panel)
         recordWatch = model.$recordingJumpID
             .map { $0 != nil }
             .removeDuplicates()
@@ -353,7 +494,9 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         open.prompt = "Hinzufügen"
         open.allowedContentTypes = [.applicationBundle]
         open.directoryURL = URL(fileURLWithPath: "/Applications")
+        suppressAutoClose = true
         let result = open.runModal()
+        suppressAutoClose = false
         panel.level = level
         panel.makeKeyAndOrderFront(nil)
         guard result == .OK, let url = open.url, let bid = Bundle(url: url)?.bundleIdentifier else { return }
@@ -604,7 +747,19 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         close(paste: item)
     }
 
-    private func close(paste item: ClipItem?) {
+    @objc private func panelResignedKey(_ note: Notification) {
+        guard !suppressAutoClose else { return }
+        // Einen Moment warten: Kontextmenüs und eigene Dialoge holen den Fokus nur kurz
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel, panel.isVisible, !panel.isKeyWindow,
+                      !self.suppressAutoClose, NSApp.modalWindow == nil else { return }
+                self.close(paste: nil, restoreFocus: false)
+            }
+        }
+    }
+
+    private func close(paste item: ClipItem?, restoreFocus: Bool = true) {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         if model.editingID != nil { model.closeEditor() }
@@ -614,7 +769,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         model.stopRecording()
         guard panel?.isVisible == true else { return }
         panel?.orderOut(nil)
-        if let prev = previousApp, NSWorkspace.shared.frontmostApplication != prev {
+        if restoreFocus, let prev = previousApp, NSWorkspace.shared.frontmostApplication != prev {
             prev.activate()
         }
         guard let item else { return }
