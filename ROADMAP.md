@@ -92,6 +92,8 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Ablage für Dateien** (v0.35): Dateien ziehen und dabei die Maus schütteln öffnet eine Ablage (unter dem Menüleistensymbol oder an der Maus). Dateien dort parken und später an ihr Ziel ziehen. Nur Verweise, nichts wird kopiert. Einstellungen: Position, nach dem Ablegen entfernen/schließen, beim Schließen leeren. ⚠️ Schütteln über fremde Apps noch nicht am echten Mac getestet. Offen: Finder-Auswahl per Kürzel in die Ablage, Ablage am Bildschirmrand.
 - [x] **Ablage: einzelne Datei entfernbar** (v0.36): Der Stapel oben hat ein ×, bei einer Datei nimmt es genau diese heraus, sonst alle.
 - [x] **Links im Dock** (v0.36): „Link hinzufügen …“ in den Dock-Einstellungen und im Kontextmenü des Docks, auch per Ziehen aus der Adresszeile des Browsers. Symbol frei wählbar: SF Symbol mit Farbe oder eigenes Bild (liegt in `icons/`). Hinweis: Eigene Bilder sind nicht in „Einstellungen sichern“ enthalten.
+- [x] **Dock-Kontextmenü aufgeräumt** (v0.37): „Nach vorne“ und „Nach hinten“ entfernt, Sortieren geht per Ziehen.
+- [x] **Aktionen in der Ablage** (v0.37): Rechtsklick oder ⋯ – Vorschau (eigenes Fenster), Teilen, im Finder zeigen, Pfad kopieren, ZIP packen/entpacken, Bilder umwandeln (JPEG/PNG/HEIC), verkleinern (1280/1920/2560 px), Ortsdaten und Kamera-Infos entfernen, Bilder/PDFs zu einem PDF zusammenfügen. Ergebnisse ersetzen die Dateien in der Ablage und liegen in `~/Library/Caches/de.florian.dost/Ablage` (wird beim Start geleert), Originale bleiben unverändert. Offen: Videos verkleinern/als MP4.
 
 ## Nächste Schritte
 

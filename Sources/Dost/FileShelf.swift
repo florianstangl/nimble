@@ -1,4 +1,6 @@
 import AppKit
+import PDFKit
+import QuickLookThumbnailing
 
 // MARK: - Schütteln erkennen
 
@@ -67,6 +69,12 @@ final class FileShelf: NSObject, NSDraggingSource {
     private var checkedCount = -1
     private var checkedHasFiles = false
     private var outgoing: [URL] = []
+    /// Läuft gerade ein Arbeitsschritt (packen, umwandeln …)? Text steht dann in der Kopfzeile.
+    private(set) var busy: String?
+    private var notice: String?
+    private var noticeTask: Task<Void, Never>?
+    private var previewWindow: ShelfPreviewWindow?
+    private var cleanedWorkFolder = false
 
     private var cfg: ShelfConfig { store.config.clipboard.shelf }
 
@@ -78,6 +86,11 @@ final class FileShelf: NSObject, NSDraggingSource {
     // MARK: Ein/aus
 
     func sync() {
+        if !cleanedWorkFolder {
+            // Ergebnisse der letzten Sitzung (ZIPs, umgewandelte Bilder) wegräumen – die Ablage startet leer
+            cleanedWorkFolder = true
+            ShelfWork.clearWorkFolder()
+        }
         let moduleOn = store.config.modules.clipboard
         let watch = moduleOn && cfg.shake
         if watch, monitor == nil {
@@ -260,20 +273,39 @@ final class FileShelf: NSObject, NSDraggingSource {
         self.stack = stack
     }
 
-    private func rebuild() {
+    fileprivate func rebuild() {
         guard let panel, let stack else { return }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let inner = Self.width - 20
 
-        // Kopfzeile: Titel und Schließen
-        let titleText = urls.isEmpty ? "Ablage" : (urls.count == 1 ? "Ablage · 1 Datei" : "Ablage · \(urls.count) Dateien")
-        let title = Self.label(titleText, size: 11, weight: .semibold, color: .secondaryLabelColor)
+        // Kopfzeile: Titel, Aktionen, Schließen
+        let titleText: String
+        if let busy {
+            titleText = busy
+        } else if let notice {
+            titleText = notice
+        } else {
+            titleText = urls.isEmpty ? "Ablage" : (urls.count == 1 ? "Ablage · 1 Datei" : "Ablage · \(urls.count) Dateien")
+        }
+        let title = Self.label(titleText, size: 11, weight: .semibold,
+                               color: busy != nil ? .controlAccentColor : (notice != nil ? .systemOrange : .secondaryLabelColor))
+        title.toolTip = notice
         let close = ShelfButton(symbol: "xmark.circle.fill",
                                 help: cfg.clearOnClose ? "Ablage leeren und schließen" : "Ablage schließen (Inhalt bleibt)") { [weak self] in
             guard let self else { return }
             self.hide(clear: self.cfg.clearOnClose)
         }
-        let header = NSStackView(views: [title, NSView(), close])
+        var headerViews: [NSView] = [title, NSView()]
+        if !urls.isEmpty {
+            let more = ShelfButton(symbol: "ellipsis.circle", help: "Aktionen für alle Dateien") { }
+            more.onPress = { [weak self, weak more] in
+                guard let self, let more else { return }
+                self.actionsMenu(for: self.urls).popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + 4), in: more)
+            }
+            headerViews.append(more)
+        }
+        headerViews.append(close)
+        let header = NSStackView(views: headerViews)
         header.orientation = .horizontal
         header.widthAnchor.constraint(equalToConstant: inner).isActive = true
         stack.addArrangedSubview(header)
@@ -292,6 +324,10 @@ final class FileShelf: NSObject, NSDraggingSource {
                 guard let self, let pile else { return }
                 self.beginDrag(self.urls, from: pile, event: event)
             }
+            pile.onMenu = { [weak self] in
+                guard let self else { return nil }
+                return self.actionsMenu(for: self.urls)
+            }
             stack.addArrangedSubview(pile)
             if urls.count > 1 {
                 for url in urls.prefix(8) {
@@ -300,6 +336,7 @@ final class FileShelf: NSObject, NSDraggingSource {
                         guard let self, let row else { return }
                         self.beginDrag([url], from: row, event: event)
                     }
+                    row.onMenu = { [weak self] in self?.actionsMenu(for: [url]) }
                     stack.addArrangedSubview(row)
                 }
                 if urls.count > 8 {
@@ -341,6 +378,154 @@ final class FileShelf: NSObject, NSDraggingSource {
 private final class ShelfPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+}
+
+/// Eigenes Vorschaufenster: Bilder und PDFs zeichnet Dost selbst, alles andere zeigt ein großes
+/// Vorschaubild von macOS (Quick Look). Braucht nicht, dass Dost die aktive App ist.
+final class ShelfPreviewWindow: NSPanel {
+    private var items: [URL] = []
+    private var index = 0
+    private let stage = NSView()
+    private let counter = NSTextField(labelWithString: "")
+    private var navigation: [NSView] = []
+    private var request: QLThumbnailGenerator.Request?
+
+    init(items: [URL]) {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
+                   styleMask: [.titled, .closable, .resizable, .nonactivatingPanel, .fullSizeContentView],
+                   backing: .buffered, defer: false)
+        isFloatingPanel = true
+        level = .floating
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        minSize = NSSize(width: 320, height: 240)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 720, height: 540))
+        root.material = .windowBackground
+        root.state = .active
+        stage.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(stage)
+
+        let prev = ShelfButton(symbol: "chevron.left", help: "Vorherige Datei (←)") { [weak self] in self?.step(-1) }
+        let next = ShelfButton(symbol: "chevron.right", help: "Nächste Datei (→)") { [weak self] in self?.step(1) }
+        counter.font = .systemFont(ofSize: 11, weight: .medium)
+        counter.textColor = .secondaryLabelColor
+        navigation = [prev, counter, next]
+        let open = NSButton(title: "Öffnen", target: self, action: #selector(openCurrent))
+        open.controlSize = .small
+        open.bezelStyle = .rounded
+        let bar = NSStackView(views: [prev, counter, next, open])
+        bar.orientation = .horizontal
+        bar.spacing = 10
+        bar.setCustomSpacing(18, after: next)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(bar)
+        NSLayoutConstraint.activate([
+            stage.topAnchor.constraint(equalTo: root.topAnchor, constant: 32),
+            stage.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
+            stage.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
+            stage.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -8),
+            bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            bar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
+        ])
+        contentView = root
+        show(items)
+    }
+
+    func show(_ items: [URL]) {
+        self.items = items
+        index = 0
+        showCurrent()
+    }
+
+    private func step(_ delta: Int) {
+        guard !items.isEmpty else { return }
+        index = (index + delta + items.count) % items.count
+        showCurrent()
+    }
+
+    @objc private func openCurrent() {
+        guard items.indices.contains(index) else { return }
+        NSWorkspace.shared.open(items[index])
+    }
+
+    private func place(_ view: NSView) {
+        stage.subviews.forEach { $0.removeFromSuperview() }
+        view.frame = stage.bounds
+        view.autoresizingMask = [.width, .height]
+        stage.addSubview(view)
+    }
+
+    private func imageView(_ image: NSImage?) -> NSImageView {
+        let iv = NSImageView()
+        iv.image = image
+        iv.imageScaling = .scaleProportionallyUpOrDown
+        iv.imageAlignment = .alignCenter
+        return iv
+    }
+
+    private func showCurrent() {
+        guard items.indices.contains(index) else { return }
+        let url = items[index]
+        title = FileManager.default.displayName(atPath: url.path)
+        counter.stringValue = "\(index + 1) von \(items.count)"
+        navigation.forEach { $0.isHidden = items.count < 2 }
+        if let request { QLThumbnailGenerator.shared.cancel(request) }
+        request = nil
+        layoutIfNeeded()
+
+        if ShelfWork.isPDF(url), let doc = PDFDocument(url: url) {
+            let pdf = PDFView()
+            pdf.document = doc
+            pdf.autoScales = true
+            pdf.displayMode = .singlePageContinuous
+            pdf.backgroundColor = .clear
+            place(pdf)
+        } else if ShelfWork.isImage(url), let image = Self.orientedImage(url) {
+            place(imageView(image))
+        } else {
+            // Erst das Symbol, dann – sobald fertig – das Vorschaubild von macOS
+            let iv = imageView(NSWorkspace.shared.icon(forFile: url.path))
+            place(iv)
+            let side = max(stage.bounds.width, stage.bounds.height, 256)
+            let req = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: side, height: side),
+                                                   scale: backingScaleFactor, representationTypes: .thumbnail)
+            request = req
+            QLThumbnailGenerator.shared.generateBestRepresentation(for: req) { [weak iv] rep, _ in
+                guard let cg = rep?.cgImage else { return }
+                let size = NSSize(width: cg.width, height: cg.height)
+                Task { @MainActor in iv?.image = NSImage(cgImage: cg, size: size) }
+            }
+        }
+    }
+
+    /// Bild richtig herum (EXIF-Ausrichtung), höchstens 3000 px
+    static func orientedImage(_ url: URL) -> NSImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 3000,
+              ] as CFDictionary) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
+
+    // Pfeiltasten, Leertaste und esc, sobald das Fenster aktiv ist
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 123: step(-1)
+        case 124: step(1)
+        case 49, 53: close()
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override func close() {
+        if let request { QLThumbnailGenerator.shared.cancel(request) }
+        request = nil
+        super.close()
+    }
 }
 
 /// Hintergrund der Ablage, nimmt Dateien an
@@ -407,6 +592,9 @@ final class ShelfDropView: NSVisualEffectView {
 /// Fläche, aus der man Dateien herauszieht
 class ShelfDragView: NSView {
     var onDrag: (@MainActor (NSEvent) -> Void)?
+    var onMenu: (@MainActor () -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? { onMenu?() }
     private var downPoint: NSPoint?
 
     override var mouseDownCanMoveWindow: Bool { false }
@@ -509,6 +697,10 @@ final class ShelfHintView: NSView {
 
 final class ShelfButton: NSButton {
     private var handler: (@MainActor () -> Void)?
+    var onPress: (@MainActor () -> Void)? {
+        get { handler }
+        set { handler = newValue; target = self; action = #selector(fire) }
+    }
 
     convenience init(symbol: String, help: String, action: @escaping @MainActor () -> Void) {
         self.init(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
@@ -524,4 +716,160 @@ final class ShelfButton: NSButton {
 
     override var mouseDownCanMoveWindow: Bool { false }
     @objc private func fire() { handler?() }
+}
+
+// MARK: - Aktionen (Rechtsklick und „⋯“)
+
+/// Menüpunkt mit eigener Aktion
+private final class ShelfMenuItem: NSMenuItem {
+    private var handler: (@MainActor () -> Void)?
+
+    convenience init(_ title: String, symbol: String? = nil, enabled: Bool = true, action: @escaping @MainActor () -> Void) {
+        self.init(title: title, action: #selector(fire), keyEquivalent: "")
+        handler = action
+        target = self
+        isEnabled = enabled
+        if let symbol { image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+    }
+
+    @objc private func fire() { MainActor.assumeIsolated { handler?() } }
+}
+
+extension FileShelf {
+    func actionsMenu(for targets: [URL]) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        guard busy == nil else {
+            menu.addItem(ShelfMenuItem("Bitte warten …", enabled: false) {})
+            return menu
+        }
+        let many = targets.count > 1
+
+        // Ansehen und weitergeben
+        menu.addItem(ShelfMenuItem("Schnellansicht", symbol: "eye") { [weak self] in self?.quickLook(targets) })
+        let share = NSSharingServicePicker(items: targets).standardShareMenuItem
+        menu.addItem(share)
+        menu.addItem(ShelfMenuItem("Im Finder zeigen", symbol: "folder") {
+            NSWorkspace.shared.activateFileViewerSelecting(targets)
+        })
+        menu.addItem(ShelfMenuItem(many ? "Pfade kopieren" : "Pfad kopieren", symbol: "doc.on.doc") {
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.setString(targets.map(\.path).joined(separator: "\n"), forType: .string)
+        })
+        menu.addItem(.separator())
+
+        // Packen
+        if targets.allSatisfy(ShelfWork.isZip) {
+            menu.addItem(ShelfMenuItem("Entpacken", symbol: "arrow.up.bin") { [weak self] in
+                self?.runJob("wird entpackt …", sources: targets) { try ShelfWork.unzip(targets) }
+            })
+        } else {
+            menu.addItem(ShelfMenuItem(many ? "Als ZIP packen (\(targets.count))" : "Als ZIP packen", symbol: "archivebox") { [weak self] in
+                self?.runJob("wird gepackt …", sources: targets) { try ShelfWork.zip(targets) }
+            })
+        }
+
+        // Bilder
+        let images = targets.filter(ShelfWork.isImage)
+        if !images.isEmpty {
+            let sub = NSMenu()
+            sub.autoenablesItems = false
+            func convert(_ title: String, _ format: ShelfWork.ImageFormat, maxPixel: Int? = nil, strip: Bool = false) {
+                sub.addItem(ShelfMenuItem(title) { [weak self] in
+                    self?.runJob("Bilder werden umgewandelt …", sources: images) {
+                        try ShelfWork.convertImages(images, format: format, maxPixel: maxPixel, stripMetadata: strip)
+                    }
+                })
+            }
+            convert("Als JPEG", .jpeg)
+            convert("Als PNG", .png)
+            if ShelfWork.canWriteHEIC { convert("Als HEIC", .heic) }
+            sub.addItem(.separator())
+            for px in [1280, 1920, 2560] { convert("Verkleinern auf \(px) px", .same, maxPixel: px) }
+            sub.addItem(.separator())
+            convert("Ortsdaten und Kamera-Infos entfernen", .same, strip: true)
+            let parent = NSMenuItem(title: images.count > 1 ? "Bilder umwandeln (\(images.count))" : "Bild umwandeln",
+                                    action: nil, keyEquivalent: "")
+            parent.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+
+        // PDF
+        let pdfParts = targets.filter { ShelfWork.isImage($0) || ShelfWork.isPDF($0) }
+        if !pdfParts.isEmpty && (pdfParts.count > 1 || !images.isEmpty) {
+            let title = pdfParts.count > 1 ? "Als PDF zusammenfügen (\(pdfParts.count))" : "Als PDF"
+            menu.addItem(ShelfMenuItem(title, symbol: "doc.richtext") { [weak self] in
+                self?.runJob("PDF wird erstellt …", sources: pdfParts) { try ShelfWork.makePDF(pdfParts) }
+            })
+        }
+
+        menu.addItem(.separator())
+        menu.addItem(ShelfMenuItem(many ? "Alle aus der Ablage nehmen" : "Aus der Ablage nehmen", symbol: "xmark") { [weak self] in
+            self?.remove(targets)
+        })
+        return menu
+    }
+
+    /// Arbeitsschritt im Hintergrund; das Ergebnis ersetzt die bearbeiteten Dateien an ihrer Stelle in der Ablage
+    func runJob(_ title: String, sources: [URL], work: @escaping @Sendable () throws -> [URL]) {
+        guard busy == nil else { return }
+        busy = title
+        rebuild()
+        Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<[URL], Error> in
+                Result { try work() }
+            }.value
+            guard let self else { return }
+            self.busy = nil
+            switch result {
+            case .success(let made):
+                self.replace(sources, with: made)
+            case .failure(let error):
+                NSSound.beep()
+                self.showNotice(error.localizedDescription)
+            }
+        }
+    }
+
+    private func replace(_ sources: [URL], with results: [URL]) {
+        let gone = Set(sources.map { $0.standardizedFileURL.path })
+        let first = urls.firstIndex { gone.contains($0.standardizedFileURL.path) } ?? urls.count
+        let before = urls[..<first].count
+        var rest = urls.filter { !gone.contains($0.standardizedFileURL.path) }
+        let known = Set(rest.map { $0.standardizedFileURL.path })
+        rest.insert(contentsOf: results.filter { !known.contains($0.standardizedFileURL.path) }, at: min(before, rest.count))
+        urls = rest
+        if urls.isEmpty { hide(clear: true) } else { rebuild() }
+    }
+
+    private func showNotice(_ text: String) {
+        notice = text
+        rebuild()
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.notice = nil
+            self.rebuild()
+        }
+    }
+
+    // MARK: Schnellansicht
+
+    func quickLook(_ targets: [URL]) {
+        guard !targets.isEmpty else { return }
+        previewWindow?.close()
+        let window = ShelfPreviewWindow(items: targets)
+        // Neben der Ablage, sonst mittig auf dem Bildschirm der Maus
+        let screen = panel?.screen ?? NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+        if let vf = screen?.visibleFrame {
+            let size = window.frame.size
+            window.setFrameOrigin(NSPoint(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2))
+        }
+        window.orderFrontRegardless()
+        window.makeKey()
+        previewWindow = window
+    }
 }

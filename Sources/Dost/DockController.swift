@@ -977,8 +977,6 @@ final class DockController: NSObject {
             mi.representedObject = ref
             menu.addItem(mi)
         }
-        add("Nach vorne", #selector(moveItemForward(_:)))
-        add("Nach hinten", #selector(moveItemBackward(_:)))
 
         let others = store.config.docks.filter { $0.id != dockID }
         if !others.isEmpty {
@@ -1064,16 +1062,6 @@ final class DockController: NSObject {
               let d = store.index(of: ref.dockID),
               let i = store.config.docks[d].items.firstIndex(where: { $0.id == ref.itemID }) else { return nil }
         return (d, i, ref)
-    }
-
-    @objc private func moveItemForward(_ sender: NSMenuItem) {
-        guard let loc = locate(sender), loc.item > 0 else { return }
-        store.config.docks[loc.dock].items.swapAt(loc.item, loc.item - 1)
-    }
-
-    @objc private func moveItemBackward(_ sender: NSMenuItem) {
-        guard let loc = locate(sender), loc.item < store.config.docks[loc.dock].items.count - 1 else { return }
-        store.config.docks[loc.dock].items.swapAt(loc.item, loc.item + 1)
     }
 
     @objc private func moveItemToDock(_ sender: NSMenuItem) {

@@ -69,7 +69,7 @@ struct ClipboardSettingsView: View {
 
             Text("Ablage für Dateien").font(.headline).padding(.top, 6)
             Toggle("Durch Schütteln der Maus beim Ziehen öffnen", isOn: $store.config.clipboard.shelf.shake)
-            Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen, kopiert wird nichts. Am Ziel entscheidet der Finder wie immer: auf demselben Laufwerk verschieben, auf ein anderes kopieren, mit ⌥ immer kopieren. Öffnen geht auch über das Dost-Menü.")
+            Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen, kopiert wird nichts. Am Ziel entscheidet der Finder wie immer: auf demselben Laufwerk verschieben, auf ein anderes kopieren, mit ⌥ immer kopieren. Öffnen geht auch über das Dost-Menü.\n\nRechtsklick auf eine Datei oder ⋯ oben in der Ablage: Vorschau, Teilen (AirDrop, Mail …), als ZIP packen oder entpacken, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern oder Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen. Das Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

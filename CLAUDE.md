@@ -59,6 +59,8 @@ nicht wieder in Dost einbauen.
   Dost hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern reicht `ClipboardController.handleKey` selbst weiter.
 - `FileShelf.swift` – Ablage für Dateien (Teil des Moduls Zwischenablage): `ShakeDetector` erkennt Schütteln beim Ziehen
   über einen globalen Maus-Monitor + `NSPasteboard(name: .drag)`; die Ablage hält nur Datei-Verweise (`ShelfConfig`).
+  Aktionen (Rechtsklick/⋯) in `ShelfWork.swift`: ZIP per `ditto`, Bilder per ImageIO, PDF per PDFKit, Ergebnisse im
+  Cache-Ordner `Ablage`. Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
 - `DockLinks.swift` – Links als Dock-Einträge (`DockItemKind.link`, Adresse steht in `path`): Symbol zeichnen (`LinkIcon`),
   eigene Bilder in `~/Library/Application Support/Dost/icons`, Editor (`LinkEditorView`, `LinkEditing.shared`).
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku in der Menüleiste
