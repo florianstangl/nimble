@@ -29,6 +29,12 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 - [x] **Texte im Update-Dialog aktualisiert** (v0.24). Kein „Dost_v0.7.dmg“, kein „build.sh“ mehr.
 - [x] **Update erkennen** (v0.24). Startet man eine neuere Dost aus einer DMG, bietet sie an, die installierte zu ersetzen (beendet die alte, prüft die Signatur, startet neu). Hauptweg bleibt „Update installieren …“, weil macOS bei einer frisch geladenen DMG erneut „Dennoch öffnen“ verlangen kann.
+- [ ] **Automatische Update-Suche über GitHub** (Idee vom 29.11.2026, noch nicht entschieden)
+  - Einstellung „Automatisch nach Updates suchen“, **standardmäßig aus**, dazu „Jetzt suchen“. Höchstens einmal am Tag prüfen; bei neuer Version oben im Dost-Menü „Update auf 0.xx verfügbar …“ mit Release-Notizen. Ein Klick lädt die DMG, prüft die Signatur („Dost Signatur“, vorhandener `Updater`) und ersetzt die App. Ohne Internet passiert nichts.
+  - Hürde: `florianstangl/dost` ist privat, die App kann dessen Releases ohne Zugangsschlüssel nicht lesen. Kein Schlüssel in die App (wäre auslesbar).
+  - Wege: (1) eigenes öffentliches Repo nur mit signierten DMGs, z. B. `dost-updates`, Veröffentlichung per `gh` beim Release – empfohlen; (2) `dost` öffentlich machen; (3) beim Knopf „Update installieren …“ bleiben.
+  - Grundregel „offline, keine externen Server“: nur als ausdrücklich einschaltbare Ausnahme, in der Projekt-CLAUDE.md festhalten. Gesendet wird nur eine anonyme Anfrage an GitHub (IP sichtbar).
+  - Voraussetzung: aktueller Stand muss als Release veröffentlicht sein (letztes Release ist v0.23).
 
 ## Phase 4 – Menüführung und Design
 
