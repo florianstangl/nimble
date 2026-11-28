@@ -453,6 +453,7 @@ struct ClipboardConfig: Codable {
     var shortcutTile: Bool = false         // Spalte „Kürzel“ als Kachel am Bildschirmrand
     var tileX: Double?                     // Position der Kachel (linke obere Ecke)
     var tileY: Double?
+    var fontScale: Double = 1.0            // Schriftgröße im Fenster und in der Kachel (0,8 … 1,6)
     var excludedApps: [String] = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
         "com.apple.keychainaccess", "com.apple.Passwords"
@@ -460,7 +461,7 @@ struct ClipboardConfig: Codable {
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY }
+    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY, fontScale }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -483,6 +484,7 @@ struct ClipboardConfig: Codable {
         shortcutTile = try c.decodeIfPresent(Bool.self, forKey: .shortcutTile) ?? false
         tileX = try c.decodeIfPresent(Double.self, forKey: .tileX)
         tileY = try c.decodeIfPresent(Double.self, forKey: .tileY)
+        fontScale = min(max(try c.decodeIfPresent(Double.self, forKey: .fontScale) ?? 1.0, 0.8), 1.6)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -500,6 +502,7 @@ struct ClipboardConfig: Codable {
         try c.encode(appJumps, forKey: .appJumps)
         try c.encode(shortcutTile, forKey: .shortcutTile)
         try c.encodeIfPresent(tileX, forKey: .tileX)
+        try c.encode(fontScale, forKey: .fontScale)
         try c.encodeIfPresent(tileY, forKey: .tileY)
     }
 }

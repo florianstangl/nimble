@@ -88,6 +88,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 ## Fokus (Wunsch vom 28.11.2026)
 
 - [x] **Schnickschnack raus** (v0.33): Systemkachel, Systemkonsole und Bewegungszähler entfernt. Dost konzentriert sich auf Docks, Zwischenablage und die Systemwerte in der Menüleiste (inkl. freiem Festplattenspeicher). Die entfernten Teile leben als eigene App „Puls“ im Ordner `Vibe-Coding/Puls` weiter (eigene CLAUDE.md und ANLEITUNG.md, übernimmt die Bewegungs-Statistik).
+- [x] **Schriftgröße der Zwischenablage einstellbar** (v0.34): Regler 80–160 % im Reiter Zwischenablage. Gilt für alle Texte im Fenster, das Suchfeld und die Kachel „Kürzel“ (die Kachel wird entsprechend breiter).
 
 ## Nächste Schritte
 

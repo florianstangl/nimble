@@ -53,6 +53,10 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
     func sync() {
         let shouldRun = dockStore.config.modules.clipboard
+        let searchSize = Self.searchFontSize(cfg.fontScale)
+        if let field = searchField, field.font?.pointSize != searchSize {
+            field.font = .systemFont(ofSize: searchSize)
+        }
         store.historyLimit = Int(cfg.historyLimit)
         store.pageCount = min(max(cfg.pinPages, 1), 10)
         if shouldRun && !enabled {
@@ -250,7 +254,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
         let field = NSSearchField(frame: NSRect(x: 14, y: bounds.height - 50, width: bounds.width - 28, height: 34))
         field.placeholderString = "Zwischenablage durchsuchen …  oder #kürzel"
-        field.font = .systemFont(ofSize: 17)
+        field.font = .systemFont(ofSize: Self.searchFontSize(cfg.fontScale))
         field.focusRingType = .none
         field.bezelStyle = .roundedBezel
         field.controlSize = .large
@@ -259,9 +263,9 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         field.sendsSearchStringImmediately = true
         searchField = field
 
-        let list = ClipHostingView(rootView: ClipListView(model: model, store: store) { [weak self] item in
+        let list = ClipHostingView(rootView: ClipFontScaled(dockStore: dockStore, content: ClipListView(model: model, store: store) { [weak self] item in
             self?.activate(item)
-        })
+        }))
         model.onFocusField = { [weak self] placeholder in self?.focusField(placeholder: placeholder) }
         model.onFocusSearch = { [weak self] in
             guard let self, let field = self.searchField else { return }
@@ -359,6 +363,10 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
     // MARK: Kachel „Kürzel“ am Bildschirmrand
 
+    /// Breite der Kachel wächst mit der Schriftgröße mit
+    static func tileWidth(_ scale: Double) -> CGFloat { (240 * min(max(scale, 0.8), 1.6)).rounded() }
+    static func searchFontSize(_ scale: Double) -> CGFloat { (17 * min(max(scale, 0.8), 1.6)).rounded() }
+
     private func syncTile() {
         guard enabled, cfg.shortcutTile else {
             tilePanel?.orderOut(nil)
@@ -395,7 +403,6 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         let host = NSHostingView(rootView: AnyView(
             ShortcutSheetView(model: model, dockStore: dockStore, clips: store, inTile: true,
                               onJump: { AppJumper.jump(to: $0) })
-                .frame(width: 240)
         ))
         host.frame = root.bounds
         host.autoresizingMask = [.width, .height]
@@ -418,10 +425,11 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         host.layoutSubtreeIfNeeded()
         let maxH = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
         let h = min(max(host.fittingSize.height, 90), maxH * 0.85)
-        guard abs(panel.frame.height - h) > 0.5 || abs(panel.frame.width - 240) > 0.5 else { return }
+        let w = Self.tileWidth(cfg.fontScale)
+        guard abs(panel.frame.height - h) > 0.5 || abs(panel.frame.width - w) > 0.5 else { return }
         let topLeft = panel.topLeft
         panel.suppressMoveCallback = true
-        panel.setFrame(NSRect(x: topLeft.x, y: topLeft.y - h, width: 240, height: h), display: true)
+        panel.setFrame(NSRect(x: topLeft.x, y: topLeft.y - h, width: w, height: h), display: true)
         panel.suppressMoveCallback = false
     }
 

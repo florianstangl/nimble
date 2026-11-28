@@ -429,6 +429,48 @@ final class ClipPanelModel: ObservableObject {
     }
 }
 
+// MARK: - Schriftgröße
+
+/// Faktor aus den Einstellungen („Schriftgröße“), gilt für alle Texte im Fenster und in der Kachel
+private struct ClipFontScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1
+}
+
+extension EnvironmentValues {
+    var clipFontScale: CGFloat {
+        get { self[ClipFontScaleKey.self] }
+        set { self[ClipFontScaleKey.self] = newValue }
+    }
+}
+
+private struct ClipFontModifier: ViewModifier {
+    @Environment(\.clipFontScale) private var scale
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * scale, weight: weight, design: design))
+    }
+}
+
+extension View {
+    /// Systemschrift in Punkten, mit der eingestellten Schriftgröße der Zwischenablage verrechnet
+    func clipFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(ClipFontModifier(size: size, weight: weight, design: design))
+    }
+}
+
+/// Reicht die Schriftgröße aus den Einstellungen an das Fenster weiter
+struct ClipFontScaled<Content: View>: View {
+    @ObservedObject var dockStore: DockStore
+    let content: Content
+
+    var body: some View {
+        content.environment(\.clipFontScale, CGFloat(dockStore.config.clipboard.fontScale))
+    }
+}
+
 // MARK: - Ansicht
 
 struct ClipListView: View {
@@ -489,7 +531,7 @@ struct ClipListView: View {
                         .shadow(radius: 12)
                     Text([item.imageSize, item.sourceApp].compactMap { $0 }.joined(separator: " · ")
                          + "   ·   Leertaste oder esc schließt")
-                        .font(.system(size: 11))
+                        .clipFont(11)
                         .foregroundStyle(Color.white.opacity(0.8))
                 }
                 .padding(18)
@@ -513,7 +555,7 @@ struct ClipListView: View {
                         set: { store.renamePage(model.page, to: $0) }
                     ))
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11))
+                    .clipFont(11)
                     .onSubmit { model.endRenaming() }
                 } else {
                     Text(model.pinnedTitle.uppercased())
@@ -526,7 +568,7 @@ struct ClipListView: View {
                     .buttonStyle(.plain)
                     .help("Neuer Textbaustein auf dieser Seite (⌘N)")
             }
-            .font(.system(size: 10, weight: .semibold))
+            .clipFont(10, weight: .semibold)
             .foregroundStyle(focused ? Color.accentColor : Color.secondary)
             .padding(.horizontal, 14)
             .padding(.top, 10)
@@ -548,7 +590,7 @@ struct ClipListView: View {
                 let current = p == model.page
                 let filled = store.count(onPage: p) > 0
                 Text("\(p + 1)")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .clipFont(10.5, weight: .semibold, design: .rounded)
                     .frame(maxWidth: .infinity, minHeight: 19)
                     .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(current ? Color.accentColor : Color.primary.opacity(filled ? 0.11 : 0.04)))
@@ -573,7 +615,7 @@ struct ClipListView: View {
                 Spacer()
                 if !rows.isEmpty { Text("\(rows.count)").foregroundStyle(.tertiary) }
             }
-            .font(.system(size: 10, weight: .semibold))
+            .clipFont(10, weight: .semibold)
             .foregroundStyle(focused ? Color.accentColor : Color.secondary)
             .padding(.horizontal, 14)
             .padding(.top, 10)
@@ -591,7 +633,7 @@ struct ClipListView: View {
             VStack {
                 Spacer()
                 Text(empty)
-                    .font(.callout)
+                    .clipFont(12)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
@@ -692,7 +734,7 @@ struct ClipListView: View {
             ResizeGrip(onChange: { model.onResizeWindow?($0) }, onEnd: { model.onEndResizeWindow?() })
         }
         .lineLimit(1)
-        .font(.system(size: 10.5))
+        .clipFont(10.5)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
@@ -791,6 +833,7 @@ struct ClipRowView: View {
     let hovered: Bool
     let model: ClipPanelModel
     let store: ClipboardStore
+    @Environment(\.clipFontScale) var scale
 
     private static let relative: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -849,9 +892,9 @@ struct ClipRowView: View {
     private func smallButton(_ symbol: String, help: String, action: @escaping @MainActor () -> Void) -> some View {
         Button(action: { action() }) {
             Image(systemName: symbol)
-                .font(.system(size: 9.5, weight: .bold))
+                .clipFont(9.5, weight: .bold)
                 .foregroundStyle(.secondary)
-                .frame(width: 18, height: 18)
+                .frame(width: 18 * scale, height: 18 * scale)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -867,7 +910,7 @@ struct ClipRowView: View {
                 Text(column == .pinned && !row.item.title.isEmpty
                      ? row.item.text.replacingOccurrences(of: "\n", with: " ⏎ ")
                      : meta)
-                    .font(.system(size: 10.5))
+                    .clipFont(10.5)
                     .lineLimit(1)
                     .foregroundStyle(secondary)
             }
@@ -875,23 +918,23 @@ struct ClipRowView: View {
             VStack(alignment: .trailing, spacing: 3) {
                 if let shortcut = row.shortcut {
                     Text(shortcut)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .clipFont(11, weight: .medium, design: .rounded)
                         .foregroundStyle(secondary)
                 }
                 if !row.item.abbreviation.isEmpty {
                     Text(row.item.abbreviation)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .clipFont(10, weight: .medium, design: .monospaced)
                         .padding(.horizontal, 4)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(selected ? 0.25 : 0.08)))
                         .foregroundStyle(secondary)
                 }
                 if column != .pinned, store.isPinned(row.item.id) {
-                    Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(secondary)
+                    Image(systemName: "pin.fill").clipFont(9).foregroundStyle(secondary)
                 }
             }
             .opacity(hovered ? 0 : 1)
         }
-        .font(.system(size: 13))
+        .clipFont(13)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
     }
@@ -907,10 +950,10 @@ struct ClipRowView: View {
                     .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
             }
             HStack {
-                Text(meta).font(.system(size: 10.5)).lineLimit(1).foregroundStyle(secondary)
+                Text(meta).clipFont(10.5).lineLimit(1).foregroundStyle(secondary)
                 Spacer()
                 if let shortcut = row.shortcut {
-                    Text(shortcut).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(secondary)
+                    Text(shortcut).clipFont(11, weight: .medium, design: .rounded).foregroundStyle(secondary)
                 }
             }
         }
@@ -949,7 +992,7 @@ struct ClipEditorView: View {
             HStack(spacing: 8) {
                 Image(systemName: "square.and.pencil").foregroundStyle(Color.accentColor)
                 Text(model.editingIsNew ? "NEUER TEXTBAUSTEIN" : "TEXTBAUSTEIN BEARBEITEN")
-                    .font(.system(size: 10, weight: .semibold))
+                    .clipFont(10, weight: .semibold)
                     .foregroundStyle(Color.accentColor)
                 Spacer()
                 Picker("Seite", selection: Binding(
@@ -979,7 +1022,7 @@ struct ClipEditorView: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 170)
                 Text(conflict ? "Dieses Kürzel hat schon ein anderer Eintrag." : "Tippst du das Kürzel in einer App, wird es durch den Text ersetzt.")
-                    .font(.caption)
+                    .clipFont(10)
                     .foregroundStyle(conflict ? Color.orange : Color.secondary)
                     .lineLimit(2)
             }
@@ -991,7 +1034,7 @@ struct ClipEditorView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             } else {
                 TextEditor(text: binding(\.text, fallback: ""))
-                    .font(.system(size: 13))
+                    .clipFont(13)
                     .scrollContentBackground(.hidden)
                     .padding(6)
                     .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05)))

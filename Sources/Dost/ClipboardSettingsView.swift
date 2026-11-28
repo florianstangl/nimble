@@ -34,6 +34,14 @@ struct ClipboardSettingsView: View {
             }
             Toggle("Auch durch kurzes Antippen von STRG (⌃) öffnen", isOn: $store.config.clipboard.controlTap)
 
+            Text("Darstellung").font(.headline).padding(.top, 6)
+            SliderRow(title: "Schriftgröße", value: $store.config.clipboard.fontScale, range: 0.8...1.6, step: 0.05, percent: true)
+                .frame(maxWidth: 420)
+            Text("Gilt für alle Texte im Fenster der Zwischenablage und in der Kachel „Kürzel“. 100 % ist die bisherige Größe.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             Text("Pinnwand").font(.headline).padding(.top, 6)
             Picker("Seiten", selection: $store.config.clipboard.pinPages) {
                 Text("5").tag(5)

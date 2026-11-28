@@ -13,6 +13,7 @@ struct ShortcutSheetView: View {
     let onJump: @MainActor (String) -> Void
 
     private var cfg: ClipboardConfig { dockStore.config.clipboard }
+    private var scale: CGFloat { CGFloat(min(max(cfg.fontScale, 0.8), 1.6)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,6 +24,8 @@ struct ShortcutSheetView: View {
                 ScrollView { content.padding(.bottom, 10) }
             }
         }
+        .environment(\.clipFontScale, scale)
+        .frame(width: inTile ? ClipboardController.tileWidth(cfg.fontScale) : nil)
     }
 
     private var header: some View {
@@ -55,7 +58,7 @@ struct ShortcutSheetView: View {
             .buttonStyle(.plain)
             .help(inTile ? "Kachel ausblenden" : (cfg.shortcutTile ? "Kachel am Bildschirmrand ausblenden" : "Als schmale Kachel am Bildschirmrand zeigen"))
         }
-        .font(.system(size: 10, weight: .semibold))
+        .clipFont(10, weight: .semibold)
         .foregroundStyle(Color.secondary)
         .padding(.horizontal, 14)
         .padding(.top, 10)
@@ -68,7 +71,7 @@ struct ShortcutSheetView: View {
             if cfg.appJumps.isEmpty {
                 Text(inTile ? "Noch keine App-Kürzel." :
                      "＋ fügt eine App hinzu. Ihr Kürzel holt sie nach vorn und setzt den Mauszeiger auf ihr Fenster – auch auf dem zweiten Bildschirm. Das Fenster bleibt, wo es ist.")
-                    .font(.system(size: 10.5))
+                    .clipFont(10.5)
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 6)
@@ -77,7 +80,7 @@ struct ShortcutSheetView: View {
             ForEach(cfg.appJumps) { jump in jumpRow(jump) }
             if !inTile, let message = model.jumpMessage {
                 Text(message)
-                    .font(.system(size: 10.5))
+                    .clipFont(10.5)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 6)
@@ -95,7 +98,7 @@ struct ShortcutSheetView: View {
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                     }
-                    .font(.system(size: 11.5))
+                    .clipFont(11.5)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                 }
@@ -110,7 +113,7 @@ struct ShortcutSheetView: View {
                         Spacer(minLength: 4)
                         keyCap(key, monospaced: false)
                     }
-                    .font(.system(size: 11.5))
+                    .clipFont(11.5)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                 }
@@ -121,7 +124,7 @@ struct ShortcutSheetView: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .semibold))
+            .clipFont(10, weight: .semibold)
             .foregroundStyle(.tertiary)
             .padding(.horizontal, 6)
             .padding(.top, 8)
@@ -130,7 +133,9 @@ struct ShortcutSheetView: View {
 
     private func keyCap(_ text: String, monospaced: Bool) -> some View {
         Text(text)
-            .font(.system(size: 10.5, weight: .medium, design: monospaced ? .monospaced : .rounded))
+            .clipFont(10.5, weight: .medium, design: monospaced ? .monospaced : .rounded)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.09)))
@@ -143,13 +148,13 @@ struct ShortcutSheetView: View {
         return HStack(spacing: 7) {
             Image(nsImage: AppJumper.icon(for: jump.bundleID))
                 .resizable()
-                .frame(width: 18, height: 18)
+                .frame(width: 18 * scale, height: 18 * scale)
             Text(jump.name)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if !inTile && hovered && !recording {
                 Button { model.removeJump(jump.id) } label: {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                    Image(systemName: "xmark").clipFont(9, weight: .bold)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -157,7 +162,7 @@ struct ShortcutSheetView: View {
             }
             if recording {
                 Text("Taste …")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .clipFont(10.5, weight: .semibold)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.accentColor))
@@ -169,11 +174,13 @@ struct ShortcutSheetView: View {
             } else if !inTile {
                 Button("Kürzel festlegen") { model.startRecording(jump.id) }
                     .buttonStyle(.plain)
-                    .font(.system(size: 10.5))
+                    .clipFont(10.5)
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(Color.accentColor)
             }
         }
-        .font(.system(size: 12))
+        .clipFont(12)
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
