@@ -98,6 +98,8 @@ struct ModulesSettingsView: View {
                 }
             }
 
+            UpdateSettingsSection()
+
             Section {
                 Button("Einrichtung erneut durchgehen …") { (NSApp.delegate as? AppDelegate)?.openWelcome() }
             } header: {
@@ -220,6 +222,7 @@ struct SetupView: View {
     let onDone: @MainActor () -> Void
     @StateObject private var state = SetupState()
     @StateObject private var login = LoginItemState()
+    @ObservedObject private var updates = UpdateCheck.shared
     @ObservedObject private var clips = ClipboardStore.shared
 
     private var steps: [SetupState.Step] { state.steps(store.config.modules) }
@@ -380,6 +383,9 @@ struct SetupView: View {
             card {
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle("Beim Anmelden starten", isOn: Binding(get: { login.enabled }, set: { login.set($0) }))
+                    Toggle("Automatisch nach Updates suchen", isOn: $updates.automatic)
+                    Text("Einmal am Tag fragt Nimble bei GitHub nach einer neuen Version – ohne Daten über dich oder deinen Mac.")
+                        .font(.caption).foregroundStyle(.secondary)
                     if Migration.oldAppInstalled {
                         Toggle("Alte App „Dost“ in den Papierkorb legen", isOn: $state.trashOldApp)
                         Text("Nimble ersetzt Dost. Die alten Daten bleiben unberührt in ~/Library/Application Support/Dost.")

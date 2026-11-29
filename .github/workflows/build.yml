@@ -121,7 +121,9 @@ jobs:
           pkill -9 -x Nimble; xattr -cr /Applications/Nimble.app; open -a Nimble
           \`\`\`
 
-          Updates: Menüleisten-Symbol → „Update installieren …“ → neue DMG auswählen. Nur für den privaten Gebrauch.
+          **Updates** kommen automatisch: Nimble sucht einmal am Tag hier nach einer neuen Version (abschaltbar), oder Menüleisten-Symbol → „Nach Updates suchen …“. Installiert wird nur, was die Nimble-Signatur trägt.
+
+          Kostenlos und quelloffen (MIT-Lizenz). Alles bleibt auf deinem Mac – ohne Account, ohne Tracking.
           EOF
           sed -i '' 's/^          //' build/notes.md
           if gh release view "v$V" >/dev/null 2>&1; then

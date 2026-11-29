@@ -4,7 +4,8 @@ Nimble – „Immer alles griffbereit“. Menüleisten-App für macOS (Apple Sil
 Arbeiten: Zusatz-Docks, Zwischenablage mit Pins, #Kürzeln und App-Sprüngen, Ablage für Dateien, Systemwerte in der
 Menüleiste. Alles auf Deutsch. Hieß bis 0.43 „Dost“ (Bundle-ID `de.florian.dost`); ab 1.0 `de.florian.nimble`.
 Beim ersten Start kopiert `Migration` (Paths.swift) `~/Library/Application Support/Dost` nach `…/Nimble` und beendet
-ein laufendes Dost vorher. Ordner und Repo heißen noch `Dost` / `florianstangl/dost`.
+ein laufendes Dost vorher. Der lokale Ordner heißt noch `Dost`. Repo: `florianstangl/nimble` (öffentlich, MIT);
+Remote `origin` = nimble, Remote `dost` = altes privates `florianstangl/dost` (nur noch Archiv).
 Systemkachel, Systemkonsole und Bewegungszähler sind seit 0.33 in der eigenen App „Puls“ (`../../Puls`) –
 nicht wieder in Nimble einbauen.
 
@@ -13,7 +14,9 @@ nicht wieder in Nimble einbauen.
   statt localStorage. Offline, ohne Account, ohne Tracking – wie alle Vibecoding-Tools.
 - Schrift: macOS-Systemschrift (SF) statt Barlow Condensed, damit Nimble wie ein Teil von macOS wirkt.
 - Footer-Pflicht: Versionszeile unten im Einstellungsfenster und im Menüleisten-Menü.
-- Kein Apple-Entwicklerkonto (bewusst, zu teuer für ein privates Werkzeug). Freischaltung per
+- Einzige Netzverbindung: `UpdateCheck` fragt höchstens einmal am Tag die öffentliche GitHub-API nach dem neuesten
+  Release (abschaltbar, `updateCheckAuto` in UserDefaults; ohne Netz passiert nichts). Keine Nutzerdaten in der Anfrage.
+- Kein Apple-Entwicklerkonto (bewusst, zu teuer für ein kostenloses Werkzeug). Freischaltung per
   „Dennoch öffnen“; danach entfernt der `SelfInstaller` den Quarantäne-Vermerk selbst.
 
 ## Farbpalette
@@ -93,7 +96,9 @@ nicht wieder in Nimble einbauen.
   je Gruppe eine Dock-Art. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
   Erster Start legt bewusst keine Docks an.
 - `SettingsTransfer.swift` – Einstellungen sichern/laden (`NimbleBackup`, JSON) und zurücksetzen
-- `Updater.swift` – „Update installieren …“ (ersetzt die App aus einer DMG). Installiert nur Apps mit dem
+- `UpdateCheck.swift` – Update-Suche über GitHub Releases (`UpdateCheck.repo`), Download der DMG, dann `Updater.install`.
+  Abschnitt „Updates“ im Reiter Allgemein. Releases müssen veröffentlicht sein (kein Entwurf/Vorabversion) und eine `.dmg` tragen.
+- `Updater.swift` – Update aus Datei (ersetzt die App aus einer DMG). Installiert nur Apps mit dem
   Zertifikat „Nimble Signatur“ (Hash in `requiredSignature`). Wird das Zertifikat ersetzt, Hash dort mitändern.
 - `Installer/` – DMG-Fenster (Hintergrundbild per `hintergrund.py`, `Hilfe.txt`, dmgbuild-Einstellungen)
 

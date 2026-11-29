@@ -123,9 +123,12 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 ## Nimble 1.0
 
+- [x] **Öffentliches Repo `florianstangl/nimble` mit MIT-Lizenz** (v1.0). README neu, Release-Text ohne „nur privat“.
+- [x] **Automatische Updates über GitHub** (v1.0). Einmal am Tag Abfrage des neuesten Releases, Download, Signaturprüfung, Neustart. Abschaltbar in Allgemein → Updates und in der Einrichtung.
+
 - [x] **Neuer Name „Nimble – Immer alles griffbereit“** (v1.0) mit neuem Zeichen (drei aufsteigende Punkte, einfarbig), neue Bundle-ID und neues Zertifikat „Nimble Signatur“.
 - [x] **Übernahme aus Dost** (v1.0): Docks, Zwischenablage, Pins, Bilder und Fenstergrößen; laufendes Dost wird vorher beendet, alte App auf Wunsch in den Papierkorb.
 - [x] **Pins exportieren/importieren** (v1.0): nur die Pinnwand, mit Bildern; Hinzufügen oder Ersetzen.
 - [x] **Einrichtung beim ersten Start** (v1.0) nach dem Vorbild von Vorssaint: Module, wichtigste Einstellungen, Berechtigungen mit Live-Prüfung, überspringbar.
 - [x] **Einstellungen aufgeräumt** (v1.0): Zwischenablage als übersichtliche Abschnitte, eigener Reiter „Ablage“, Dock-Optionen nur dort, wo sie wirken (Ebene bei Docks an der Maus, Namen im Kreis, Ecken/Abstand im Kreis, Knopffarbe, Trennstriche im Kreis, „Klappt auf nach“).
-- [ ] GitHub-Repo in `nimble` umbenennen (nur nach Zustimmung).
+- [x] ~~GitHub-Repo umbenennen~~ – stattdessen neues öffentliches Repo `florianstangl/nimble` (v1.0).

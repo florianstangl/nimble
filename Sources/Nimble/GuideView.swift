@@ -131,7 +131,7 @@ enum GuideContent {
                 ("Bedienungshilfen", "Für direktes Einfügen, #Kürzel in jeder App, Kürzel mit Maustasten und die Hinweis-Punkte an App-Symbolen."),
                 ("Bildschirmaufnahme", "Für Bildschirmfotos mit Nimble."),
                 ("Deine Daten", "Docks, Verlauf und Bilder liegen nur auf deinem Mac (~/Library/Application Support/Nimble). Passwort-Apps zeichnet die Zwischenablage nie auf; weitere Apps lassen sich ausschließen."),
-                ("Sichern und Update", "Einstellungen → Allgemein → „Einstellungen sichern …“ bzw. laden. Neue Versionen installierst du über „Update installieren …“ mit der DMG – Nimble prüft dabei die Signatur."),
+                ("Sichern und Update", "Einstellungen → Allgemein → „Einstellungen sichern …“ bzw. laden. Nach neuen Versionen sucht Nimble einmal am Tag selbst bei GitHub (abschaltbar unter Allgemein → Updates), sonst Menü → „Nach Updates suchen …“. Installiert wird nur, was die Nimble-Signatur trägt."),
             ]),
     ]
 }

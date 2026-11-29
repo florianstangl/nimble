@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Task { @MainActor in self?.controller.sync() }
         }
         if !store.config.setupDone { openWelcome() }
+        UpdateCheck.shared.start()
     }
 
     // MARK: Menüleiste
@@ -146,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.target = self
         menu.addItem(settings)
         menu.addItem(Guide.menuItem())
-        _ = item("Update installieren …", #selector(installUpdate(_:)))
+        _ = item("Nach Updates suchen …", #selector(installUpdate(_:)))
         let version = NSMenuItem(title: "Nimble \(Updater.currentVersion)", action: nil, keyEquivalent: "")
         version.isEnabled = false
         menu.addItem(version)
@@ -203,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func installUpdate(_ sender: NSMenuItem) {
-        Updater.chooseAndInstall()
+        UpdateCheck.shared.checkNow()
     }
 
     @objc private func toggleAll(_ sender: NSMenuItem) {

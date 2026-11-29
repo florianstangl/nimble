@@ -2,7 +2,8 @@ import AppKit
 import Security
 import UniformTypeIdentifiers
 
-/// Einfaches Update: Datei auswählen (.dmg, .zip oder .app) → prüfen → ersetzen → neu starten.
+/// Update installieren: Datei (.dmg, .zip oder .app) → prüfen → ersetzen → neu starten.
+/// Die Suche nach neuen Versionen bei GitHub steckt in `UpdateCheck`.
 @MainActor
 enum Updater {
     static var currentVersion: String {
@@ -12,7 +13,7 @@ enum Updater {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
     }
     static var versionLine: String {
-        "Nimble – Immer alles griffbereit · Version \(currentVersion) · Nur für den privaten Gebrauch"
+        "Nimble – Immer alles griffbereit · Version \(currentVersion) · kostenlos, quelloffen (MIT)"
     }
 
     /// Nur Apps mit dem Zertifikat „Nimble Signatur“ werden installiert. Der Hash gehört zu diesem
@@ -47,7 +48,8 @@ enum Updater {
         install(from: url)
     }
 
-    static func install(from url: URL) {
+    /// `confirm: false`, wenn schon vorher gefragt wurde (Update von GitHub) – dann nur bei gleicher/älterer Version nachfragen
+    static func install(from url: URL, confirm: Bool = true) {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("NimbleUpdate-\(UUID().uuidString)")
         var mountPoint: URL?
@@ -104,20 +106,22 @@ enum Updater {
             let oldBuild = Int(currentBuild) ?? 0
 
             // 3. Nachfragen
-            let alert = NSAlert()
-            if newBuild > oldBuild {
-                alert.messageText = "Nimble \(newVersion) installieren?"
-            } else if newBuild == oldBuild {
-                alert.messageText = "Version \(newVersion) ist bereits installiert. Trotzdem neu installieren?"
-            } else {
-                alert.messageText = "Ältere Version \(newVersion) installieren?"
-            }
-            alert.informativeText = "Installiert: \(currentVersion)\nAusgewählt: \(newVersion)\n\nNimble startet danach automatisch neu. Deine Docks und Einstellungen bleiben erhalten."
-            alert.addButton(withTitle: "Installieren")
-            alert.addButton(withTitle: "Abbrechen")
-            guard alert.runModal() == .alertFirstButtonReturn else {
-                cleanUp()
-                return
+            if confirm || newBuild <= oldBuild {
+                let alert = NSAlert()
+                if newBuild > oldBuild {
+                    alert.messageText = "Nimble \(newVersion) installieren?"
+                } else if newBuild == oldBuild {
+                    alert.messageText = "Version \(newVersion) ist bereits installiert. Trotzdem neu installieren?"
+                } else {
+                    alert.messageText = "Ältere Version \(newVersion) installieren?"
+                }
+                alert.informativeText = "Installiert: \(currentVersion)\nAusgewählt: \(newVersion)\n\nNimble startet danach automatisch neu. Deine Docks und Einstellungen bleiben erhalten."
+                alert.addButton(withTitle: "Installieren")
+                alert.addButton(withTitle: "Abbrechen")
+                guard alert.runModal() == .alertFirstButtonReturn else {
+                    cleanUp()
+                    return
+                }
             }
 
             // 4. Neben die laufende App kopieren und austauschen

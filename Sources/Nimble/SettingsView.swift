@@ -58,7 +58,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 LoginItemToggle()
-                Button("Update installieren …") { Updater.chooseAndInstall() }
+                Button("Nach Updates suchen") { UpdateCheck.shared.checkNow() }
                     .controlSize(.small)
             }
             .padding(.horizontal, 12)
