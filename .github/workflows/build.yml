@@ -1,4 +1,5 @@
 name: Build
+# Baut die signierte DMG. Release nur bei Push auf main, sonst nur Artefakt (workflow_dispatch).
 
 on:
   push:
