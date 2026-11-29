@@ -108,7 +108,7 @@ jobs:
           V=${{ steps.v.outputs.version }}
           FILE="Fertig/Nimble_v$V.dmg"
           cat > build/notes.md <<EOF
-          ## Nimble $V – Immer alles griffbereit
+          ## Nimble $V – Dock your stuff
 
           **Installieren**
           1. \`Nimble_v$V.dmg\` herunterladen und öffnen.

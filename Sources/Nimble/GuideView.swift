@@ -32,7 +32,7 @@ enum GuideContent {
             id: "ueberblick", title: "Überblick", symbol: "sparkles",
             intro: "Nimble lebt in der Menüleiste (das Zeichen mit den drei aufsteigenden Punkten) und hilft beim konzentrierten Arbeiten. Alles bleibt auf deinem Mac: kein Konto, kein Tracking. Ins Netz geht nur die Update-Suche bei GitHub (abschaltbar).",
             points: [
-                ("Der Name", "„Nimble“ ist Englisch und heißt flink, wendig, behände. So soll sich die App anfühlen: Was du brauchst, ist mit einem Griff da – und danach ist Nimble wieder aus dem Weg. Daher auch der Untertitel „Immer alles griffbereit“. Die drei aufsteigenden Punkte im Zeichen stehen für einen kleinen, leichten Sprung."),
+                ("Der Name", "Nimble heißt flink, wendig, behände. So soll sich die App anfühlen: Was du brauchst, ist mit einem Griff da – und danach ist Nimble wieder aus dem Weg. Dazu passt „Dock your stuff“: Deine Sachen legen dort an, wo du arbeitest. Die drei aufsteigenden Punkte im Zeichen stehen für einen kleinen, leichten Sprung."),
                 ("Module", "Docks, Zwischenablage (mit Ablage für Dateien und Bildschirmfotos) und Systemwerte. Ein- und ausschalten unter Einstellungen → Allgemein."),
                 ("Menüleiste", "Klick auf das Nimble-Symbol zeigt alle Docks, die Zwischenablage, die Ablage, „Bildschirmfoto aufnehmen“ und die Einstellungen – mit den Tastenkürzeln rechts daneben."),
                 ("Einrichtung", "Beim ersten Start führt Nimble durch Module, wichtige Einstellungen und Berechtigungen. Erneut aufrufen: Einstellungen → Allgemein → „Einrichtung erneut durchgehen …“. Einstellungen aus Dost übernimmt Nimble beim ersten Start automatisch."),

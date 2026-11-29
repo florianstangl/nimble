@@ -266,7 +266,7 @@ struct SetupView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Willkommen bei Nimble").font(.largeTitle.bold())
-                Text("Immer alles griffbereit").font(.title3).foregroundStyle(.secondary)
+                Text("Dock your stuff").font(.title3).foregroundStyle(.secondary)
             }
             Text("Zusätzliche Docks, eine Zwischenablage mit Pins und #Kürzeln, eine Ablage für Dateien und Systemwerte in der Menüleiste – alles offline, ohne Konto, ohne Tracking.")
                 .fixedSize(horizontal: false, vertical: true)

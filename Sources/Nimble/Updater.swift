@@ -13,7 +13,7 @@ enum Updater {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
     }
     static var versionLine: String {
-        "Nimble – Immer alles griffbereit · Version \(currentVersion) · kostenlos, quelloffen (MIT)"
+        "Nimble – Dock your stuff · Version \(currentVersion) · kostenlos, quelloffen (MIT)"
     }
 
     /// Nur Apps mit dem Zertifikat „Nimble Signatur“ werden installiert. Der Hash gehört zu diesem

@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Nimble</h1>
-<p align="center"><b>Immer alles griffbereit.</b><br>
+<p align="center"><b>Dock your stuff.</b><br>
 Docks, Zwischenablage und Datei-Ablage für die Menüleiste deines Macs – kostenlos, quelloffen, ohne Account.</p>
 
 <p align="center">
@@ -26,7 +26,7 @@ Nimble wohnt als kleines Zeichen mit drei Punkten in der Menüleiste. Jedes Modu
 
 ### Warum „Nimble“?
 
-*Nimble* ist Englisch und heißt **flink, wendig, behände**. So soll sich die App anfühlen: Was du brauchst – ein Programm, ein Textbaustein, eine Datei – ist mit einem Griff da, und danach ist Nimble wieder aus dem Weg. Daher auch der Untertitel „Immer alles griffbereit“. Die drei aufsteigenden Punkte im Zeichen stehen für einen kleinen, leichten Sprung.
+Nimble heißt **flink, wendig, behände**. So soll sich die App anfühlen: Was du brauchst – ein Programm, ein Textbaustein, eine Datei – ist mit einem Griff da, und danach ist Nimble wieder aus dem Weg. Dazu passt „Dock your stuff“: Deine Sachen legen dort an, wo du arbeitest. Die drei aufsteigenden Punkte im Zeichen stehen für einen kleinen, leichten Sprung.
 
 Beim ersten Start führt Nimble durch eine kurze Einrichtung: Module wählen, wichtigste Einstellungen, Berechtigungen. Jeder Schritt lässt sich überspringen.
 

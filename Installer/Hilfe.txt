@@ -1,5 +1,5 @@
-NIMBLE – Immer alles griffbereit
-Nur für den privaten Gebrauch.
+NIMBLE – Dock your stuff
+Kostenlos und quelloffen (MIT-Lizenz) · github.com/florianstangl/nimble
 
 1. INSTALLIEREN
 Nimble auf den Ordner „Programme“ ziehen (im DMG-Fenster).
@@ -27,18 +27,19 @@ Der Befehl beendet einen hängenden Startversuch und entfernt nur den Vermerk
 „aus dem Internet geladen“ an Nimble. An deinem Mac wird nichts verstellt.
 
 3. NACH DEM START
-• Ein Willkommensfenster fragt, welche Module du nutzen willst:
-  Docks, Zwischenablage, Systemwerte in der Menüleiste.
-• Unter „Deine Docks“ kannst du dein macOS-Dock automatisch in Docks nach
-  Themen aufteilen lassen – oder selbst eines anlegen. „Zurücksetzen“ macht
-  die Aufteilung rückgängig, dein macOS-Dock bleibt immer unverändert.
-• Nimble wohnt oben rechts in der Menüleiste (Dock-Symbol).
-• Für direktes Einfügen aus der Zwischenablage, #Kürzel und Hinweis-Punkte
-  braucht Nimble die Berechtigung „Bedienungshilfen“. Den Knopf dafür findest
-  du im Willkommensfenster.
+• Eine kurze Einrichtung fragt, welche Module du nutzen willst (Docks,
+  Zwischenablage mit Ablage, Systemwerte), und die wichtigsten Einstellungen.
+  Jeder Schritt lässt sich überspringen.
+• Im Schritt „Berechtigungen“ gibst du direkt „Bedienungshilfen“ frei (für
+  direktes Einfügen, #Kürzel, Hinweis-Punkte) – alles freiwillig.
+• Nimble wohnt oben rechts in der Menüleiste: das Zeichen mit den drei Punkten.
+• Unter Einstellungen → Allgemein kannst du dein macOS-Dock automatisch in
+  Docks nach Themen aufteilen lassen. Dein macOS-Dock bleibt unverändert.
 
 UPDATES
-Menüleisten-Symbol → „Update installieren …“ → neue Nimble_vX.Y.dmg auswählen.
+Nimble sucht einmal am Tag selbst nach einer neuen Version und fragt dann nach
+(abschaltbar unter Einstellungen → Allgemein → Updates). Von Hand:
+Menüleisten-Symbol → „Nach Updates suchen …“.
 Nimble ersetzt sich selbst und startet neu. Docks, Textbausteine und
 Einstellungen bleiben erhalten.
 (Startest du Nimble direkt aus einer neuen DMG, bietet es ebenfalls das Update an.
