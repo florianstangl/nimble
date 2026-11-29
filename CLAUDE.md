@@ -4,7 +4,7 @@ Nimble – „Immer alles griffbereit“. Menüleisten-App für macOS (Apple Sil
 Arbeiten: Zusatz-Docks, Zwischenablage mit Pins, #Kürzeln und App-Sprüngen, Ablage für Dateien, Systemwerte in der
 Menüleiste. Alles auf Deutsch. Hieß bis 0.43 „Dost“ (Bundle-ID `de.florian.dost`); ab 1.0 `de.florian.nimble`.
 Beim ersten Start kopiert `Migration` (Paths.swift) `~/Library/Application Support/Dost` nach `…/Nimble` und beendet
-ein laufendes Dost vorher. Der lokale Ordner heißt noch `Dost`. Repo: `florianstangl/nimble` (öffentlich, MIT);
+ein laufendes Dost vorher. Projektordner `Vibe-Coding/Nimble` (Quellcode in `src`). Repo: `florianstangl/nimble` (öffentlich, MIT);
 Remote `origin` = nimble, Remote `dost` = altes privates `florianstangl/dost` (nur noch Archiv).
 Systemkachel, Systemkonsole und Bewegungszähler sind seit 0.33 in der eigenen App „Puls“ (`../../Puls`) –
 nicht wieder in Nimble einbauen.
