@@ -55,9 +55,9 @@ final class FileShelf: NSObject, NSDraggingSource {
     static let width: CGFloat = 240
 
     private let store: DockStore
-    /// Rahmen des Dost-Symbols in der Menüleiste (Bildschirmkoordinaten)
+    /// Rahmen des Nimble-Symbols in der Menüleiste (Bildschirmkoordinaten)
     var menuBarAnchor: (@MainActor () -> NSRect?)?
-    /// Anzahl für den orangenen Punkt am Dost-Symbol (0 = kein Punkt)
+    /// Anzahl für den orangenen Punkt am Nimble-Symbol (0 = kein Punkt)
     var onIndicator: (@MainActor (Int) -> Void)?
     /// Eigenes Symbol der Ablage in der Menüleiste (abschaltbar)
     private var statusItem: NSStatusItem?
@@ -300,7 +300,7 @@ final class FileShelf: NSObject, NSDraggingSource {
         }
     }
 
-    /// Liegt unter der Maus ein Fenster des Finders (auch der Schreibtisch)? Fenster von Dost zählen nicht.
+    /// Liegt unter der Maus ein Fenster des Finders (auch der Schreibtisch)? Fenster von Nimble zählen nicht.
     static func finderUnderMouse() -> Bool {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
               let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
@@ -571,8 +571,8 @@ private final class ShelfPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Eigenes Vorschaufenster: Bilder und PDFs zeichnet Dost selbst, alles andere zeigt ein großes
-/// Vorschaubild von macOS (Quick Look). Braucht nicht, dass Dost die aktive App ist.
+/// Eigenes Vorschaufenster: Bilder und PDFs zeichnet Nimble selbst, alles andere zeigt ein großes
+/// Vorschaubild von macOS (Quick Look). Braucht nicht, dass Nimble die aktive App ist.
 final class ShelfPreviewWindow: NSPanel {
     private var items: [URL] = []
     private var index = 0

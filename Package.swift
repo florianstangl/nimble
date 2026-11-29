@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Dost",
+    name: "Nimble",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "Dost",
-            path: "Sources/Dost"
+            name: "Nimble",
+            path: "Sources/Nimble"
         )
     ]
 )

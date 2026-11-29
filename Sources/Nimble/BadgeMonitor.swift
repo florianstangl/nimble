@@ -3,7 +3,7 @@ import ApplicationServices
 
 /// Liest die Kennzeichen (rote Zahlen/Punkte) aus dem echten macOS-Dock.
 /// Das Dock stellt sie über die Bedienungshilfen als "AXStatusLabel" bereit.
-/// Voraussetzung: Dost hat die Berechtigung „Bedienungshilfen“ und die App liegt
+/// Voraussetzung: Nimble hat die Berechtigung „Bedienungshilfen“ und die App liegt
 /// im echten Dock (laufende Apps sind dort automatisch).
 @MainActor
 final class BadgeMonitor {

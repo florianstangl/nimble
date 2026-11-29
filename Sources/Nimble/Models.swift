@@ -371,6 +371,10 @@ extension DockConfig {
                 mode = .popup; expand = .radial
             }
             if mode == .pinned { visible = true }
+            // „Klappt auf nach“ gibt es nur bei der Klappleiste – sonst würde eine alte Wahl die Lage verschieben
+            if newValue != .foldBar { anchor = .start }
+            // Kreise kennen keine Trennstriche
+            if newValue.isCircle { items.removeAll { $0.isSeparator } }
         }
     }
 }
@@ -502,7 +506,7 @@ struct ShelfConfig: Codable, Equatable {
     var clearOnClose: Bool = false         // Schließen-Taste leert die Ablage
     var dragOut: DragOut = .move           // in Ordner: verschieben (⌥ kopiert), kopieren (⌘ verschiebt) oder wie im Finder
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_A, modifiers: controlKey | optionKey, keyLabel: "A")
-    var indicator: Indicator = .dot        // orangener Punkt am Dost-Symbol, eigenes Symbol (Klick öffnet/schließt) oder nichts
+    var indicator: Indicator = .dot        // orangener Punkt am Nimble-Symbol, eigenes Symbol (Klick öffnet/schließt) oder nichts
 
     init() {}
 
@@ -654,7 +658,7 @@ struct AppConfig: Codable {
     var stats = StatsConfig()
     var loginItemOffered = false
     var modules = ModulesConfig()
-    var welcomeShown = false
+    var setupDone = false
     var clipboard = ClipboardConfig()
     /// Docks gesperrt: Symbole lassen sich nicht ziehen, entfernen oder hinzufügen; Ordner nehmen weiter Dateien auf
     var docksLocked = false
@@ -663,7 +667,7 @@ struct AppConfig: Codable {
         self.docks = docks
     }
 
-    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, welcomeShown, clipboard, docksLocked }
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -674,7 +678,7 @@ struct AppConfig: Codable {
         stats = try c.decodeIfPresent(StatsConfig.self, forKey: .stats) ?? StatsConfig()
         loginItemOffered = try c.decodeIfPresent(Bool.self, forKey: .loginItemOffered) ?? false
         modules = try c.decodeIfPresent(ModulesConfig.self, forKey: .modules) ?? ModulesConfig()
-        welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
+        setupDone = try c.decodeIfPresent(Bool.self, forKey: .setupDone) ?? false
         clipboard = try c.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? ClipboardConfig()
         docksLocked = try c.decodeIfPresent(Bool.self, forKey: .docksLocked) ?? false
         if c.contains(.toggleAllHotKey) {
@@ -695,7 +699,7 @@ struct AppConfig: Codable {
         try c.encode(stats, forKey: .stats)
         try c.encode(loginItemOffered, forKey: .loginItemOffered)
         try c.encode(modules, forKey: .modules)
-        try c.encode(welcomeShown, forKey: .welcomeShown)
+        try c.encode(setupDone, forKey: .setupDone)
         try c.encode(docksLocked, forKey: .docksLocked)
         try c.encode(clipboard, forKey: .clipboard)
     }

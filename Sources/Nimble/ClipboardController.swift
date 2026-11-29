@@ -114,7 +114,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         }
     }
 
-    /// Bildschirmfoto mit Dost: Bereich wählen → (Bearbeiten) → Zwischenablage
+    /// Bildschirmfoto mit Nimble: Bereich wählen → (Bearbeiten) → Zwischenablage
     func takeScreenshot() {
         guard enabled else { return }
         if panel?.isVisible == true { close(paste: nil) }
@@ -172,7 +172,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
     /// Text oben in den Verlauf und in die Zwischenablage
     private func put(text: String) {
-        store.addText(text, source: "Dost")
+        store.addText(text, source: "Nimble")
         write(ClipItem(kind: .text, text: text))
         model.selectNewestText()
     }
@@ -658,7 +658,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             return true
         }
         // Beim Schreiben im Editor oder am Seitennamen gehören die Tasten dem Feld – nur esc nicht.
-        // Dost hat kein Bearbeiten-Menü, darum ⌘V, ⌘C, ⌘X, ⌘A, ⌘Z hier selbst weiterreichen.
+        // Nimble hat kein Bearbeiten-Menü, darum ⌘V, ⌘C, ⌘X, ⌘A, ⌘Z hier selbst weiterreichen.
         if editingText {
             if cmd, let action = Self.editAction(for: event.keyCode, shift: flags.contains(.shift)) {
                 NSApp.sendAction(action, to: nil, from: nil)

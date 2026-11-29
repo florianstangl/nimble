@@ -34,7 +34,7 @@ def render(k):
     im = Image.new('RGB', (W * k, H * k), BG)
     d = ImageDraw.Draw(im)
     S = lambda v: int(v * k)
-    d.text((S(W / 2), S(30)), "Dost installieren", font=font('b', S(21)), fill=DARK, anchor='mm')
+    d.text((S(W / 2), S(30)), "Nimble installieren", font=font('b', S(21)), fill=DARK, anchor='mm')
     # Pfeil zwischen App (170,128) und Programme (470,128)
     y = S(128)
     d.line([(S(240), y), (S(385), y)], fill=BLUE, width=S(6))
@@ -53,15 +53,15 @@ def render(k):
         d.text((S(x), S(y)), txt, font=font(f, S(size)), fill=col)
 
     bullet("a", 264)
-    t(74, 262, "Dost in „Programme“ öffnen. macOS meldet „nicht geöffnet“")
+    t(74, 262, "Nimble in „Programme“ öffnen. macOS meldet „nicht geöffnet“")
     t(74, 280, "– einfach auf „Fertig“ klicken.")
     bullet("b", 314)
     t(74, 312, "Systemeinstellungen → Datenschutz & Sicherheit → ganz unten")
     t(74, 330, "„Dennoch öffnen“ klicken und bestätigen.", f='s')
     bullet("c", 364)
-    t(74, 362, "Fertig. Dost richtet sich selbst ein und startet ab jetzt")
+    t(74, 362, "Fertig. Nimble richtet sich selbst ein und startet ab jetzt")
     t(74, 380, "wie jede andere App.")
-    t(38, 422, "Warum? Dost ist nicht bei Apple registriert – das ist alles.",
+    t(38, 422, "Warum? Nimble ist nicht bei Apple registriert – das ist alles.",
       size=12, col=GREY)
     t(38, 438, "Klappt es nicht, steht der Notfallweg in der Anleitung „?“ oben rechts.",
       size=12, col=GREY)

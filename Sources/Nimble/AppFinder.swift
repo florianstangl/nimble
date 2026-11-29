@@ -41,7 +41,7 @@ enum AppFinder {
 
     /// Docks aus den Apps im echten macOS-Dock, sortiert nach Themen (nur auf Wunsch, nie automatisch).
     /// Das macOS-Dock selbst bleibt unverändert – die Docks sind eine Kopie.
-    /// Jede Gruppe bekommt eine andere Dock-Art, damit man gleich sieht, was Dost kann.
+    /// Jede Gruppe bekommt eine andere Dock-Art, damit man gleich sieht, was Nimble kann.
     /// Ist das macOS-Dock leer oder nicht lesbar, dienen bekannte Apple-Apps als Grundlage.
     static func suggestedDocks() -> [DockConfig] {
         var apps = macDockApps()
@@ -144,7 +144,7 @@ enum AppGroup: CaseIterable {
         (.system, ["systemeinstellungen", "system settings", "systempreferences", "app store", "apps", "terminal",
                    "iterm", "aktivitätsanzeige", "activity monitor", "festplattendienstprogramm", "disk utility",
                    "passwörter", "passwords", "1password", "bitwarden", "filezilla", "finder", "launchpad", "rechner",
-                   "calculator", "vorschau", "preview", "time machine", "dost"]),
+                   "calculator", "vorschau", "preview", "time machine", "nimble", "dost"]),
         (.media, ["fotos", "photos", "musik", "music", "spotify", "podcasts", "tv", "figma", "pixelmator", "affinity",
                   "final cut", "imovie", "garageband", "logic", "photoshop", "lightroom", "capcut", "davinci", "vlc", "youtube", "netflix", "prime video"]),
         (.work, ["notizen", "notes", "kalender", "calendar", "erinnerungen", "reminders", "pages", "numbers",

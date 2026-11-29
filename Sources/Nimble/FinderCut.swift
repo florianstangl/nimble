@@ -2,7 +2,7 @@ import AppKit
 import Carbon
 
 /// Ausschneiden im Finder: ⌘X merkt die markierten Dateien vor (der Finder kopiert sie dafür mit ⌘C),
-/// ⌘V im Zielordner verschiebt sie dann (Dost drückt dafür „Objekt hierher bewegen“, ⌥⌘V).
+/// ⌘V im Zielordner verschiebt sie dann (Nimble drückt dafür „Objekt hierher bewegen“, ⌥⌘V).
 /// Nur wenn der Finder vorne ist und kein Textfeld (z. B. Umbenennen) den Fokus hat.
 /// Braucht „Bedienungshilfen“ (Event-Tap), wie das direkte Einfügen der Zwischenablage.
 @MainActor
@@ -18,7 +18,7 @@ final class FinderCut {
     /// Tasten, deren Loslassen verschluckt wird (der Druck wurde schon ersetzt)
     private var swallowedUps = Set<Int64>()
     /// Kennung an selbst erzeugten Tastendrücken, damit der Tap sie durchlässt
-    fileprivate static let marker: Int64 = 0x446F_7374   // „Dost“
+    fileprivate static let marker: Int64 = 0x446F_7374   // „Nimble“
 
     var isActive: Bool { tap != nil }
 

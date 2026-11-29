@@ -1,6 +1,6 @@
 # Einstellungen für dmgbuild (https://dmgbuild.readthedocs.io)
 # Aufruf siehe .github/workflows/build.yml
-app = defines.get("app", "build/Dost.app")          # noqa: F821
+app = defines.get("app", "build/Nimble.app")          # noqa: F821
 bg = defines.get("bg", "build/hintergrund.tiff")     # noqa: F821
 extra = defines.get("extra", "Installer")            # noqa: F821
 
@@ -12,7 +12,7 @@ files = [
     f"{extra}/Hilfe.txt",
 ]
 symlinks = {"Programme": "/Applications"}
-hide_extensions = ["Dost.app", "Hilfe.txt"]
+hide_extensions = ["Nimble.app", "Hilfe.txt"]
 
 background = bg
 show_status_bar = False
@@ -27,7 +27,7 @@ arrange_by = None
 icon_size = 72
 text_size = 12
 icon_locations = {
-    "Dost.app": (170, 128),
+    "Nimble.app": (170, 128),
     "Programme": (470, 128),
     "Hilfe.txt": (588, 34),
 }

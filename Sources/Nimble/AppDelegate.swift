@@ -28,10 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard SelfInstaller.checkAtLaunch() else { return }
         didStart = true
+        Migration.prepare()
         store.load()
         // Autostart beim ersten Start einmalig einschalten (in den Einstellungen abschaltbar).
         // Nur aus „Programme“ und im Hintergrund, damit der Start nie daran hängen bleibt.
-        if !store.config.loginItemOffered && SelfInstaller.runsFromApplications {
+        // (auch beim ersten Start von Nimble nach Dost – der Autostart gehört zur jeweiligen App)
+        if (!store.config.loginItemOffered || !store.config.setupDone) && SelfInstaller.runsFromApplications {
             store.config.loginItemOffered = true
             DispatchQueue.global(qos: .utility).async {
                 try? SMAppService.mainApp.register()
@@ -55,41 +57,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in self?.controller.sync() }
         }
-        if !store.config.welcomeShown { openWelcome() }
+        if !store.config.setupDone { openWelcome() }
     }
 
     // MARK: Menüleiste
 
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "Dost")
+        item.button?.image = NimbleMark.menuBarImage()
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
     }
 
-    /// Orangener Punkt oben rechts am Dost-Symbol, solange Dateien in der Ablage liegen.
-    /// Eigene Ebene über dem Symbol, damit das Symbol selbst einfarbig bleibt (passt sich hell/dunkel an).
+    /// Liegen Dateien in der Ablage, wird der große Punkt des Nimble-Zeichens orange.
+    /// Eigene Ebene über dem Zeichen, damit das Zeichen selbst einfarbig bleibt (passt sich hell/dunkel an).
     private func showShelfDot(_ count: Int) {
         guard let button = statusItem?.button else { return }
         let id = NSUserInterfaceItemIdentifier("shelfDot")
-        var dot = button.subviews.first { $0.identifier == id }
-        if count > 0, dot == nil {
-            let size: CGFloat = 7
-            let b = button.bounds
-            let y = button.isFlipped ? 2 : b.height - size - 2
-            let v = NSView(frame: NSRect(x: b.width - size - 1, y: y, width: size, height: size))
+        let dot = button.subviews.first { $0.identifier == id } ?? {
+            let v = NSView()
             v.identifier = id
             v.wantsLayer = true
-            v.layer?.cornerRadius = size / 2
             v.layer?.backgroundColor = NSColor.systemOrange.cgColor
-            v.autoresizingMask = button.isFlipped ? [.minXMargin, .maxYMargin] : [.minXMargin, .minYMargin]
             button.addSubview(v)
-            dot = v
-        }
-        dot?.isHidden = count == 0
-        button.toolTip = count > 0 ? "Dost · \(count) \(count == 1 ? "Datei" : "Dateien") in der Ablage" : "Dost"
+            return v
+        }()
+        // Lage aus dem Zeichen berechnen (das Bild steht mittig im Knopf)
+        let big = NimbleMark.bigDot
+        let r = big.radius + 0.6
+        let b = button.bounds, img = NimbleMark.size
+        let x = (b.width - img.width) / 2 + big.center.x
+        let yUp = (b.height - img.height) / 2 + big.center.y
+        let y = button.isFlipped ? b.height - yUp : yUp
+        dot.frame = NSRect(x: x - r, y: y - r, width: r * 2, height: r * 2)
+        dot.layer?.cornerRadius = r
+        dot.isHidden = count == 0
+        button.toolTip = count > 0 ? "Nimble · \(count) \(count == 1 ? "Datei" : "Dateien") in der Ablage" : "Nimble"
     }
 
     /// Menü nach Modulen gegliedert; Tastenkürzel stehen rechts wie in jedem macOS-Menü.
@@ -142,15 +147,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(settings)
         menu.addItem(Guide.menuItem())
         _ = item("Update installieren …", #selector(installUpdate(_:)))
-        let version = NSMenuItem(title: "Dost \(Updater.currentVersion)", action: nil, keyEquivalent: "")
+        let version = NSMenuItem(title: "Nimble \(Updater.currentVersion)", action: nil, keyEquivalent: "")
         version.isEnabled = false
         menu.addItem(version)
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Dost beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Nimble beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
     }
 
-    /// Zeigt ein Dost-Kürzel rechts im Menü an (Buchstaben, Ziffern und F-Tasten; sonst als Text)
+    /// Zeigt ein Nimble-Kürzel rechts im Menü an (Buchstaben, Ziffern und F-Tasten; sonst als Text)
     private static func applyShortcut(_ combo: HotKeyCombo, to item: NSMenuItem) {
         var flags: NSEvent.ModifierFlags = []
         if combo.modifiers & HotKeyLabels.control != 0 { flags.insert(.control) }
@@ -237,21 +242,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Willkommen / Module
 
     func openWelcome() {
-        store.config.welcomeShown = true
         if welcomeWindow == nil {
-            let host = NSHostingController(rootView: WelcomeView(
+            let host = NSHostingController(rootView: SetupView(
                 store: store,
                 controller: controller,
                 openDockSettings: { [weak self] in self?.openSettings(tab: .docks) },
                 onDone: { [weak self] in self?.welcomeWindow?.close() }
             ))
             let window = NSWindow(contentViewController: host)
-            window.title = "Dost"
+            window.title = "Nimble"
             window.styleMask = [.titled, .closable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
             window.center()
             welcomeWindow = window
+            // Schließen per ✕ gilt als „Überspringen“; beim nächsten Öffnen beginnt die Einrichtung von vorn
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.store.config.setupDone = true
+                    self?.welcomeWindow = nil
+                }
+            }
         }
         NSApp.activate(ignoringOtherApps: true)
         welcomeWindow?.makeKeyAndOrderFront(nil)
@@ -264,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settingsWindow == nil {
             let host = NSHostingController(rootView: SettingsView(store: store, controller: controller))
             let window = NSWindow(contentViewController: host)
-            window.title = "Dost – Einstellungen"
+            window.title = "Nimble – Einstellungen"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 780, height: 540))
             window.isReleasedWhenClosed = false

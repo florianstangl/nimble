@@ -20,7 +20,7 @@ enum AppJumper {
         if app.isHidden { app.unhide() }
 
         guard AXIsProcessTrusted() else {
-            // Ohne „Bedienungshilfen“ kennt Dost die Fenster nicht – wie ein Klick aufs Dock-Symbol
+            // Ohne „Bedienungshilfen“ kennt Nimble die Fenster nicht – wie ein Klick aufs Dock-Symbol
             reopen(app)
             return
         }
@@ -39,7 +39,7 @@ enum AppJumper {
         // minimiertes Fenster zurückholen, dann nach vorn
         AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-        // nach vorn holen: über die Bedienungshilfen (zuverlässig, auch wenn Dost selbst nicht aktiv ist)
+        // nach vorn holen: über die Bedienungshilfen (zuverlässig, auch wenn Nimble selbst nicht aktiv ist)
         AXUIElementSetAttributeValue(axApp, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         app.activate()
 
@@ -123,7 +123,7 @@ enum AppJumper {
         var id: String { bundleID }
     }
 
-    /// Laufende Apps mit Fenstern (ohne Dost), alphabetisch
+    /// Laufende Apps mit Fenstern (ohne Nimble), alphabetisch
     static func runningApps() -> [Candidate] {
         let own = Bundle.main.bundleIdentifier
         var seen = Set<String>()

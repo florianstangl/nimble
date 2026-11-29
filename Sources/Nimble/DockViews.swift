@@ -551,7 +551,7 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
 
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        // Nur innerhalb von Dost verschieben – nicht versehentlich Apps in den Finder kopieren
+        // Nur innerhalb von Nimble verschieben – nicht versehentlich Apps in den Finder kopieren
         context == .withinApplication ? [.move, .copy, .generic] : []
     }
 

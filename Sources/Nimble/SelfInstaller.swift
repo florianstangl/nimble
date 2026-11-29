@@ -2,19 +2,19 @@ import AppKit
 
 /// Läuft ganz am Anfang jedes Starts, bevor Docks, Kürzel oder Autostart angefasst werden.
 ///
-/// Dost ist nicht bei Apple beglaubigt. Beim ersten Start (nach „Dennoch öffnen“) startet macOS die App
-/// deshalb aus einem versteckten Schattenordner („App Translocation“). Dort kann Dost sich nicht
+/// Nimble ist nicht bei Apple beglaubigt. Beim ersten Start (nach „Dennoch öffnen“) startet macOS die App
+/// deshalb aus einem versteckten Schattenordner („App Translocation“). Dort kann Nimble sich nicht
 /// zuverlässig als Autostart-App eintragen – sehr wahrscheinlich die Ursache für das frühere Hängen.
 ///
-/// Der SelfInstaller sorgt deshalb dafür, dass Dost immer aus /Applications läuft:
-/// - Liegt Dost in „Programme“, steht aber noch unter Quarantäne → Vermerk entfernen, von dort neu starten.
-/// - Läuft Dost aus der DMG oder den Downloads → anbieten, sich in „Programme“ zu installieren,
+/// Der SelfInstaller sorgt deshalb dafür, dass Nimble immer aus /Applications läuft:
+/// - Liegt Nimble in „Programme“, steht aber noch unter Quarantäne → Vermerk entfernen, von dort neu starten.
+/// - Läuft Nimble aus der DMG oder den Downloads → anbieten, sich in „Programme“ zu installieren,
 ///   und dabei eine ältere Version ersetzen (so wird jede neue DMG zum Update).
 @MainActor
 enum SelfInstaller {
-    static let target = URL(fileURLWithPath: "/Applications/Dost.app")
+    static let target = URL(fileURLWithPath: "/Applications/Nimble.app")
 
-    /// `true` = normal weiterstarten. `false` = Dost startet gleich neu oder beendet sich.
+    /// `true` = normal weiterstarten. `false` = Nimble startet gleich neu oder beendet sich.
     static func checkAtLaunch() -> Bool {
         let running = Bundle.main.bundleURL.standardizedFileURL
         let translocated = running.path.contains("/AppTranslocation/")
@@ -31,12 +31,12 @@ enum SelfInstaller {
         }
 
         // Selbst gebaute Fassungen (build.sh legt sie nach /Applications, Entwicklung in .build) nicht stören
-        if running.path.contains("/.build/") || running.path.contains("/build/Dost.app") { return true }
+        if running.path.contains("/.build/") || running.path.contains("/build/Nimble.app") { return true }
 
         return offerInstall(from: running)
     }
 
-    /// Wird nur aufgerufen, wenn Dost aus /Applications läuft (Autostart zeigt sonst ins Leere)
+    /// Wird nur aufgerufen, wenn Nimble aus /Applications läuft (Autostart zeigt sonst ins Leere)
     static var runsFromApplications: Bool {
         Bundle.main.bundleURL.standardizedFileURL.path == target.path
     }
@@ -60,12 +60,12 @@ enum SelfInstaller {
 
         let alert = NSAlert()
         if let installedVersion {
-            alert.messageText = "Dost auf \(newVersion) aktualisieren?"
+            alert.messageText = "Nimble auf \(newVersion) aktualisieren?"
             alert.informativeText = "Installiert ist Version \(installedVersion). Deine Docks, Textbausteine und Einstellungen bleiben erhalten."
             alert.addButton(withTitle: "Aktualisieren")
         } else {
-            alert.messageText = "Dost in „Programme“ installieren?"
-            alert.informativeText = "Dost läuft gerade direkt aus der heruntergeladenen Datei. Damit es bei jedem Anmelden startet und sich später aktualisieren lässt, gehört es in den Ordner „Programme“."
+            alert.messageText = "Nimble in „Programme“ installieren?"
+            alert.informativeText = "Nimble läuft gerade direkt aus der heruntergeladenen Datei. Damit es bei jedem Anmelden startet und sich später aktualisieren lässt, gehört es in den Ordner „Programme“."
             alert.addButton(withTitle: "Installieren")
         }
         alert.addButton(withTitle: "Abbrechen")
@@ -74,7 +74,7 @@ enum SelfInstaller {
             return false
         }
 
-        guard Updater.hasDostSignature(running) else {
+        guard Updater.hasNimbleSignature(running) else {
             fail(Updater.signatureMessage)
             return false
         }
@@ -98,7 +98,7 @@ enum SelfInstaller {
         NSApp.terminate(nil)
     }
 
-    /// Eine ältere, laufende Dost beenden, damit sie ersetzt werden kann
+    /// Eine ältere, laufende Nimble beenden, damit sie ersetzt werden kann
     private static func quitOtherInstances() {
         guard let id = Bundle.main.bundleIdentifier else { return }
         let me = ProcessInfo.processInfo.processIdentifier

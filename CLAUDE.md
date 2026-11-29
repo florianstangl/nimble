@@ -1,32 +1,39 @@
-# Dost – Hinweise für Claude Code
+# Nimble – Hinweise für Claude Code
 
-Menüleisten-App für macOS (Apple Silicon, ab macOS 14) für konzentriertes Arbeiten: Zusatz-Docks,
-Zwischenablage mit #Kürzeln und App-Sprüngen, Systemwerte in der Menüleiste. Alles auf Deutsch.
+Nimble – „Immer alles griffbereit“. Menüleisten-App für macOS (Apple Silicon, ab macOS 14) für konzentriertes
+Arbeiten: Zusatz-Docks, Zwischenablage mit Pins, #Kürzeln und App-Sprüngen, Ablage für Dateien, Systemwerte in der
+Menüleiste. Alles auf Deutsch. Hieß bis 0.43 „Dost“ (Bundle-ID `de.florian.dost`); ab 1.0 `de.florian.nimble`.
+Beim ersten Start kopiert `Migration` (Paths.swift) `~/Library/Application Support/Dost` nach `…/Nimble` und beendet
+ein laufendes Dost vorher. Ordner und Repo heißen noch `Dost` / `florianstangl/dost`.
 Systemkachel, Systemkonsole und Bewegungszähler sind seit 0.33 in der eigenen App „Puls“ (`../../Puls`) –
-nicht wieder in Dost einbauen.
+nicht wieder in Nimble einbauen.
 
 ## Abweichungen von den Vibecoding-Grundregeln
-- Native macOS-App (Swift/SwiftUI) statt Single-File-HTML; Daten in `~/Library/Application Support/Dost`
+- Native macOS-App (Swift/SwiftUI) statt Single-File-HTML; Daten in `~/Library/Application Support/Nimble`
   statt localStorage. Offline, ohne Account, ohne Tracking – wie alle Vibecoding-Tools.
-- Schrift: macOS-Systemschrift (SF) statt Barlow Condensed, damit Dost wie ein Teil von macOS wirkt.
+- Schrift: macOS-Systemschrift (SF) statt Barlow Condensed, damit Nimble wie ein Teil von macOS wirkt.
 - Footer-Pflicht: Versionszeile unten im Einstellungsfenster und im Menüleisten-Menü.
 - Kein Apple-Entwicklerkonto (bewusst, zu teuer für ein privates Werkzeug). Freischaltung per
   „Dennoch öffnen“; danach entfernt der `SelfInstaller` den Quarantäne-Vermerk selbst.
 
 ## Farbpalette
+- Zeichen: drei aufsteigende Punkte, App-Symbol Graphit `#383838`→`#1A1A1A` mit Punkten `#F5F5F5`
+  (`Icon/make_icon.swift` erzeugt Iconset und PNG; `NimbleMark` in `Mark.swift` zeichnet das Menüleisten-Zeichen).
+  Ablage-Hinweis: großer Punkt in `systemOrange`.
 - Oberfläche: Systemfarben und Akzentfarbe des Macs (hell/dunkel automatisch).
 - Dock-Knopf (eingeklappt): Standard `#3B82F6`, pro Dock änderbar. DMG-Fenster: Blau `#007AFF` auf Weiß.
 
 ## Bauen
-- Lokal: `bash build.sh` → baut, signiert, installiert nach /Applications, legt `Fertig/Dost_v<Version>.dmg` an.
+- Lokal: `bash build.sh` → baut, signiert, installiert nach /Applications, legt `Fertig/Nimble_v<Version>.dmg` an.
   Braucht nur die Command Line Tools (`xcode-select --install`), kein Xcode.
 - GitHub Actions (`.github/workflows/build.yml`) baut bei jedem Push auf `main` auf macOS 27,
-  signiert mit dem Zertifikat „Dost Signatur“ (Secrets `DOST_CERT_P12`, `DOST_CERT_PASSWORD`)
-  und hängt `Dost_v<Version>.dmg` an das Release `v<Version>`.
+  signiert mit dem Zertifikat „Nimble Signatur“ (Secrets `NIMBLE_CERT_P12`, `NIMBLE_CERT_PASSWORD`)
+  und hängt `Nimble_v<Version>.dmg` an das Release `v<Version>`.
 - Testfassung ohne Release: `gh workflow run build.yml --ref <branch>` → DMG als Artefakt am Lauf.
   Für Tests auf dem eigenen Mac immer diese signierte DMG nehmen. `build.sh` signiert anders und
   setzt die Freigabe „Bedienungshilfen“ zurück.
-- Das Zertifikat liegt zusätzlich im Passwortmanager des Besitzers (`.p12` + Passwort).
+- Zertifikat „Nimble Signatur“ (selbst ausgestellt, bis 2036): Hash `1928a7bc…` steht in `Updater.requiredSignature`.
+  Es liegt zusätzlich im Passwortmanager des Besitzers (`.p12` + Passwort). Ohne die Secrets bricht der CI-Lauf ab.
 - Bei Tests oder Vorschau-Programmen: `DockStore.savingEnabled = false`, sonst werden echte Docks überschrieben.
 - Version steht in `Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`). Bei jeder
   ausgelieferten Änderung beide erhöhen. Dateinamen immer mit Versionsnummer.
@@ -40,9 +47,9 @@ nicht wieder in Dost einbauen.
 - `NSAnimationContext.runAnimationGroup` innerhalb von `Task`s immer mit `completionHandler: nil`
   aufrufen (sonst greift die async-Überladung).
 - Einstellungen: `AppConfig` in `Models.swift`. Neue Felder immer mit `decodeIfPresent` und Standardwert
-  dekodieren, damit alte `docks.json` weiter laden. Daten liegen in `~/Library/Application Support/Dost`.
+  dekodieren, damit alte `docks.json` weiter laden. Daten liegen in `~/Library/Application Support/Nimble`.
 
-## Aufbau (Sources/Dost)
+## Aufbau (Sources/Nimble)
 - `AppDelegate.swift` – Menüleisten-Menü (nach Modulen gegliedert), Fenster, Module ein/aus
 - `SelfInstaller.swift` – läuft vor allem anderen: Quarantäne/App Translocation beheben, aus DMG installieren
 - `DockController.swift` – Docks anlegen, Position, Auf-/Zuklappen, Tastenkürzel. Per Kürzel eingeblendete
@@ -56,17 +63,17 @@ nicht wieder in Dost einbauen.
   (`ClipEditorView`), die Einstellungen enthalten nur Parameter. Ganz rechts die Spalte „Kürzel“ (`ShortcutSheet.swift`,
   auch als Kachel am Rand) mit den App-Sprüngen (`AppJump` in `ClipboardConfig`, Sprung in `AppJumper.swift`).
   Kürzel mit Maustaste (`HotKeyCombo.mouseButton`) fängt `MouseHotKeys.swift` per Event-Tap ab, Carbon nur Tasten.
-  Dost hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern reicht `ClipboardController.handleKey` selbst weiter.
+  Nimble hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern reicht `ClipboardController.handleKey` selbst weiter.
 - `FileShelf.swift` – Ablage für Dateien (Teil des Moduls Zwischenablage): `ShakeDetector` erkennt Schütteln beim Ziehen
   über einen globalen Maus-Monitor + `NSPasteboard(name: .drag)`; die Ablage hält nur Datei-Verweise (`ShelfConfig`).
   Aktionen (nur Rechtsklick, für die Auswahl) in `ShelfWork.swift`: ZIP per `ditto`, Bilder per ImageIO, PDF per PDFKit,
   Ergebnisse im Cache-Ordner `Ablage`, zurücknehmbar (`ShelfUndoStep`, löscht nur im Cache-Ordner). Herausziehen nach
   `ShelfConfig.dragOut`: Ordner (Finder/Docks) bekommen bei „Verschieben“ nur `.move`, andere Apps alles
-  (`FileShelf.operationMask`). Anzeige `ShelfConfig.indicator`: orangener Punkt am Dost-Symbol (`AppDelegate.showShelfDot`), eigenes Menüleisten-Symbol oder nichts; Kürzel `hotKey` (Gruppe „shelf“). Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
+  (`FileShelf.operationMask`). Anzeige `ShelfConfig.indicator`: orangener Punkt am Nimble-Symbol (`AppDelegate.showShelfDot`), eigenes Menüleisten-Symbol oder nichts; Kürzel `hotKey` (Gruppe „shelf“). Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
 - `FinderCut.swift` – ⌘X/⌘V im Finder (Event-Tap, „Bedienungshilfen“): ⌘X → ⌘C + Vormerken, ⌘V → ⌥⌘V, solange die
   Zwischenablage unverändert ist. Nicht bei Fokus in Textfeldern. Schalter `ClipboardConfig.finderCut`.
 - `DockLinks.swift` – Links als Dock-Einträge (`DockItemKind.link`, Adresse steht in `path`): Symbol zeichnen (`LinkIcon`),
-  eigene Bilder in `~/Library/Application Support/Dost/icons`, Editor (`LinkEditorView`, `LinkEditing.shared`).
+  eigene Bilder in `~/Library/Application Support/Nimble/icons`, Editor (`LinkEditorView`, `LinkEditing.shared`).
 - `TextTools.swift` – Text-Aktionen (`TextAction`) und Texterkennung (`TextRecognizer`, Vision, offline)
 - `ImageEditor.swift` – Bildbearbeitung (`ImageEditorWindow`, `EditorCanvas`, `MarkRenderer`), angeheftete Bilder
   (`PinnedImageWindow`). Markierungen in Bildpixeln, Export in Originalauflösung mit gleicher DPI.
@@ -77,13 +84,17 @@ nicht wieder in Dost einbauen.
 - `GuideView.swift` – Anleitung (Reiter „Anleitung“, Kapitel in `GuideContent`, Sprung per `Guide.open("kapitel")`).
   Bei neuen Funktionen die Anleitung mit ergänzen.
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku in der Menüleiste
-- `ModulesView.swift` – Willkommensfenster (Module, „Deine Docks“, Berechtigung) und Reiter „Allgemein“
+- `ModulesView.swift` – Reiter „Allgemein“ und die Einrichtung beim ersten Start (`SetupView`: Willkommen, Module,
+  Zwischenablage, Docks, Berechtigungen, Fertig; überspringbar, `AppConfig.setupDone`)
+- `PinTransfer.swift` – Pins exportieren/importieren (`PinExport`, JSON mit Bildern als Base64, nie der Verlauf)
+- Einstellungen: Reiter Allgemein, Docks, Zwischenablage, Ablage (`ShelfSettingsView`), Systemwerte, Anleitung.
+  Optionen nur zeigen, wo sie wirken (siehe `StyleEditor`: `titleApplies`, `cornersApply`, `spacingApplies`).
 - `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),
   je Gruppe eine Dock-Art. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
   Erster Start legt bewusst keine Docks an.
-- `SettingsTransfer.swift` – Einstellungen sichern/laden (`DostBackup`, JSON) und zurücksetzen
+- `SettingsTransfer.swift` – Einstellungen sichern/laden (`NimbleBackup`, JSON) und zurücksetzen
 - `Updater.swift` – „Update installieren …“ (ersetzt die App aus einer DMG). Installiert nur Apps mit dem
-  Zertifikat „Dost Signatur“ (Hash in `requiredSignature`). Wird das Zertifikat ersetzt, Hash dort mitändern.
+  Zertifikat „Nimble Signatur“ (Hash in `requiredSignature`). Wird das Zertifikat ersetzt, Hash dort mitändern.
 - `Installer/` – DMG-Fenster (Hintergrundbild per `hintergrund.py`, `Hilfe.txt`, dmgbuild-Einstellungen)
 
 ## Roadmap

@@ -30,10 +30,11 @@ enum GuideContent {
     static let sections: [GuideSection] = [
         GuideSection(
             id: "ueberblick", title: "Überblick", symbol: "sparkles",
-            intro: "Dost lebt in der Menüleiste (Symbol mit dem kleinen Dock) und hilft beim konzentrierten Arbeiten. Alles bleibt auf deinem Mac: kein Konto, kein Tracking, keine Daten im Netz.",
+            intro: "Nimble lebt in der Menüleiste (das Zeichen mit den drei aufsteigenden Punkten) und hilft beim konzentrierten Arbeiten. Alles bleibt auf deinem Mac: kein Konto, kein Tracking, keine Daten im Netz.",
             points: [
                 ("Module", "Docks, Zwischenablage (mit Ablage für Dateien und Bildschirmfotos) und Systemwerte. Ein- und ausschalten unter Einstellungen → Allgemein."),
-                ("Menüleiste", "Klick auf das Dost-Symbol zeigt alle Docks, die Zwischenablage, die Ablage, „Bildschirmfoto aufnehmen“ und die Einstellungen – mit den Tastenkürzeln rechts daneben."),
+                ("Menüleiste", "Klick auf das Nimble-Symbol zeigt alle Docks, die Zwischenablage, die Ablage, „Bildschirmfoto aufnehmen“ und die Einstellungen – mit den Tastenkürzeln rechts daneben."),
+                ("Einrichtung", "Beim ersten Start führt Nimble durch Module, wichtige Einstellungen und Berechtigungen. Erneut aufrufen: Einstellungen → Allgemein → „Einrichtung erneut durchgehen …“. Einstellungen aus Dost übernimmt Nimble beim ersten Start automatisch."),
                 ("Rechtsklick", "Fast überall gibt es ein Rechtsklick-Menü mit den passenden Aktionen: auf Docks, auf Symbole, auf Einträge der Zwischenablage und auf Dateien in der Ablage. Dort steht auch „Anleitung …“."),
             ]),
         GuideSection(
@@ -45,7 +46,7 @@ enum GuideContent {
                 ("Inhalt", "Apps, Ordner und Dateien aus dem Finder auf das Dock ziehen. Links aus der Adresszeile des Browsers ebenso – oder Rechtsklick → „Link hinzufügen …“, mit frei wählbarem Symbol."),
                 ("Sortieren", "Symbole einfach ziehen, auch in ein anderes Dock. Aus allen Docks herausgezogen und losgelassen, verschwindet ein Symbol."),
                 ("Ordner", "Klick auf ein Ordnersymbol zeigt den Inhalt als Menü. Zieht man Dateien direkt auf ein Ordnersymbol, landen sie in diesem Ordner: auf demselben Laufwerk verschoben, sonst kopiert, mit ⌥ immer kopiert."),
-                ("Verschieben", "Das ganze Dock mit gedrückter ⌘-Taste ziehen (eingeklappte Stapel auch ohne). Ist das macOS-Dock dauerhaft eingeblendet, hält Dost dessen Bereich frei."),
+                ("Verschieben", "Das ganze Dock mit gedrückter ⌘-Taste ziehen (eingeklappte Stapel auch ohne). Ist das macOS-Dock dauerhaft eingeblendet, hält Nimble dessen Bereich frei."),
                 ("Sperren", "Menüleiste oder Rechtsklick → „Docks sperren“. Gesperrt lässt sich kein Symbol mehr verschieben, herausziehen, entfernen oder hinzufügen – Ziehen an einem Symbol bewegt einfach das ganze Dock. Ordnersymbole nehmen weiter Dateien auf. Ideal für ein Dock mit deinen Zielordnern für die Ablage."),
                 ("Kürzel", "Jedes Dock kann ein eigenes Tastenkürzel zum Ein- und Ausblenden bekommen, dazu eines für „Alle Docks ein/aus“."),
                 ("Aussehen", "Einstellungen → Docks → „Alle Docks“ legt das gemeinsame Design fest; jedes Dock kann ein eigenes bekommen. Während ein Dock in den Einstellungen gewählt ist, bleibt es aufgeklappt."),
@@ -67,7 +68,8 @@ enum GuideContent {
                 ("Seiten", "Reiter anklicken, Ziffernblock oder ⌥1 … ⌥9. Doppelklick auf einen Reiter benennt die Seite um."),
                 ("Neu und bearbeiten", "＋ oder ⌘N legt einen Textbaustein an, ⌘E bearbeitet, ⌘P heftet einen Eintrag aus dem Verlauf an, ⌘⌫ löscht."),
                 ("Sortieren", "Einträge ziehen oder ⌥↑↓ – auch auf einen anderen Seiten-Reiter."),
-                ("#Kürzel", "Gib einem Baustein ein #Kürzel (z. B. #gruss). Tippst du es in irgendeiner App, ersetzt Dost es durch den Text. Braucht die Freigabe „Bedienungshilfen“."),
+                ("#Kürzel", "Gib einem Baustein ein #Kürzel (z. B. #gruss). Tippst du es in irgendeiner App, ersetzt Nimble es durch den Text. Braucht die Freigabe „Bedienungshilfen“."),
+                ("Exportieren und importieren", "Einstellungen → Zwischenablage → „Pins exportieren …“ speichert alle Pins (Texte, Bilder, Titel, #Kürzel, Seiten) in einer Datei – zum Sichern oder Teilen. „Pins importieren …“ fügt sie hinzu oder ersetzt deine Pinnwand; der Verlauf ist nie enthalten. Gleiche Pins kommen nicht doppelt, vergebene #Kürzel bleiben deine."),
             ]),
         GuideSection(
             id: "kuerzel", title: "Kürzel und App-Sprünge", symbol: "keyboard",
@@ -81,19 +83,19 @@ enum GuideContent {
             id: "ablage", title: "Ablage für Dateien", symbol: "tray.and.arrow.down",
             intro: "Ein Zwischenparkplatz für Dateien: ablegen, in Ruhe den Ordner oder die App wechseln, dann ans Ziel ziehen.",
             points: [
-                ("Öffnen", "Dateien ziehen und dabei die Maus kurz schütteln, ⌃⌥A drücken (änderbar) oder im Dost-Menü „Ablage für Dateien“ wählen. Dasselbe schließt sie wieder. Liegen Dateien darin, zeigt das Dost-Symbol einen orangen Punkt; wahlweise gibt es ein eigenes Ablage-Symbol mit Anzahl (Einstellungen → Zwischenablage). Sie erscheint unter dem Symbol oder an der Maus (einstellbar)."),
+                ("Öffnen", "Dateien ziehen und dabei die Maus kurz schütteln, ⌃⌥A drücken (änderbar) oder im Nimble-Menü „Ablage für Dateien“ wählen. Dasselbe schließt sie wieder. Liegen Dateien darin, leuchtet der große Punkt des Nimble-Zeichens orange; wahlweise gibt es ein eigenes Ablage-Symbol mit Anzahl (Einstellungen → Ablage). Sie erscheint unter dem Symbol oder an der Maus (einstellbar)."),
                 ("Herausziehen", "Den Stapel oben ziehen = alle Dateien, eine Zeile ziehen = diese (oder alle markierten). In Ordner wird standardmäßig verschoben, mit ⌥ beim Loslassen kopiert. Umstellen: Rechtsklick in der Ablage oder Einstellungen → Zwischenablage. Mail, Browser und andere Apps bekommen die Datei wie gewohnt."),
                 ("Markieren", "Klick auf eine Zeile markiert sie, ⌘-Klick nimmt weitere dazu, ⇧-Klick einen Bereich. Markierte Dateien zieht man gemeinsam, und der Rechtsklick gilt für alle markierten – z. B. „Als ZIP packen“ macht daraus ein einziges ZIP."),
                 ("Entfernen", "× am Stapel nimmt die Datei (oder alle) aus der Ablage, × an einer Zeile nur diese. Die Dateien selbst bleiben, wo sie sind."),
                 ("Aktionen", "Rechtsklick auf eine Datei, die Kopfzeile oder eine freie Stelle: Vorschau, Im Finder zeigen, Pfad kopieren, als ZIP packen oder entpacken, Bild bearbeiten, Text erkennen, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern, Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen."),
                 ("Rückgängig", "Nach dem Packen, Umwandeln oder Bearbeiten erscheint oben neben dem × ein Pfeil ↶. Er holt die ursprünglichen Dateien zurück in die Ablage und räumt das Ergebnis weg – auch mehrere Schritte nacheinander."),
-                ("Ergebnisse", "Ein Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert. Die Ergebnisse liegen in einem Arbeitsordner, der beim Start von Dost geleert wird – also vorher an ihr Ziel ziehen."),
+                ("Ergebnisse", "Ein Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert. Die Ergebnisse liegen in einem Arbeitsordner, der beim Start von Nimble geleert wird – also vorher an ihr Ziel ziehen."),
                 ("Ordner im Dock", "Lege dir deine meistgenutzten Ordner in ein Dock. Dateien aus der Ablage dann einfach auf das passende Ordnersymbol ziehen."),
                 ("⌘X im Finder", "Dateien im Finder markieren, ⌘X drücken, im Zielordner ⌘V: Die Dateien werden verschoben statt kopiert. Ein kurzer Hinweis unten bestätigt das Ausschneiden. Beim Umbenennen bleibt ⌘X normal. Abschaltbar unter Einstellungen → Zwischenablage (braucht „Bedienungshilfen“)."),
             ]),
         GuideSection(
             id: "bildschirmfoto", title: "Bildschirmfotos", symbol: "camera.viewfinder",
-            intro: "Dost nimmt selbst Bildschirmfotos auf und übernimmt die von macOS.",
+            intro: "Nimble nimmt selbst Bildschirmfotos auf und übernimmt die von macOS.",
             points: [
                 ("Aufnehmen", "Kürzel (Standard ⌘⇧2) oder Menüleiste → „Bildschirmfoto aufnehmen“. Bereich mit der Maus aufziehen, Leertaste nimmt ein ganzes Fenster, esc bricht ab."),
                 ("Danach", "Das Bild öffnet sich im Bearbeitungsfenster. „OK“ legt es in die Zwischenablage. Ohne Bearbeiten geht es direkt in die Zwischenablage (einstellbar)."),
@@ -127,9 +129,9 @@ enum GuideContent {
             intro: "Manche Funktionen brauchen eine Freigabe in Systemeinstellungen → Datenschutz & Sicherheit.",
             points: [
                 ("Bedienungshilfen", "Für direktes Einfügen, #Kürzel in jeder App, Kürzel mit Maustasten und die Hinweis-Punkte an App-Symbolen."),
-                ("Bildschirmaufnahme", "Für Bildschirmfotos mit Dost."),
-                ("Deine Daten", "Docks, Verlauf und Bilder liegen nur auf deinem Mac (~/Library/Application Support/Dost). Passwort-Apps zeichnet die Zwischenablage nie auf; weitere Apps lassen sich ausschließen."),
-                ("Sichern und Update", "Einstellungen → Allgemein → „Einstellungen sichern …“ bzw. laden. Neue Versionen installierst du über „Update installieren …“ mit der DMG – Dost prüft dabei die Signatur."),
+                ("Bildschirmaufnahme", "Für Bildschirmfotos mit Nimble."),
+                ("Deine Daten", "Docks, Verlauf und Bilder liegen nur auf deinem Mac (~/Library/Application Support/Nimble). Passwort-Apps zeichnet die Zwischenablage nie auf; weitere Apps lassen sich ausschließen."),
+                ("Sichern und Update", "Einstellungen → Allgemein → „Einstellungen sichern …“ bzw. laden. Neue Versionen installierst du über „Update installieren …“ mit der DMG – Nimble prüft dabei die Signatur."),
             ]),
     ]
 }
@@ -143,7 +145,7 @@ struct GuideView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Anleitung").font(.title2.weight(.semibold))
-                        Text("Was Dost kann und wie es geht. Kapitel anklicken springt direkt dorthin.")
+                        Text("Was Nimble kann und wie es geht. Kapitel anklicken springt direkt dorthin.")
                             .foregroundStyle(.secondary)
                         // Inhaltsverzeichnis
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 6) {

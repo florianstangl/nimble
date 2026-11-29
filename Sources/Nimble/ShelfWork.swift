@@ -21,9 +21,9 @@ enum ShelfWork {
         }
     }
 
-    /// Arbeitsordner: ~/Library/Caches/de.florian.dost/Ablage – wird beim Start von Dost geleert
+    /// Arbeitsordner: ~/Library/Caches/de.florian.nimble/Ablage – wird beim Start von Nimble geleert
     nonisolated(unsafe) static var root: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("de.florian.dost", isDirectory: true)
+        .appendingPathComponent("de.florian.nimble", isDirectory: true)
         .appendingPathComponent("Ablage", isDirectory: true)
 
     static func clearWorkFolder() {

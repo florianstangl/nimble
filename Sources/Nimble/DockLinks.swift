@@ -73,7 +73,7 @@ enum LinkIcon {
         }
     }
 
-    /// Eigenes Bild übernehmen: auf 256 px verkleinert als PNG in den Dost-Ordner „icons“ kopieren
+    /// Eigenes Bild übernehmen: auf 256 px verkleinert als PNG in den Nimble-Ordner „icons“ kopieren
     static func importImage(from url: URL) -> String? {
         guard let source = NSImage(contentsOf: url) else { return nil }
         let side = 256
@@ -255,7 +255,7 @@ struct LinkEditorView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .icns, .gif, .bmp, .svg]
         panel.allowsMultipleSelection = false
-        panel.message = "Bild für das Symbol wählen – es wird auf 256 × 256 Pixel verkleinert und in Dost gespeichert."
+        panel.message = "Bild für das Symbol wählen – es wird auf 256 × 256 Pixel verkleinert und in Nimble gespeichert."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if let file = LinkIcon.importImage(from: url) {
             draft.iconFile = file

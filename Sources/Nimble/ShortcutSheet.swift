@@ -3,7 +3,7 @@ import AppKit
 
 /// Spalte „Kürzel“ ganz rechts im Fenster der Zwischenablage – und dieselbe Ansicht als schmale Kachel
 /// am Bildschirmrand. Zeigt die App-Sprünge (anlegen, Kürzel aufnehmen, entfernen), die #Kürzel der
-/// Textbausteine und die festen Kürzel von Dost.
+/// Textbausteine und die festen Kürzel von Nimble.
 struct ShortcutSheetView: View {
     @ObservedObject var model: ClipPanelModel
     @ObservedObject var dockStore: DockStore
@@ -104,9 +104,9 @@ struct ShortcutSheetView: View {
                 }
             }
 
-            let fixed = dostShortcuts
+            let fixed = nimbleShortcuts
             if !fixed.isEmpty {
-                sectionTitle("Dost")
+                sectionTitle("Nimble")
                 ForEach(fixed, id: \.0) { name, key in
                     HStack(spacing: 6) {
                         Text(name).lineLimit(1)
@@ -201,8 +201,8 @@ struct ShortcutSheetView: View {
         }
     }
 
-    /// Feste Kürzel von Dost: Zwischenablage, Docks
-    private var dostShortcuts: [(String, String)] {
+    /// Feste Kürzel von Nimble: Zwischenablage, Docks
+    private var nimbleShortcuts: [(String, String)] {
         let config = dockStore.config
         var list: [(String, String)] = []
         if config.modules.clipboard {

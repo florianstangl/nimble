@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 /// Inhalt einer Sicherungsdatei: alle Einstellungen (Docks samt Position, Design, Kürzel, Module)
 /// und die Textbausteine. Nicht enthalten: Verlauf der Zwischenablage und Bilder (privat, groß)
 /// (Die Bewegungs-Statistik liegt seit 0.33 in der App „Puls“.)
-struct DostBackup: Codable {
-    var format = "dost-einstellungen"
+struct NimbleBackup: Codable {
+    var format = "nimble-einstellungen"
     var formatVersion = 1
     var appVersion: String
     var created: Date
@@ -23,16 +23,16 @@ enum SettingsTransfer {
         NSApp.activate(ignoringOtherApps: true)
         let clips = ClipboardStore.shared
         clips.loadIfNeeded()
-        let backup = DostBackup(appVersion: Updater.currentVersion, created: Date(),
+        let backup = NimbleBackup(appVersion: Updater.currentVersion, created: Date(),
                                 config: DockStore.shared.config,
                                 snippets: clips.pinned.filter { $0.kind == .text })
 
         let panel = NSSavePanel()
-        panel.title = "Dost-Einstellungen sichern"
+        panel.title = "Nimble-Einstellungen sichern"
         panel.message = "Docks mit Position und Design, Kürzel, Module und Textbausteine. Der Verlauf der Zwischenablage wird nicht gesichert."
         panel.prompt = "Sichern"
         let day = Date().formatted(.iso8601.year().month().day())
-        panel.nameFieldStringValue = "Dost-Einstellungen \(day).json"
+        panel.nameFieldStringValue = "Nimble-Einstellungen \(day).json"
         panel.allowedContentTypes = [.json]
         panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -54,8 +54,8 @@ enum SettingsTransfer {
     static func `import`(controller: DockController) {
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
-        panel.title = "Dost-Einstellungen laden"
-        panel.message = "Wähle eine gesicherte Datei „Dost-Einstellungen ….json“ (oder eine alte „docks.json“)."
+        panel.title = "Nimble-Einstellungen laden"
+        panel.message = "Wähle eine gesicherte Datei „Nimble-Einstellungen ….json“ (oder eine alte „docks.json“)."
         panel.prompt = "Laden"
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
@@ -66,13 +66,13 @@ enum SettingsTransfer {
         decoder.dateDecodingStrategy = .iso8601
         var config: AppConfig
         var snippets: [ClipItem] = []
-        if let backup = try? decoder.decode(DostBackup.self, from: data), backup.format == "dost-einstellungen" {
+        if let backup = try? decoder.decode(NimbleBackup.self, from: data), ["nimble-einstellungen", "dost-einstellungen"].contains(backup.format) {
             config = backup.config
             snippets = backup.snippets
         } else if let raw = try? JSONDecoder().decode(AppConfig.self, from: data), !raw.docks.isEmpty {
-            config = raw   // alte docks.json direkt aus „Application Support/Dost“
+            config = raw   // alte docks.json direkt aus „Application Support/Nimble“
         } else {
-            info("Datei nicht erkannt", "Das ist keine Sicherung von Dost.", warning: true)
+            info("Datei nicht erkannt", "Das ist keine Sicherung von Nimble.", warning: true)
             return
         }
 
@@ -87,7 +87,7 @@ enum SettingsTransfer {
         // Gerätebezogenes bleibt, wie es auf diesem Mac ist
         let current = DockStore.shared.config
         config.loginItemOffered = current.loginItemOffered
-        config.welcomeShown = true
+        config.setupDone = true
         config.version = max(config.version, current.version)
         apply(config, controller: controller)
         mergeSnippets(snippets)
@@ -106,7 +106,7 @@ enum SettingsTransfer {
         config.docks.removeAll(where: \.fromSplit)
         var docks = AppFinder.suggestedDocks()
         guard !docks.isEmpty else {
-            info("Keine Apps gefunden", "Im macOS-Dock wurden keine Apps gefunden, die Dost aufteilen könnte.", warning: true)
+            info("Keine Apps gefunden", "Im macOS-Dock wurden keine Apps gefunden, die Nimble aufteilen könnte.", warning: true)
             return
         }
         var taken: [HotKeyCombo] = config.docks.compactMap(\.hotKey)
@@ -138,7 +138,7 @@ enum SettingsTransfer {
                       button: "Zurücksetzen") else { return }
         var config = DockStore.freshConfig()
         config.loginItemOffered = DockStore.shared.config.loginItemOffered
-        config.welcomeShown = true
+        config.setupDone = true
         apply(config, controller: controller, select: nil)
     }
 

@@ -1,7 +1,7 @@
 import AppKit
 
 @main
-struct DostMain {
+struct NimbleMain {
     @MainActor
     static func main() {
         let app = NSApplication.shared

@@ -20,7 +20,7 @@ jobs:
         run: |
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Dost $VERSION"
+          echo "Nimble $VERSION"
 
       - name: Swift-Version
         run: swift --version
@@ -32,34 +32,35 @@ jobs:
 
       - name: App zusammensetzen
         env:
-          DOST_CERT_P12: ${{ secrets.DOST_CERT_P12 }}
-          DOST_CERT_PASSWORD: ${{ secrets.DOST_CERT_PASSWORD }}
+          NIMBLE_CERT_P12: ${{ secrets.NIMBLE_CERT_P12 }}
+          NIMBLE_CERT_PASSWORD: ${{ secrets.NIMBLE_CERT_PASSWORD }}
         run: |
           BIN_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
-          APP="build/Dost.app"
+          APP="build/Nimble.app"
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-          cp "$BIN_DIR/Dost" "$APP/Contents/MacOS/Dost"
+          cp "$BIN_DIR/Nimble" "$APP/Contents/MacOS/Nimble"
           cp Info.plist "$APP/Contents/Info.plist"
           iconutil -c icns Icon/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
           # Feste Signatur (gleiches Zertifikat bei jeder Version) – so merkt sich macOS
           # die Erlaubnis „Bedienungshilfen“ über Updates hinweg. Ohne Zertifikat: ad hoc.
-          if [ -n "$DOST_CERT_P12" ]; then
-            KC="$RUNNER_TEMP/dost.keychain-db"
+          if [ -n "$NIMBLE_CERT_P12" ]; then
+            KC="$RUNNER_TEMP/nimble.keychain-db"
             KPW=$(openssl rand -hex 12)
             security create-keychain -p "$KPW" "$KC"
             security set-keychain-settings -lut 21600 "$KC"
             security unlock-keychain -p "$KPW" "$KC"
-            echo "$DOST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dost.p12"
-            security import "$RUNNER_TEMP/dost.p12" -k "$KC" -P "$DOST_CERT_PASSWORD" -T /usr/bin/codesign
+            echo "$NIMBLE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/nimble.p12"
+            security import "$RUNNER_TEMP/nimble.p12" -k "$KC" -P "$NIMBLE_CERT_PASSWORD" -T /usr/bin/codesign
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KPW" "$KC" >/dev/null
             security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-            IDENT=$(security find-identity -p codesigning "$KC" | awk '/Dost Signatur/ {print $2; exit}')
-            echo "Signiere mit Dost Signatur ($IDENT)"
+            IDENT=$(security find-identity -p codesigning "$KC" | awk '/Nimble Signatur/ {print $2; exit}')
+            echo "Signiere mit Nimble Signatur ($IDENT)"
             codesign --force --deep --keychain "$KC" --sign "$IDENT" "$APP"
           else
-            echo "::warning::Kein Zertifikat hinterlegt – ad-hoc-Signatur"
-            codesign --force --deep --sign - "$APP"
+            # Ohne Zertifikat ließe sich die DMG nicht installieren (Nimble prüft die Signatur) – lieber gleich abbrechen
+            echo "::error::Secrets NIMBLE_CERT_P12 / NIMBLE_CERT_PASSWORD fehlen"
+            exit 1
           fi
           codesign --verify --verbose "$APP"
 
@@ -67,7 +68,7 @@ jobs:
         run: |
           V=${{ steps.v.outputs.version }}
           mkdir -p Fertig
-          OUT="$PWD/Fertig/Dost_v$V.dmg"
+          OUT="$PWD/Fertig/Nimble_v$V.dmg"
           rm -f "$OUT"
           tiffutil -cathidpicheck Installer/dmg-hintergrund.png Installer/dmg-hintergrund@2x.png -out build/hintergrund.tiff
           python3 -m pip install --quiet --break-system-packages dmgbuild || python3 -m pip install --quiet --user dmgbuild
@@ -82,8 +83,8 @@ jobs:
           for try in 1 2 3; do
             rm -f "$OUT"
             if python3 -m dmgbuild -s Installer/dmg-settings.py \
-                -D app="$PWD/build/Dost.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$EXTRA" \
-                --detach-retries 10 "Dost $V" "$OUT"; then break; fi
+                -D app="$PWD/build/Nimble.app" -D bg="$PWD/build/hintergrund.tiff" -D extra="$EXTRA" \
+                --detach-retries 10 "Nimble $V" "$OUT"; then break; fi
             echo "::warning::dmgbuild Versuch $try fehlgeschlagen"
             hdiutil info | grep -o '/dev/disk[0-9]*' | sort -u | xargs -n1 hdiutil detach -force 2>/dev/null || true
             sleep 5
@@ -93,8 +94,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Dost_v${{ steps.v.outputs.version }}
-          path: Fertig/Dost_v${{ steps.v.outputs.version }}.dmg
+          name: Nimble_v${{ steps.v.outputs.version }}
+          path: Fertig/Nimble_v${{ steps.v.outputs.version }}.dmg
 
       # Releases nur von main. Testfassungen (workflow_dispatch auf einem anderen Branch)
       # landen nur als Artefakt am Lauf.
@@ -104,20 +105,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ steps.v.outputs.version }}
-          FILE="Fertig/Dost_v$V.dmg"
+          FILE="Fertig/Nimble_v$V.dmg"
           cat > build/notes.md <<EOF
-          ## Dost $V – Dock your Stuff
+          ## Nimble $V – Immer alles griffbereit
 
           **Installieren**
-          1. \`Dost_v$V.dmg\` herunterladen und öffnen.
-          2. Dost auf „Programme“ ziehen.
+          1. \`Nimble_v$V.dmg\` herunterladen und öffnen.
+          2. Nimble auf „Programme“ ziehen.
 
-          **Beim ersten Start einmalig freischalten** – Dost ist nicht bei Apple registriert:
-          Dost öffnen → „Fertig“ → Systemeinstellungen → Datenschutz & Sicherheit → ganz unten „Dennoch öffnen“ → bestätigen.
+          **Beim ersten Start einmalig freischalten** – Nimble ist nicht bei Apple registriert:
+          Nimble öffnen → „Fertig“ → Systemeinstellungen → Datenschutz & Sicherheit → ganz unten „Dennoch öffnen“ → bestätigen.
 
           Notfallweg im Terminal:
           \`\`\`
-          pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost
+          pkill -9 -x Nimble; xattr -cr /Applications/Nimble.app; open -a Nimble
           \`\`\`
 
           Updates: Menüleisten-Symbol → „Update installieren …“ → neue DMG auswählen. Nur für den privaten Gebrauch.
@@ -126,6 +127,6 @@ jobs:
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" "$FILE" --clobber
           else
-            gh release create "v$V" "$FILE" --title "Dost $V" --target "$GITHUB_SHA" \
+            gh release create "v$V" "$FILE" --title "Nimble $V" --target "$GITHUB_SHA" \
               --notes-file build/notes.md
           fi

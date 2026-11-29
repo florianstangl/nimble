@@ -12,16 +12,16 @@ enum Updater {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
     }
     static var versionLine: String {
-        "Dost – Dock your Stuff · Version \(currentVersion) · Nur für den privaten Gebrauch"
+        "Nimble – Immer alles griffbereit · Version \(currentVersion) · Nur für den privaten Gebrauch"
     }
 
-    /// Nur Apps mit dem Zertifikat „Dost Signatur“ werden installiert. Der Hash gehört zu diesem
+    /// Nur Apps mit dem Zertifikat „Nimble Signatur“ werden installiert. Der Hash gehört zu diesem
     /// selbst ausgestellten Zertifikat (Secrets der GitHub Actions). Wird das Zertifikat je ersetzt,
     /// muss dieser Wert mitgeändert werden – sonst lehnt der Updater jede neue Version ab.
     private static let requiredSignature =
-        #"identifier "de.florian.dost" and certificate root = H"a8249bcd989ec8613d52dfcd87ca493380560f36""#
+        #"identifier "de.florian.nimble" and certificate root = H"1928a7bc77ccd2b098f69178b3f0de7eb4a3dd89""#
 
-    static let signatureMessage = "Diese Datei ist nicht mit der Dost-Signatur versehen. Sie stammt nicht aus einer offiziellen Dost-Version oder wurde verändert.\n\nAus Sicherheitsgründen wird sie nicht installiert."
+    static let signatureMessage = "Diese Datei ist nicht mit der Nimble-Signatur versehen. Sie stammt nicht aus einer offiziellen Nimble-Version oder wurde verändert.\n\nAus Sicherheitsgründen wird sie nicht installiert."
 
     enum UpdateError: LocalizedError {
         case message(String)
@@ -36,8 +36,8 @@ enum Updater {
     static func chooseAndInstall() {
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
-        panel.title = "Dost aktualisieren"
-        panel.message = "Wähle die neue Datei „Dost_vX.Y.dmg“ aus – meist liegt sie im Ordner „Downloads“."
+        panel.title = "Nimble aktualisieren"
+        panel.message = "Wähle die neue Datei „Nimble_vX.Y.dmg“ aus – meist liegt sie im Ordner „Downloads“."
         panel.prompt = "Installieren"
         panel.allowedContentTypes = [.diskImage, .zip, .applicationBundle]
         panel.allowsMultipleSelection = false
@@ -49,7 +49,7 @@ enum Updater {
 
     static func install(from url: URL) {
         let fm = FileManager.default
-        let work = fm.temporaryDirectory.appendingPathComponent("DostUpdate-\(UUID().uuidString)")
+        let work = fm.temporaryDirectory.appendingPathComponent("NimbleUpdate-\(UUID().uuidString)")
         var mountPoint: URL?
 
         func cleanUp() {
@@ -79,7 +79,7 @@ enum Updater {
                 }
                 sourceApp = findApp(in: unzipped)
                 if sourceApp == nil && containsSourceCode(unzipped) {
-                    throw UpdateError.message("Diese ZIP enthält nur den Quellcode von Dost, keine fertige App.\n\nWähle stattdessen die Datei „Dost_vX.Y.dmg“.")
+                    throw UpdateError.message("Diese ZIP enthält nur den Quellcode von Nimble, keine fertige App.\n\nWähle stattdessen die Datei „Nimble_vX.Y.dmg“.")
                 }
             case "app":
                 sourceApp = url
@@ -88,15 +88,15 @@ enum Updater {
             }
 
             guard let app = sourceApp else {
-                throw UpdateError.message("In der Datei wurde keine Dost-App gefunden.")
+                throw UpdateError.message("In der Datei wurde keine Nimble-App gefunden.")
             }
 
-            // 2. Prüfen, ob es wirklich Dost ist
+            // 2. Prüfen, ob es wirklich Nimble ist
             guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) as? [String: Any],
                   info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
-                throw UpdateError.message("Das ist keine Dost-App.")
+                throw UpdateError.message("Das ist keine Nimble-App.")
             }
-            guard hasDostSignature(app) else {
+            guard hasNimbleSignature(app) else {
                 throw UpdateError.message(signatureMessage)
             }
             let newVersion = info["CFBundleShortVersionString"] as? String ?? "?"
@@ -106,13 +106,13 @@ enum Updater {
             // 3. Nachfragen
             let alert = NSAlert()
             if newBuild > oldBuild {
-                alert.messageText = "Dost \(newVersion) installieren?"
+                alert.messageText = "Nimble \(newVersion) installieren?"
             } else if newBuild == oldBuild {
                 alert.messageText = "Version \(newVersion) ist bereits installiert. Trotzdem neu installieren?"
             } else {
                 alert.messageText = "Ältere Version \(newVersion) installieren?"
             }
-            alert.informativeText = "Installiert: \(currentVersion)\nAusgewählt: \(newVersion)\n\nDost startet danach automatisch neu. Deine Docks und Einstellungen bleiben erhalten."
+            alert.informativeText = "Installiert: \(currentVersion)\nAusgewählt: \(newVersion)\n\nNimble startet danach automatisch neu. Deine Docks und Einstellungen bleiben erhalten."
             alert.addButton(withTitle: "Installieren")
             alert.addButton(withTitle: "Abbrechen")
             guard alert.runModal() == .alertFirstButtonReturn else {
@@ -143,15 +143,15 @@ enum Updater {
     static func replaceInstalled(_ target: URL, with app: URL) throws {
         let fm = FileManager.default
         let folder = target.deletingLastPathComponent()
-        let staged = folder.appendingPathComponent(".Dost-Update.app")
+        let staged = folder.appendingPathComponent(".Nimble-Update.app")
         try? fm.removeItem(at: staged)
         do {
             try fm.copyItem(at: app, to: staged)
         } catch {
-            throw UpdateError.message("Keine Schreibrechte für „\(folder.path)“.\n\nZieh Dost stattdessen selbst in den Ordner „Programme“.\n\n\(error.localizedDescription)")
+            throw UpdateError.message("Keine Schreibrechte für „\(folder.path)“.\n\nZieh Nimble stattdessen selbst in den Ordner „Programme“.\n\n\(error.localizedDescription)")
         }
         // Kopie noch einmal prüfen, bevor die Quarantäne fällt und sie die installierte App ersetzt
-        guard hasDostSignature(staged) else {
+        guard hasNimbleSignature(staged) else {
             try? fm.removeItem(at: staged)
             throw UpdateError.message(signatureMessage)
         }
@@ -163,15 +163,15 @@ enum Updater {
         }
     }
 
-    /// Entfernt den Vermerk „aus dem Internet geladen“ (nur an Dost selbst)
+    /// Entfernt den Vermerk „aus dem Internet geladen“ (nur an Nimble selbst)
     static func removeQuarantine(_ app: URL) {
         run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
     }
 
     // MARK: Hilfsfunktionen
 
-    /// Prüft die Code-Signatur der App gegen das Dost-Zertifikat (alle Dateien im Bundle müssen unverändert sein).
-    static func hasDostSignature(_ app: URL) -> Bool {
+    /// Prüft die Code-Signatur der App gegen das Nimble-Zertifikat (alle Dateien im Bundle müssen unverändert sein).
+    static func hasNimbleSignature(_ app: URL) -> Bool {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
         var requirement: SecRequirement?

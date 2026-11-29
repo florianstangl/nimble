@@ -13,7 +13,7 @@ struct ClipItem: Codable, Identifiable, Equatable {
     var id = UUID()
     var kind: ClipKind = .text
     var text: String = ""
-    var imageFile: String?          // Dateiname in Application Support/Dost/clips
+    var imageFile: String?          // Dateiname in Application Support/Nimble/clips
     var imageHash: String?
     var imageSize: String?          // z. B. „1280 × 720“
     var date = Date()

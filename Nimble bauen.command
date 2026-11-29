@@ -1,5 +1,5 @@
 #!/bin/bash
-# Doppelklick genügt: baut Dost, installiert es und legt die DMG in "Fertig".
+# Doppelklick genügt: baut Nimble, installiert es und legt die DMG in "Fertig".
 cd "$(dirname "$0")"
 bash ./build.sh
 echo ""

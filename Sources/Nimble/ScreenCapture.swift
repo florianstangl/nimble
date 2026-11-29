@@ -1,9 +1,9 @@
 import AppKit
 
-// MARK: - Bildschirmfoto mit Dost
+// MARK: - Bildschirmfoto mit Nimble
 
 /// Aufnahme per `screencapture -i` (Bereich wählen, Leertaste = Fenster, esc = abbrechen).
-/// Braucht die Freigabe „Bildschirmaufnahme“ für Dost.
+/// Braucht die Freigabe „Bildschirmaufnahme“ für Nimble.
 @MainActor
 enum ScreenCapture {
     private static var running = false
@@ -25,7 +25,7 @@ enum ScreenCapture {
         guard !running else { return }
         if !hasPermission { requestPermission() }
         running = true
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("dost-aufnahme-\(UUID().uuidString).png")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("nimble-aufnahme-\(UUID().uuidString).png")
         Task.detached(priority: .userInitiated) {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")

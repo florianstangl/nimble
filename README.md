@@ -1,17 +1,19 @@
-# Dost – Dock your Stuff
+# Nimble – Immer alles griffbereit
 
 Extra-Docks, Zwischenablage mit Verlauf, #Textbausteinen und App-Sprüngen sowie Systemwerte in der Menüleiste – in einer schlanken Menüleisten-App für konzentriertes Arbeiten für macOS (Apple Silicon, ab macOS 14). Jedes Modul lässt sich einzeln ein- und ausschalten. Nur für den privaten Gebrauch.
 
 ## Installieren
-1. Unter **Releases** die neueste `Dost_vX.Y.dmg` laden und öffnen.
-2. Dost auf **Programme** ziehen.
-3. **Beim ersten Start einmalig freischalten** (Dost ist nicht bei Apple registriert): Dost öffnen → Meldung „nicht geöffnet“ → **Fertig** → Systemeinstellungen → **Datenschutz & Sicherheit** → ganz unten **Dennoch öffnen** → bestätigen. Dost entfernt danach den Download-Vermerk an sich selbst und startet ab dann normal.
+1. Unter **Releases** die neueste `Nimble_vX.Y.dmg` laden und öffnen.
+2. Nimble auf **Programme** ziehen.
+3. **Beim ersten Start einmalig freischalten** (Nimble ist nicht bei Apple registriert): Nimble öffnen → Meldung „nicht geöffnet“ → **Fertig** → Systemeinstellungen → **Datenschutz & Sicherheit** → ganz unten **Dennoch öffnen** → bestätigen. Nimble entfernt danach den Download-Vermerk an sich selbst und startet ab dann normal.
 4. Notfallweg, falls das nicht klappt – im Terminal:
-   `pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost`
+   `pkill -9 -x Nimble; xattr -cr /Applications/Nimble.app; open -a Nimble`
 
-Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen. Dost installiert nur Versionen mit der eigenen Signatur.
+Updates: Menüleisten-Symbol → **Update installieren …** → neue DMG auswählen. Nimble installiert nur Versionen mit der eigenen Signatur.
 
-Umzug oder Neuinstallation: Einstellungen → **Allgemein** → **Einstellungen sichern …**, auf dem neuen Mac **Einstellungen laden …**. Im Willkommensfenster kann man das macOS-Dock in thematische Docks aufteilen lassen – nur auf Knopfdruck, „Zurücksetzen“ macht es rückgängig.
+Beim ersten Start führt Nimble durch die Einrichtung (Module, wichtigste Einstellungen, Berechtigungen) – jeder Schritt lässt sich überspringen. Wer vorher **Dost** benutzt hat: Docks, Zwischenablage, Pins und Einstellungen werden automatisch übernommen.
+
+Umzug oder Neuinstallation: Einstellungen → **Allgemein** → **Einstellungen sichern …**, auf dem neuen Mac **Einstellungen laden …**. Nur die Pins sichern oder teilen: Einstellungen → **Zwischenablage** → **Pins exportieren / importieren …**.
 
 ## Module
 | Modul | Was es macht |

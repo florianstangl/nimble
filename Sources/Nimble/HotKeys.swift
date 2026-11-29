@@ -61,7 +61,7 @@ final class HotKeyManager {
             let id = nextID
             nextID += 1
             var ref: EventHotKeyRef?
-            let hotKeyID = EventHotKeyID(signature: OSType(0x444F_5354), id: id) // "DOST"
+            let hotKeyID = EventHotKeyID(signature: OSType(0x444F_5354), id: id) // "NIMBLE"
             let status = RegisterEventHotKey(UInt32(binding.keyCode), UInt32(binding.modifiers), hotKeyID,
                                              GetApplicationEventTarget(), 0, &ref)
             guard status == noErr, let ref else { continue }

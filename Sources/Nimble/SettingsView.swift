@@ -14,7 +14,7 @@ final class SettingsSelection: ObservableObject {
     /// Kapitel der Anleitung, zu dem gesprungen werden soll
     @Published var guideSection: String?
 
-    enum Tab: Hashable { case general, docks, clipboard, system, guide }
+    enum Tab: Hashable { case general, docks, clipboard, shelf, system, guide }
 }
 
 struct SettingsView: View {
@@ -37,6 +37,9 @@ struct SettingsView: View {
                     ClipboardSettingsView(store: store, clips: ClipboardStore.shared, controller: controller)
                         .tabItem { Label("Zwischenablage", systemImage: "doc.on.clipboard") }
                         .tag(SettingsSelection.Tab.clipboard)
+                    ShelfSettingsView(store: store, controller: controller)
+                        .tabItem { Label("Ablage", systemImage: "tray") }
+                        .tag(SettingsSelection.Tab.shelf)
                 }
                 if store.config.modules.system {
                     SystemSettingsView(store: store)
@@ -213,7 +216,7 @@ struct DockDetailView: View {
             arrangement
             design
             if !dock.useGlobalStyle {
-                StyleEditor(style: $dock.style, kind: dock.kind)
+                StyleEditor(style: $dock.style, kind: dock.kind, circleRadius: dock.radius, collapse: dock.collapse)
             }
             content
         }
@@ -231,16 +234,18 @@ struct DockDetailView: View {
                 HotKeyRecorder(combo: $dock.hotKey, controller: controller)
             }
             if !dock.kind.isPopup {
-                Toggle("Immer sichtbar", isOn: Binding(
+                Toggle("Eingeblendet", isOn: Binding(
                     get: { dock.visible },
                     set: { controller.setVisible(id: dock.id, $0) }
                 ))
             }
-            Text(dock.kind.isPopup
-                 ? "Das Kürzel öffnet das Dock an der Maus. Ein Klick daneben oder der Start einer App schließt es."
-                 : "Ist das Dock ausgeblendet, holt das Kürzel es kurz hervor – ein Klick daneben blendet es wieder aus.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if dock.kind.isPopup && dock.hotKey == nil {
+                Hint("Ohne Kürzel lässt sich dieses Dock nur über das Nimble-Menü öffnen.", color: .orange)
+            } else {
+                Hint(dock.kind.isPopup
+                     ? "Das Kürzel öffnet das Dock an der Maus. Ein Klick daneben oder der Start einer App schließt es."
+                     : "Das Kürzel blendet das Dock ein und aus. Ist es ausgeblendet, holt das Kürzel es kurz hervor – ein Klick daneben blendet es wieder aus.")
+            }
         } header: {
             Text("Dock")
         }
@@ -292,12 +297,14 @@ struct DockDetailView: View {
                     Text("Stapel").tag(DockCollapse.stack)
                 }
                 .pickerStyle(.segmented)
-                if dock.collapse == .icon {
-                    ColorPicker("Farbe des Knopfs", selection: Binding(
-                        get: { Color(nsColor: NSColor(hex: dock.symbolHex) ?? .systemBlue) },
-                        set: { dock.symbolHex = NSColor($0).hexString }
-                    ), supportsOpacity: false)
-                }
+            }
+            // Der Knopf ist sichtbar: eingeklappt als Knopf und in der Mitte jedes offenen Kreises
+            if (kind.isFoldable && dock.collapse == .icon) || kind.isCircle {
+                ColorPicker(kind.isCircle && !(kind.isFoldable && dock.collapse == .icon) ? "Farbe des Knopfs in der Mitte" : "Farbe des Knopfs",
+                            selection: Binding(
+                                get: { Color(nsColor: NSColor(hex: dock.symbolHex) ?? .systemBlue) },
+                                set: { dock.symbolHex = NSColor($0).hexString }
+                            ), supportsOpacity: false)
             }
             if kind.isCircle {
                 Toggle("Kreisgröße automatisch", isOn: Binding(
@@ -307,11 +314,13 @@ struct DockDetailView: View {
                 if dock.radius > 0 {
                     SliderRow(title: "Kreisgröße", value: $dock.radius, range: 30...320, step: 5, unit: "pt")
                 }
-                Text(dock.radius > 0
-                     ? "Gilt auch für den Halbkreis am Bildschirmrand. Ist er sehr klein, rücken die Symbole dort zusammen."
-                     : "Am Bildschirmrand öffnet der Kreis als Halbkreis, in einer Ecke als Viertelkreis.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if kind.isPopup {
+                    Hint("Der Kreis liegt um die Maus; nah am Bildschirmrand rückt er ganz auf den Bildschirm.")
+                } else {
+                    Hint(dock.radius > 0
+                         ? "Gilt auch für den Halbkreis am Bildschirmrand. Ist er sehr klein, rücken die Symbole dort zusammen."
+                         : "Am Bildschirmrand öffnet der Kreis als Halbkreis, in einer Ecke als Viertelkreis. Der Abstand der Symbole folgt „Größe“ und „Abstand“.")
+                }
             } else {
                 Picker("Richtung", selection: $dock.orientation) {
                     Text("Waagerecht").tag(DockOrientation.horizontal)
@@ -338,7 +347,7 @@ struct DockDetailView: View {
                         }
                     }
                 }
-                Text("Verschieben: ⌘ gedrückt halten und das Dock an jede Stelle ziehen. Den Bereich eines dauerhaft eingeblendeten macOS-Docks lässt Dost frei.")
+                Text("Verschieben: ⌘ gedrückt halten und das Dock an jede Stelle ziehen. Den Bereich eines dauerhaft eingeblendeten macOS-Docks lässt Nimble frei.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -367,8 +376,15 @@ struct DockDetailView: View {
                         .controlSize(.small)
                 }
             } else {
-                Button("Dieses Design für alle Docks übernehmen") { store.applyStyleToAll(from: dock.id) }
-                    .controlSize(.small)
+                Button("Als gemeinsames Design für alle Docks …") {
+                    let alert = NSAlert()
+                    alert.messageText = "Design für alle Docks übernehmen?"
+                    alert.informativeText = "Dieses Design wird das gemeinsame Design. Alle Docks nutzen es danach – auch solche, die bisher ein eigenes Design hatten."
+                    alert.addButton(withTitle: "Übernehmen")
+                    alert.addButton(withTitle: "Abbrechen")
+                    if alert.runModal() == .alertFirstButtonReturn { store.applyStyleToAll(from: dock.id) }
+                }
+                .controlSize(.small)
             }
         } header: {
             Text("Design")
@@ -378,7 +394,7 @@ struct DockDetailView: View {
     // 5. Inhalt
     private var content: some View {
         Section {
-            ForEach(Array(dock.items.enumerated()), id: \.element.id) { index, item in
+            ForEach(Array(dock.items.enumerated()).filter { !(dock.kind.isCircle && $0.element.isSeparator) }, id: \.element.id) { index, item in
                 HStack(spacing: 8) {
                     if item.isSeparator {
                         Image(systemName: "minus")
@@ -450,9 +466,30 @@ struct StyleEditor: View {
     let kind: DockKind?
     @AppStorage("settings.feinjustieren") private var fineTune = false
 
+    /// Für den Kreis zusätzlich: Größe von Hand (dann gilt „Abstand“ nicht) und eingeklappt als Stapel
+    var circleRadius: Double = 0
+    var collapse: DockCollapse = .never
+
     private var circle: Bool { kind?.isCircle ?? false }
     /// Magnet wirkt nur bei Leisten, die nicht eingeklappt werden
     private var magnetApplies: Bool { kind == nil || kind == .bar }
+    /// Name des Docks: bei Leisten am Anfang, bei Klapp-Docks unter dem eingeklappten Knopf/Stapel.
+    /// Kreis an der Maus und Leiste mit Magnet zeigen keinen Namen.
+    private var titleApplies: Bool {
+        guard let kind else { return true }
+        if kind == .popupCircle { return false }
+        if kind == .bar && style.magnify > 0 { return false }
+        return true
+    }
+    private var titleLabel: String {
+        kind?.isFoldable == true ? "Namen unter dem eingeklappten Dock zeigen" : "Namen des Docks anzeigen"
+    }
+    /// Ecken: Leisten und der eingeklappte Stapel; Kreise und der runde Knopf haben keine
+    private var cornersApply: Bool {
+        guard let kind else { return true }
+        return !kind.isCircle || (kind == .foldCircle && collapse == .stack)
+    }
+    private var spacingApplies: Bool { !circle || circleRadius == 0 }
 
     private var look: Binding<DockLook> {
         Binding(get: { DockLook(style.background) }, set: { $0.apply(to: &style) })
@@ -482,24 +519,23 @@ struct StyleEditor: View {
                 ))
                 if style.magnify > 0 {
                     SliderRow(title: "Stärke", value: $style.magnify, range: 1.2...2.2, step: 0.05, unit: "×", decimals: 2)
-                    if kind == nil {
-                        Text("Wirkt nur bei Docks der Art „Leiste“.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
-            Toggle("Namen des Docks anzeigen", isOn: $style.showTitle)
+            if titleApplies {
+                Toggle(titleLabel, isOn: $style.showTitle)
+            }
             DisclosureGroup("Feinjustieren", isExpanded: $fineTune) {
                 SliderRow(title: "Symbole füllen", value: $style.iconZoom, range: 1.0...1.3, step: 0.01, unit: "×", decimals: 2)
-                SliderRow(title: "Rand innen", value: $style.padding, range: 0...30, step: 1, unit: "pt")
-                SliderRow(title: "Abstand", value: $style.spacing, range: 0...30, step: 1, unit: "pt")
+                SliderRow(title: "Innenabstand", value: $style.padding, range: 0...30, step: 1, unit: "pt")
+                if spacingApplies {
+                    SliderRow(title: "Abstand der Symbole", value: $style.spacing, range: 0...30, step: 1, unit: "pt")
+                }
                 if style.background != .none {
                     SliderRow(title: "Deckkraft", value: $style.backgroundOpacity, range: 0.1...1.0, step: 0.05, unit: "%", percent: true)
-                    if !circle {
-                        SliderRow(title: "Ecken", value: $style.cornerRadius, range: 0...40, step: 1, unit: "pt")
+                    if cornersApply {
+                        SliderRow(title: kind == .foldCircle ? "Ecken des Stapels" : "Ecken", value: $style.cornerRadius, range: 0...40, step: 1, unit: "pt")
                     }
-                    Toggle("Feiner Rand", isOn: $style.border)
+                    Toggle("Umrandung", isOn: $style.border)
                     Toggle("Schatten", isOn: $style.shadow)
                 }
             }
@@ -507,9 +543,9 @@ struct StyleEditor: View {
             Text(kind == nil ? "Gemeinsames Design" : "Eigenes Design")
         } footer: {
             if kind == nil {
-                Text("Gilt für jedes Dock, das kein eigenes Design hat.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Hint("Gilt für jedes Dock ohne eigenes Design. Der Magnet wirkt nur bei Leisten, Ecken nicht bei Kreisen; Kreise an der Maus und Leisten mit Magnet zeigen keinen Namen.")
+            } else if kind == .bar && style.magnify > 0 {
+                Hint("Mit Magnet zeigt die Leiste keinen Namen.")
             }
         }
     }
@@ -701,7 +737,7 @@ struct SystemSettingsView: View {
                 }
             }
             Section {
-                Text("Systemkachel, Systemkonsole und Bewegungszähler sind ab Dost 0.33 in die eigene App „Puls“ umgezogen. Dost bleibt beim konzentrierten Arbeiten.")
+                Text("Systemkachel, Systemkonsole und Bewegungszähler sind ab Nimble 0.33 in die eigene App „Puls“ umgezogen. Nimble bleibt beim konzentrierten Arbeiten.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -723,7 +759,7 @@ final class LoginItemState: ObservableObject {
         } catch {
             let alert = NSAlert()
             alert.messageText = "Autostart ließ sich nicht ändern"
-            alert.informativeText = "Dost muss dafür im Ordner „Programme“ liegen.\n\n\(error.localizedDescription)"
+            alert.informativeText = "Nimble muss dafür im Ordner „Programme“ liegen.\n\n\(error.localizedDescription)"
             alert.runModal()
         }
         enabled = SMAppService.mainApp.status == .enabled

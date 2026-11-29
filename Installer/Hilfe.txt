@@ -1,30 +1,30 @@
-DOST – Dock your Stuff
+NIMBLE – Immer alles griffbereit
 Nur für den privaten Gebrauch.
 
 1. INSTALLIEREN
-Dost auf den Ordner „Programme“ ziehen (im DMG-Fenster).
+Nimble auf den Ordner „Programme“ ziehen (im DMG-Fenster).
 
 2. BEIM ERSTEN START FREISCHALTEN (einmalig)
-Dost ist nicht bei Apple registriert. macOS blockiert die App deshalb beim
-ersten Öffnen und meldet: „Dost“ wurde nicht geöffnet.
+Nimble ist nicht bei Apple registriert. macOS blockiert die App deshalb beim
+ersten Öffnen und meldet: „Nimble“ wurde nicht geöffnet.
 
    a) Auf „Fertig“ klicken.
    b) Systemeinstellungen öffnen → „Datenschutz & Sicherheit“ →
       ganz nach unten scrollen.
-   c) Bei „Dost wurde blockiert …“ auf „Dennoch öffnen“ klicken und mit
+   c) Bei „Nimble wurde blockiert …“ auf „Dennoch öffnen“ klicken und mit
       Passwort oder Touch ID bestätigen.
 
-Dost startet, entfernt den Vermerk „aus dem Internet geladen“ an sich selbst
+Nimble startet, entfernt den Vermerk „aus dem Internet geladen“ an sich selbst
 und öffnet sich ab jetzt wie jede andere App.
 
 KLAPPT DAS NICHT? (Notfallweg über das Terminal)
 Terminal öffnen (⌘ + Leertaste, „Terminal“ tippen, Enter), diese Zeile
 hineinkopieren und Enter drücken:
 
-pkill -9 -x Dost; xattr -cr /Applications/Dost.app; open -a Dost
+pkill -9 -x Nimble; xattr -cr /Applications/Nimble.app; open -a Nimble
 
 Der Befehl beendet einen hängenden Startversuch und entfernt nur den Vermerk
-„aus dem Internet geladen“ an Dost. An deinem Mac wird nichts verstellt.
+„aus dem Internet geladen“ an Nimble. An deinem Mac wird nichts verstellt.
 
 3. NACH DEM START
 • Ein Willkommensfenster fragt, welche Module du nutzen willst:
@@ -32,14 +32,14 @@ Der Befehl beendet einen hängenden Startversuch und entfernt nur den Vermerk
 • Unter „Deine Docks“ kannst du dein macOS-Dock automatisch in Docks nach
   Themen aufteilen lassen – oder selbst eines anlegen. „Zurücksetzen“ macht
   die Aufteilung rückgängig, dein macOS-Dock bleibt immer unverändert.
-• Dost wohnt oben rechts in der Menüleiste (Dock-Symbol).
+• Nimble wohnt oben rechts in der Menüleiste (Dock-Symbol).
 • Für direktes Einfügen aus der Zwischenablage, #Kürzel und Hinweis-Punkte
-  braucht Dost die Berechtigung „Bedienungshilfen“. Den Knopf dafür findest
+  braucht Nimble die Berechtigung „Bedienungshilfen“. Den Knopf dafür findest
   du im Willkommensfenster.
 
 UPDATES
-Menüleisten-Symbol → „Update installieren …“ → neue Dost_vX.Y.dmg auswählen.
-Dost ersetzt sich selbst und startet neu. Docks, Textbausteine und
+Menüleisten-Symbol → „Update installieren …“ → neue Nimble_vX.Y.dmg auswählen.
+Nimble ersetzt sich selbst und startet neu. Docks, Textbausteine und
 Einstellungen bleiben erhalten.
-(Startest du Dost direkt aus einer neuen DMG, bietet es ebenfalls das Update an.
+(Startest du Nimble direkt aus einer neuen DMG, bietet es ebenfalls das Update an.
 macOS kann dann aber noch einmal nach „Dennoch öffnen“ fragen.)

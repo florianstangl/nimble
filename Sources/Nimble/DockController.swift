@@ -102,7 +102,8 @@ final class DockController: NSObject {
             let panel = panels[dock.id] ?? makePanel(for: dock.id)
             panels[dock.id] = panel
             panel.isPopup = dock.mode == .popup
-            panel.level = dock.level == .front ? .floating : DockPanel.desktopLevel
+            // Docks an der Maus liegen immer vorn – „Auf dem Schreibtisch“ würde sie hinter Fenstern öffnen
+            panel.level = (dock.level == .front || dock.mode == .popup) ? .floating : DockPanel.desktopLevel
             rebuild(panel: panel, dock: dock)
 
             switch dock.mode {
@@ -845,7 +846,7 @@ final class DockController: NSObject {
             outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated { self?.clickedOutside(in: nil) }
             }
-            // Klick auf ein anderes Dost-Dock (Einstellungsfenster & Co. zählen nicht)
+            // Klick auf ein anderes Nimble-Dock (Einstellungsfenster & Co. zählen nicht)
             localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
                 MainActor.assumeIsolated {
                     if let panel = event.window as? DockPanel { self?.clickedOutside(in: panel) }
@@ -860,7 +861,7 @@ final class DockController: NSObject {
         }
     }
 
-    /// `panel`: das Dost-Dock, in das geklickt wurde (nil = andere App). Dieses Dock bleibt offen.
+    /// `panel`: das Nimble-Dock, in das geklickt wurde (nil = andere App). Dieses Dock bleibt offen.
     private func clickedOutside(in panel: DockPanel?) {
         for id in Array(popupShown) where id != panel?.dockID { hidePopup(id) }
         let toHide = temporaryShown.filter { $0 != panel?.dockID }
@@ -992,7 +993,8 @@ final class DockController: NSObject {
             parent.submenu = sub
             menu.addItem(parent)
         }
-        if !locked {
+        let isCircle = store.index(of: dockID).map { store.config.docks[$0].kind.isCircle } ?? false
+        if !locked && !isCircle {
             menu.addItem(.separator())
             add("Trennstrich dahinter einfügen", #selector(insertSeparatorAfter(_:)))
         }
@@ -1056,12 +1058,12 @@ final class DockController: NSObject {
         menu.addItem(folderParent)
 
         add("Link hinzufügen …", #selector(addLink(_:)))
-        add("Trennstrich hinzufügen", #selector(appendSeparator(_:)))
+        if dock?.kind.isCircle != true { add("Trennstrich hinzufügen", #selector(appendSeparator(_:))) }
         menu.addItem(.separator())
         }
         menu.addItem(lockItem())
         if let dock, !dock.kind.isCircle { add("Ausrichtung wechseln", #selector(toggleOrientation(_:))) }
-        add("Immer im Vordergrund", #selector(toggleLevel(_:)), state: dock?.level == .front)
+        if dock?.mode != .popup { add("Über allen Fenstern", #selector(toggleLevel(_:)), state: dock?.level == .front) }
         menu.addItem(.separator())
         add("Dock ausblenden", #selector(hideDock(_:)))
         add("Einstellungen …", #selector(showSettings(_:)))

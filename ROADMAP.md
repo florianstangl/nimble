@@ -1,4 +1,4 @@
-# Dost – Roadmap
+# Nimble – Roadmap (bis 0.43 „Dost“)
 
 Stand: 27.11.2026 · Ausgangsversion: v0.23
 Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version versehen, in der es ausgeliefert wurde.
@@ -120,3 +120,12 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
+
+## Nimble 1.0
+
+- [x] **Neuer Name „Nimble – Immer alles griffbereit“** (v1.0) mit neuem Zeichen (drei aufsteigende Punkte, einfarbig), neue Bundle-ID und neues Zertifikat „Nimble Signatur“.
+- [x] **Übernahme aus Dost** (v1.0): Docks, Zwischenablage, Pins, Bilder und Fenstergrößen; laufendes Dost wird vorher beendet, alte App auf Wunsch in den Papierkorb.
+- [x] **Pins exportieren/importieren** (v1.0): nur die Pinnwand, mit Bildern; Hinzufügen oder Ersetzen.
+- [x] **Einrichtung beim ersten Start** (v1.0) nach dem Vorbild von Vorssaint: Module, wichtigste Einstellungen, Berechtigungen mit Live-Prüfung, überspringbar.
+- [x] **Einstellungen aufgeräumt** (v1.0): Zwischenablage als übersichtliche Abschnitte, eigener Reiter „Ablage“, Dock-Optionen nur dort, wo sie wirken (Ebene bei Docks an der Maus, Namen im Kreis, Ecken/Abstand im Kreis, Knopffarbe, Trennstriche im Kreis, „Klappt auf nach“).
+- [ ] GitHub-Repo in `nimble` umbenennen (nur nach Zustimmung).
