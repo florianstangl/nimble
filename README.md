@@ -24,6 +24,10 @@ Nimble wohnt als kleines Zeichen mit drei Punkten in der Menüleiste. Jedes Modu
 | **Ablage** | Dateien kurz parken: beim Ziehen die Maus schütteln, Dateien ablegen, später woanders hinziehen. Liegt etwas drin, leuchtet der große Punkt in der Menüleiste orange. Dazu ⌘X / ⌘V zum Verschieben im Finder. |
 | **Systemwerte** | CPU, GPU, Arbeitsspeicher, freier Speicher und Akku in der Menüleiste. |
 
+### Warum „Nimble“?
+
+*Nimble* ist Englisch und heißt **flink, wendig, behände**. So soll sich die App anfühlen: Was du brauchst – ein Programm, ein Textbaustein, eine Datei – ist mit einem Griff da, und danach ist Nimble wieder aus dem Weg. Daher auch der Untertitel „Immer alles griffbereit“. Die drei aufsteigenden Punkte im Zeichen stehen für einen kleinen, leichten Sprung.
+
 Beim ersten Start führt Nimble durch eine kurze Einrichtung: Module wählen, wichtigste Einstellungen, Berechtigungen. Jeder Schritt lässt sich überspringen.
 
 ## Installieren

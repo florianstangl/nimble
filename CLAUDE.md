@@ -1,6 +1,7 @@
 # Nimble – Hinweise für Claude Code
 
-Nimble – „Immer alles griffbereit“. Menüleisten-App für macOS (Apple Silicon, ab macOS 14) für konzentriertes
+Nimble – „Immer alles griffbereit“ (engl. nimble = flink, wendig; Zeichen: drei Punkte als kleiner Sprung;
+Erklärung des Namens steht in README und Anleitung → Überblick). Menüleisten-App für macOS (Apple Silicon, ab macOS 14) für konzentriertes
 Arbeiten: Zusatz-Docks, Zwischenablage mit Pins, #Kürzeln und App-Sprüngen, Ablage für Dateien, Systemwerte in der
 Menüleiste. Alles auf Deutsch. Hieß bis 0.43 „Dost“ (Bundle-ID `de.florian.dost`); ab 1.0 `de.florian.nimble`.
 Beim ersten Start kopiert `Migration` (Paths.swift) `~/Library/Application Support/Dost` nach `…/Nimble` und beendet
