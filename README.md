@@ -30,7 +30,7 @@ Beim ersten Start führt Nimble durch eine kurze Einrichtung: Module wählen, wi
 
 1. [Neueste `Nimble_vX.Y.dmg`](https://github.com/florianstangl/nimble/releases/latest) laden und öffnen.
 2. Nimble auf **Programme** ziehen.
-3. **Beim ersten Start einmalig freischalten** – Nimble ist nicht bei Apple registriert (das kostet 99 € im Jahr):
+3. **Beim ersten Start einmalig freischalten** – Nimble ist nicht bei Apple registriert:
    Nimble öffnen → Meldung „nicht geöffnet“ → **Fertig** → Systemeinstellungen → **Datenschutz & Sicherheit** → ganz unten **Dennoch öffnen** → bestätigen.
    Danach startet Nimble ganz normal.
 4. Notfallweg, falls das nicht klappt – im Terminal:
@@ -48,7 +48,6 @@ Jede Version ist mit dem Zertifikat „Nimble Signatur“ signiert. Nimble insta
 
 - Alles mitnehmen: Einstellungen → **Allgemein** → **Einstellungen sichern …**, auf dem neuen Mac **Einstellungen laden …**.
 - Nur die Pins sichern oder mit anderen teilen: Einstellungen → **Zwischenablage** → **Pins exportieren / importieren …** (der Verlauf ist nie dabei).
-- Wer vorher **Dost** benutzt hat: Docks, Zwischenablage, Pins und Einstellungen übernimmt Nimble beim ersten Start automatisch.
 
 ## Datenschutz
 
