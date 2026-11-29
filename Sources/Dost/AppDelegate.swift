@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var shelf: FileShelf = {
         let shelf = FileShelf(store: store)
         shelf.menuBarAnchor = { [weak self] in self?.statusItem?.button?.window?.frame }   // ohne eigenes Ablage-Symbol
+        shelf.onIndicator = { [weak self] count in self?.showShelfDot(count) }
         return shelf
     }()
     private var welcomeWindow: NSWindow?
@@ -66,6 +67,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
+    }
+
+    /// Orangener Punkt oben rechts am Dost-Symbol, solange Dateien in der Ablage liegen.
+    /// Eigene Ebene über dem Symbol, damit das Symbol selbst einfarbig bleibt (passt sich hell/dunkel an).
+    private func showShelfDot(_ count: Int) {
+        guard let button = statusItem?.button else { return }
+        let id = NSUserInterfaceItemIdentifier("shelfDot")
+        var dot = button.subviews.first { $0.identifier == id }
+        if count > 0, dot == nil {
+            let size: CGFloat = 7
+            let b = button.bounds
+            let y = button.isFlipped ? 2 : b.height - size - 2
+            let v = NSView(frame: NSRect(x: b.width - size - 1, y: y, width: size, height: size))
+            v.identifier = id
+            v.wantsLayer = true
+            v.layer?.cornerRadius = size / 2
+            v.layer?.backgroundColor = NSColor.systemOrange.cgColor
+            v.autoresizingMask = button.isFlipped ? [.minXMargin, .maxYMargin] : [.minXMargin, .minYMargin]
+            button.addSubview(v)
+            dot = v
+        }
+        dot?.isHidden = count == 0
+        button.toolTip = count > 0 ? "Dost · \(count) \(count == 1 ? "Datei" : "Dateien") in der Ablage" : "Dost"
     }
 
     /// Menü nach Modulen gegliedert; Tastenkürzel stehen rechts wie in jedem macOS-Menü.

@@ -57,6 +57,8 @@ final class FileShelf: NSObject, NSDraggingSource {
     private let store: DockStore
     /// Rahmen des Dost-Symbols in der Menüleiste (Bildschirmkoordinaten)
     var menuBarAnchor: (@MainActor () -> NSRect?)?
+    /// Anzahl für den orangenen Punkt am Dost-Symbol (0 = kein Punkt)
+    var onIndicator: (@MainActor (Int) -> Void)?
     /// Eigenes Symbol der Ablage in der Menüleiste (abschaltbar)
     private var statusItem: NSStatusItem?
     private var hotKeySignature = ""
@@ -129,7 +131,7 @@ final class FileShelf: NSObject, NSDraggingSource {
         }
 
         // Eigenes Symbol in der Menüleiste
-        if moduleOn && cfg.statusIcon {
+        if moduleOn && cfg.indicator == .icon {
             if statusItem == nil {
                 let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
                 item.button?.target = self
@@ -138,11 +140,11 @@ final class FileShelf: NSObject, NSDraggingSource {
                 item.button?.imagePosition = .imageLeading
                 statusItem = item
             }
-            updateStatusItem()
         } else if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
         }
+        updateStatusItem()
     }
 
     @objc private func statusItemClicked(_ sender: Any?) {
@@ -156,6 +158,8 @@ final class FileShelf: NSObject, NSDraggingSource {
 
     /// Symbol zeigt, ob etwas in der Ablage liegt (mit Anzahl) und ob sie offen ist
     private func updateStatusItem() {
+        let dot = store.config.modules.clipboard && cfg.indicator == .dot && !urls.isEmpty
+        onIndicator?(dot ? urls.count : 0)
         guard let button = statusItem?.button else { return }
         let symbol = urls.isEmpty ? "tray" : "tray.full"
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Ablage für Dateien")

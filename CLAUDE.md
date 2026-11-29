@@ -62,7 +62,7 @@ nicht wieder in Dost einbauen.
   Aktionen (nur Rechtsklick, für die Auswahl) in `ShelfWork.swift`: ZIP per `ditto`, Bilder per ImageIO, PDF per PDFKit,
   Ergebnisse im Cache-Ordner `Ablage`, zurücknehmbar (`ShelfUndoStep`, löscht nur im Cache-Ordner). Herausziehen nach
   `ShelfConfig.dragOut`: Ordner (Finder/Docks) bekommen bei „Verschieben“ nur `.move`, andere Apps alles
-  (`FileShelf.operationMask`). Eigenes Menüleisten-Symbol und Kürzel (`ShelfConfig.statusIcon`/`hotKey`, Gruppe „shelf“). Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
+  (`FileShelf.operationMask`). Anzeige `ShelfConfig.indicator`: orangener Punkt am Dost-Symbol (`AppDelegate.showShelfDot`), eigenes Menüleisten-Symbol oder nichts; Kürzel `hotKey` (Gruppe „shelf“). Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
 - `FinderCut.swift` – ⌘X/⌘V im Finder (Event-Tap, „Bedienungshilfen“): ⌘X → ⌘C + Vormerken, ⌘V → ⌥⌘V, solange die
   Zwischenablage unverändert ist. Nicht bei Fokus in Textfeldern. Schalter `ClipboardConfig.finderCut`.
 - `DockLinks.swift` – Links als Dock-Einträge (`DockItemKind.link`, Adresse steht in `path`): Symbol zeichnen (`LinkIcon`),

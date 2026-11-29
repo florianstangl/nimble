@@ -114,6 +114,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **⌘X im Finder** (v0.40): ⌘X schneidet markierte Dateien aus (intern ⌘C), ⌘V im Zielordner verschiebt (⌥⌘V „Objekt hierher bewegen“). Nicht beim Umbenennen/in Textfeldern. Abschaltbar, braucht „Bedienungshilfen“. ⚠️ Am echten Mac prüfen.
 - [x] **App-Sprung holt Fenster zurück** (v0.41): minimierte Fenster werden wieder aufgeklappt, ohne offenes Fenster öffnet die App eins (wie ein Klick aufs Dock-Symbol, z. B. Finder nach ×). Der Finder-Schreibtisch zählt nicht als Fenster. ⚠️ Am echten Mac prüfen.
 - [x] **Ablage schneller erreichbar** (v0.42): eigenes Symbol in der Menüleiste (Klick öffnet/schließt, Zahl = Dateien darin, Rechtsklick = Aktionen; abschaltbar) und Kürzel ⌃⌥A (änderbar). Das Menü von Dost zeigt das Kürzel, „Jetzt öffnen“ in den Einstellungen bleibt.
+- [x] **Ablage-Anzeige als Punkt** (v0.43): Standard ist jetzt ein kleiner oranger Punkt am Dost-Symbol, solange Dateien in der Ablage liegen. Wahlweise eigenes Ablage-Symbol oder keine Anzeige.
 
 ## Nächste Schritte
 

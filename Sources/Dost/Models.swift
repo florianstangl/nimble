@@ -493,6 +493,8 @@ struct ShelfConfig: Codable, Equatable {
     enum Position: String, Codable, CaseIterable { case menuBar, mouse }
     /// Was beim Herausziehen in einen Ordner passiert
     enum DragOut: String, Codable, CaseIterable { case move, copy, system }
+    /// Anzeige in der Menüleiste, solange Dateien in der Ablage liegen
+    enum Indicator: String, Codable, CaseIterable { case dot, icon, none }
     var shake: Bool = true                 // Schütteln der Maus beim Ziehen öffnet die Ablage
     var position: Position = .menuBar      // unter dem Menüleistensymbol oder an der Maus
     var removeAfterDrop: Bool = true       // von einer anderen App angenommene Dateien verlassen die Ablage
@@ -500,12 +502,13 @@ struct ShelfConfig: Codable, Equatable {
     var clearOnClose: Bool = false         // Schließen-Taste leert die Ablage
     var dragOut: DragOut = .move           // in Ordner: verschieben (⌥ kopiert), kopieren (⌘ verschiebt) oder wie im Finder
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_A, modifiers: controlKey | optionKey, keyLabel: "A")
-    var statusIcon: Bool = true            // eigenes Symbol in der Menüleiste (Klick öffnet/schließt)
+    var indicator: Indicator = .dot        // orangener Punkt am Dost-Symbol, eigenes Symbol (Klick öffnet/schließt) oder nichts
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case shake, position, removeAfterDrop, closeAfterDrop, clearOnClose, dragOut, hotKey, statusIcon
+        case shake, position, removeAfterDrop, closeAfterDrop, clearOnClose, dragOut, hotKey, indicator
+        case statusIcon   // bis 0.42: eigenes Symbol ja/nein
     }
 
     func encode(to encoder: Encoder) throws {
@@ -517,7 +520,7 @@ struct ShelfConfig: Codable, Equatable {
         try c.encode(clearOnClose, forKey: .clearOnClose)
         try c.encode(dragOut, forKey: .dragOut)
         try c.encode(hotKey, forKey: .hotKey)          // nil bewusst speichern (Kürzel entfernt)
-        try c.encode(statusIcon, forKey: .statusIcon)
+        try c.encode(indicator, forKey: .indicator)
     }
 
     init(from decoder: Decoder) throws {
@@ -530,7 +533,12 @@ struct ShelfConfig: Codable, Equatable {
         clearOnClose = try c.decodeIfPresent(Bool.self, forKey: .clearOnClose) ?? d.clearOnClose
         dragOut = (try? c.decodeIfPresent(DragOut.self, forKey: .dragOut)) ?? d.dragOut
         hotKey = c.contains(.hotKey) ? try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey) : d.hotKey
-        statusIcon = try c.decodeIfPresent(Bool.self, forKey: .statusIcon) ?? d.statusIcon
+        if let i = try? c.decodeIfPresent(Indicator.self, forKey: .indicator) {
+            indicator = i
+        } else {
+            // 0.42 hatte nur „eigenes Symbol“ an/aus: aus bleibt aus, sonst der neue Punkt
+            indicator = (try c.decodeIfPresent(Bool.self, forKey: .statusIcon)) == false ? .none : d.indicator
+        }
     }
 }
 

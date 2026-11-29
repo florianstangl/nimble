@@ -99,8 +99,13 @@ struct ClipboardSettingsView: View {
                 Text("Kürzel zum Öffnen und Schließen")
                 HotKeyRecorder(combo: $store.config.clipboard.shelf.hotKey, controller: controller)
             }
-            Toggle("Eigenes Symbol in der Menüleiste", isOn: $store.config.clipboard.shelf.statusIcon)
-            Text("Klick auf das Ablage-Symbol öffnet oder schließt die Ablage, die Zahl daneben zeigt, wie viele Dateien darin liegen. Rechtsklick zeigt die Aktionen für alle Dateien.")
+            Picker("Anzeige in der Menüleiste", selection: $store.config.clipboard.shelf.indicator) {
+                Text("Orangener Punkt am Dost-Symbol").tag(ShelfConfig.Indicator.dot)
+                Text("Eigenes Ablage-Symbol mit Anzahl").tag(ShelfConfig.Indicator.icon)
+                Text("Keine").tag(ShelfConfig.Indicator.none)
+            }
+            .frame(maxWidth: 420)
+            Text("Der Punkt erscheint, solange Dateien in der Ablage liegen; geöffnet wird sie dann über das Kürzel oder das Dost-Menü. Das eigene Symbol öffnet und schließt die Ablage per Klick, die Zahl zeigt, wie viele Dateien darin liegen, Rechtsklick zeigt die Aktionen.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
