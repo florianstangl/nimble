@@ -499,8 +499,26 @@ struct ShelfConfig: Codable, Equatable {
     var closeAfterDrop: Bool = false       // Ablage schließt, sobald ein Ziel die Dateien annimmt
     var clearOnClose: Bool = false         // Schließen-Taste leert die Ablage
     var dragOut: DragOut = .move           // in Ordner: verschieben (⌥ kopiert), kopieren (⌘ verschiebt) oder wie im Finder
+    var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_A, modifiers: controlKey | optionKey, keyLabel: "A")
+    var statusIcon: Bool = true            // eigenes Symbol in der Menüleiste (Klick öffnet/schließt)
 
     init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case shake, position, removeAfterDrop, closeAfterDrop, clearOnClose, dragOut, hotKey, statusIcon
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(shake, forKey: .shake)
+        try c.encode(position, forKey: .position)
+        try c.encode(removeAfterDrop, forKey: .removeAfterDrop)
+        try c.encode(closeAfterDrop, forKey: .closeAfterDrop)
+        try c.encode(clearOnClose, forKey: .clearOnClose)
+        try c.encode(dragOut, forKey: .dragOut)
+        try c.encode(hotKey, forKey: .hotKey)          // nil bewusst speichern (Kürzel entfernt)
+        try c.encode(statusIcon, forKey: .statusIcon)
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -511,6 +529,8 @@ struct ShelfConfig: Codable, Equatable {
         closeAfterDrop = try c.decodeIfPresent(Bool.self, forKey: .closeAfterDrop) ?? d.closeAfterDrop
         clearOnClose = try c.decodeIfPresent(Bool.self, forKey: .clearOnClose) ?? d.clearOnClose
         dragOut = (try? c.decodeIfPresent(DragOut.self, forKey: .dragOut)) ?? d.dragOut
+        hotKey = c.contains(.hotKey) ? try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey) : d.hotKey
+        statusIcon = try c.decodeIfPresent(Bool.self, forKey: .statusIcon) ?? d.statusIcon
     }
 }
 

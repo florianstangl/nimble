@@ -81,7 +81,7 @@ enum GuideContent {
             id: "ablage", title: "Ablage für Dateien", symbol: "tray.and.arrow.down",
             intro: "Ein Zwischenparkplatz für Dateien: ablegen, in Ruhe den Ordner oder die App wechseln, dann ans Ziel ziehen.",
             points: [
-                ("Öffnen", "Dateien ziehen und dabei die Maus kurz schütteln – oder Menüleiste → „Ablage für Dateien“. Sie erscheint unter dem Menüleistensymbol oder an der Maus (einstellbar)."),
+                ("Öffnen", "Dateien ziehen und dabei die Maus kurz schütteln, das Ablage-Symbol in der Menüleiste anklicken (die Zahl zeigt, wie viele Dateien darin liegen) oder ⌃⌥A drücken (änderbar). Dasselbe schließt sie wieder. Sie erscheint unter dem Symbol oder an der Maus (einstellbar)."),
                 ("Herausziehen", "Den Stapel oben ziehen = alle Dateien, eine Zeile ziehen = diese (oder alle markierten). In Ordner wird standardmäßig verschoben, mit ⌥ beim Loslassen kopiert. Umstellen: Rechtsklick in der Ablage oder Einstellungen → Zwischenablage. Mail, Browser und andere Apps bekommen die Datei wie gewohnt."),
                 ("Markieren", "Klick auf eine Zeile markiert sie, ⌘-Klick nimmt weitere dazu, ⇧-Klick einen Bereich. Markierte Dateien zieht man gemeinsam, und der Rechtsklick gilt für alle markierten – z. B. „Als ZIP packen“ macht daraus ein einziges ZIP."),
                 ("Entfernen", "× am Stapel nimmt die Datei (oder alle) aus der Ablage, × an einer Zeile nur diese. Die Dateien selbst bleiben, wo sie sind."),

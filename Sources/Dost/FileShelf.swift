@@ -57,6 +57,9 @@ final class FileShelf: NSObject, NSDraggingSource {
     private let store: DockStore
     /// Rahmen des Dost-Symbols in der Menüleiste (Bildschirmkoordinaten)
     var menuBarAnchor: (@MainActor () -> NSRect?)?
+    /// Eigenes Symbol der Ablage in der Menüleiste (abschaltbar)
+    private var statusItem: NSStatusItem?
+    private var hotKeySignature = ""
 
     private var monitor: Any?
     private(set) var panel: NSPanel?
@@ -110,6 +113,57 @@ final class FileShelf: NSObject, NSDraggingSource {
             monitor = nil
         }
         if !moduleOn { hide(clear: true) }
+
+        // Tastenkürzel: öffnen/schließen
+        let combo = moduleOn ? cfg.hotKey : nil
+        let sig = combo.map(\.signature) ?? "none"
+        if sig != hotKeySignature {
+            hotKeySignature = sig
+            if let combo {
+                HotKeyManager.shared.set(group: "shelf", bindings: [
+                    .init(combo: combo) { [weak self] in self?.toggle() }
+                ])
+            } else {
+                HotKeyManager.shared.clear(group: "shelf")
+            }
+        }
+
+        // Eigenes Symbol in der Menüleiste
+        if moduleOn && cfg.statusIcon {
+            if statusItem == nil {
+                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+                item.button?.target = self
+                item.button?.action = #selector(statusItemClicked(_:))
+                item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+                item.button?.imagePosition = .imageLeading
+                statusItem = item
+            }
+            updateStatusItem()
+        } else if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+        }
+    }
+
+    @objc private func statusItemClicked(_ sender: Any?) {
+        // Rechtsklick: Aktionen für alle Dateien, sonst öffnen/schließen
+        if NSApp.currentEvent?.type == .rightMouseUp, !urls.isEmpty, let button = statusItem?.button {
+            actionsMenu(for: urls).popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            return
+        }
+        toggle()
+    }
+
+    /// Symbol zeigt, ob etwas in der Ablage liegt (mit Anzahl) und ob sie offen ist
+    private func updateStatusItem() {
+        guard let button = statusItem?.button else { return }
+        let symbol = urls.isEmpty ? "tray" : "tray.full"
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Ablage für Dateien")
+        button.title = urls.isEmpty ? "" : "\(urls.count)"
+        button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        let key = cfg.hotKey.map { " (\($0.display))" } ?? ""
+        button.toolTip = (urls.isEmpty ? "Ablage für Dateien" : "Ablage für Dateien · \(urls.count)") + key
+        button.highlight(isVisible)
     }
 
     private func mouse(up: Bool) {
@@ -160,12 +214,14 @@ final class FileShelf: NSObject, NSDraggingSource {
             shownByShake = false
         }
         panel.orderFrontRegardless()
+        updateStatusItem()
     }
 
     private func place(_ panel: NSPanel) {
         let size = panel.frame.size
         var origin: NSPoint
-        if cfg.position == .menuBar, let anchor = menuBarAnchor?(), anchor.width > 0 {
+        let ownIcon = statusItem?.button?.window?.frame
+        if cfg.position == .menuBar, let anchor = ownIcon ?? menuBarAnchor?(), anchor.width > 0 {
             origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.minY - 6 - size.height)
         } else {
             let m = NSEvent.mouseLocation
@@ -183,6 +239,7 @@ final class FileShelf: NSObject, NSDraggingSource {
         if clear { urls = []; selection = []; undoSteps = [] }
         shownByShake = false
         panel?.orderOut(nil)
+        updateStatusItem()
     }
 
     // MARK: Inhalt
@@ -381,6 +438,7 @@ final class FileShelf: NSObject, NSDraggingSource {
     }
 
     fileprivate func rebuild() {
+        updateStatusItem()   // auch wenn das Fenster noch nie offen war
         guard let panel, let stack else { return }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let inner = Self.width - 20

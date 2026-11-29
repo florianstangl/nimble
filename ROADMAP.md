@@ -113,6 +113,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Ablage: markieren, verschieben, rückgängig** (v0.40): Klick/⌘-Klick/⇧-Klick markiert, markierte Dateien zieht man gemeinsam, Rechtsklick gilt für die Auswahl (mehrere → ein ZIP). Herausziehen in Ordner (Finder, Schreibtisch, Docks) verschiebt standardmäßig (⌥ kopiert), umstellbar auf Kopieren oder „Wie im Finder“; andere Apps bekommen die Datei wie gewohnt. ↶ oben nimmt Packen/Umwandeln/Bearbeiten zurück (mehrere Schritte). „Teilen“ und ⋯ aus der Ablage entfernt, alles über Rechtsklick. ⚠️ Verschieben in den Finder am echten Mac prüfen.
 - [x] **⌘X im Finder** (v0.40): ⌘X schneidet markierte Dateien aus (intern ⌘C), ⌘V im Zielordner verschiebt (⌥⌘V „Objekt hierher bewegen“). Nicht beim Umbenennen/in Textfeldern. Abschaltbar, braucht „Bedienungshilfen“. ⚠️ Am echten Mac prüfen.
 - [x] **App-Sprung holt Fenster zurück** (v0.41): minimierte Fenster werden wieder aufgeklappt, ohne offenes Fenster öffnet die App eins (wie ein Klick aufs Dock-Symbol, z. B. Finder nach ×). Der Finder-Schreibtisch zählt nicht als Fenster. ⚠️ Am echten Mac prüfen.
+- [x] **Ablage schneller erreichbar** (v0.42): eigenes Symbol in der Menüleiste (Klick öffnet/schließt, Zahl = Dateien darin, Rechtsklick = Aktionen; abschaltbar) und Kürzel ⌃⌥A (änderbar). Das Menü von Dost zeigt das Kürzel, „Jetzt öffnen“ in den Einstellungen bleibt.
 
 ## Nächste Schritte
 

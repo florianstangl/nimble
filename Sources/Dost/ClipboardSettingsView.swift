@@ -95,6 +95,15 @@ struct ClipboardSettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Text("Ablage für Dateien").font(.headline).padding(.top, 6)
+            HStack {
+                Text("Kürzel zum Öffnen und Schließen")
+                HotKeyRecorder(combo: $store.config.clipboard.shelf.hotKey, controller: controller)
+            }
+            Toggle("Eigenes Symbol in der Menüleiste", isOn: $store.config.clipboard.shelf.statusIcon)
+            Text("Klick auf das Ablage-Symbol öffnet oder schließt die Ablage, die Zahl daneben zeigt, wie viele Dateien darin liegen. Rechtsklick zeigt die Aktionen für alle Dateien.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Toggle("Durch Schütteln der Maus beim Ziehen öffnen", isOn: $store.config.clipboard.shelf.shake)
             Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen. Öffnen geht auch über das Dost-Menü.\n\nKlick auf eine Zeile markiert sie (⌘-Klick weitere, ⇧-Klick einen Bereich); markierte Dateien zieht man gemeinsam. Rechtsklick: Vorschau, als ZIP packen oder entpacken (mehrere Dateien ergeben ein ZIP), Bilder bearbeiten, umwandeln (JPEG, PNG, HEIC), verkleinern, Ortsdaten entfernen, Text erkennen, zu einem PDF zusammenfügen. Das Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert. Der Pfeil ↶ oben nimmt den letzten Schritt zurück.")
                 .font(.caption)

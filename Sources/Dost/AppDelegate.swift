@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var clipboard = ClipboardController(dockStore: store)
     private lazy var shelf: FileShelf = {
         let shelf = FileShelf(store: store)
-        shelf.menuBarAnchor = { [weak self] in self?.statusItem?.button?.window?.frame }
+        shelf.menuBarAnchor = { [weak self] in self?.statusItem?.button?.window?.frame }   // ohne eigenes Ablage-Symbol
         return shelf
     }()
     private var welcomeWindow: NSWindow?
@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = item("Bildschirmfoto aufnehmen", #selector(takeScreenshot(_:)), combo: store.config.clipboard.screenshot.hotKey)
             let count = shelf.urls.count
             _ = item(count > 0 ? "Ablage für Dateien (\(count))" : "Ablage für Dateien", #selector(toggleShelf(_:)),
-                     state: shelf.isVisible)
+                     combo: store.config.clipboard.shelf.hotKey, state: shelf.isVisible)
         }
         if mods.system {
             menu.addItem(.sectionHeader(title: "Systemwerte"))
