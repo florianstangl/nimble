@@ -20,49 +20,86 @@ enum AppJumper {
         if app.isHidden { app.unhide() }
 
         guard AXIsProcessTrusted() else {
-            // Ohne „Bedienungshilfen“ kennt Dost die Fenster nicht – dann nur nach vorn holen
-            app.activate()
+            // Ohne „Bedienungshilfen“ kennt Dost die Fenster nicht – wie ein Klick aufs Dock-Symbol
+            reopen(app)
             return
         }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         let window = bestWindow(of: axApp)
-        if let window {
-            AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+        guard let window else {
+            // Kein Fenster offen (z. B. Finder nach ×): wie ein Klick aufs Dock-Symbol – die App öffnet eins
+            reopen(app)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                MainActor.assumeIsolated {
+                    if let w = bestWindow(of: axApp), let f = frame(of: w) { warp(to: f) }
+                }
+            }
+            return
         }
+        // minimiertes Fenster zurückholen, dann nach vorn
+        AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         // nach vorn holen: über die Bedienungshilfen (zuverlässig, auch wenn Dost selbst nicht aktiv ist)
         AXUIElementSetAttributeValue(axApp, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         app.activate()
 
-        if let window, let frame = frame(of: window) {
-            let center = CGPoint(x: frame.midX, y: frame.midY)
+        if let frame = frame(of: window) {
             // kurz warten, bis macOS die App vorn hat – sonst springt der Zeiger, bevor sie bereit ist
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                CGWarpMouseCursorPosition(center)
-                CGAssociateMouseAndMouseCursorPosition(1)
+                MainActor.assumeIsolated { warp(to: frame) }
             }
         }
     }
 
-    /// Fenster, mit dem man zuletzt gearbeitet hat: fokussiert, sonst Hauptfenster, sonst das erste sichtbare
-    private static func bestWindow(of app: AXUIElement) -> AXUIElement? {
+    private static func warp(to frame: CGRect) {
+        CGWarpMouseCursorPosition(CGPoint(x: frame.midX, y: frame.midY))
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
+    /// App „neu öffnen“ wie beim Klick aufs Dock-Symbol: holt sie nach vorn und öffnet ein Fenster,
+    /// falls keins da ist (bzw. holt ein minimiertes zurück)
+    private static func reopen(_ app: NSRunningApplication) {
+        guard let url = app.bundleURL else { app.activate(); return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
+    }
+
+    /// Fenster, mit dem man zuletzt gearbeitet hat: fokussiert, sonst Hauptfenster, sonst das erste sichtbare,
+    /// sonst ein minimiertes. Nur echte Fenster – der Schreibtisch des Finders zählt nicht.
+    static func bestWindow(of app: AXUIElement) -> AXUIElement? {
         for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
             var value: CFTypeRef?
             if AXUIElementCopyAttributeValue(app, attribute as CFString, &value) == .success,
                let value, CFGetTypeID(value) == AXUIElementGetTypeID() {
                 let window = value as! AXUIElement
-                if frame(of: window) != nil { return window }
+                if isRealWindow(window), !isMinimized(window), frame(of: window) != nil { return window }
             }
         }
         var list: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &list) == .success,
-              let windows = list as? [AXUIElement] else { return nil }
-        let visible = windows.filter { w in
-            var minimized: CFTypeRef?
-            AXUIElementCopyAttributeValue(w, kAXMinimizedAttribute as CFString, &minimized)
-            return (minimized as? Bool) != true && frame(of: w) != nil
-        }
-        return visible.first ?? windows.first
+              let windows = (list as? [AXUIElement])?.filter(isRealWindow) else { return nil }
+        let visible = windows.filter { !isMinimized($0) && frame(of: $0) != nil }
+        return visible.first ?? windows.first { isMinimized($0) }
+    }
+
+    private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        return value as? String
+    }
+
+    /// Normales Fenster oder Dialog – nicht Schreibtisch, Paletten oder sonstige Flächen
+    private static func isRealWindow(_ element: AXUIElement) -> Bool {
+        guard string(element, kAXRoleAttribute) == kAXWindowRole else { return false }
+        let subrole = string(element, kAXSubroleAttribute)
+        return subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole
+    }
+
+    private static func isMinimized(_ window: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &value)
+        return (value as? Bool) == true
     }
 
     /// Fensterrahmen in globalen Koordinaten (Ursprung oben links, wie CGWarpMouseCursorPosition)
