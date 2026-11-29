@@ -44,3 +44,7 @@ Nimble ersetzt sich selbst und startet neu. Docks, Textbausteine und
 Einstellungen bleiben erhalten.
 (Startest du Nimble direkt aus einer neuen DMG, bietet es ebenfalls das Update an.
 macOS kann dann aber noch einmal nach „Dennoch öffnen“ fragen.)
+
+KONTAKT
+Fragen, Ideen oder Fehler: kontakt.leben-offroad.de/kontakt.php
+© 2026 Florian Stangl · leben-offroad.de · MIT-Lizenz

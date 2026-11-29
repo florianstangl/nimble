@@ -164,6 +164,7 @@ struct GuideView: View {
                     ForEach(GuideContent.sections) { section in
                         sectionView(section).id(section.id)
                     }
+                    about
                 }
                 .padding(24)
                 .frame(maxWidth: 760, alignment: .leading)
@@ -172,6 +173,21 @@ struct GuideView: View {
             .onAppear { jump(proxy) }
             .onChange(of: sel.guideSection) { _, _ in jump(proxy) }
         }
+    }
+
+    /// Copyright und Kontakt am Ende der Anleitung
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("© \(String(Updater.copyrightYear)) Florian Stangl · Nimble ist kostenlos und quelloffen (MIT-Lizenz).")
+            HStack(spacing: 14) {
+                Link("Kontaktformular", destination: Updater.contactForm)
+                Link("leben-offroad.de", destination: Updater.website)
+                Link("Nimble auf GitHub", destination: URL(string: "https://github.com/\(UpdateCheck.repo)")!)
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
     }
 
     private func jump(_ proxy: ScrollViewProxy) {

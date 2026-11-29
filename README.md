@@ -97,6 +97,10 @@ Offizielle Versionen baut GitHub Actions bei jedem Push auf `main` und hängt di
 
 ## Lizenz
 
-[MIT](LICENSE) – frei nutzbar, auch zum Verändern und Weitergeben, solange der Copyright-Hinweis erhalten bleibt.
+Copyright © 2026 Florian Stangl. Veröffentlicht unter der [MIT-Lizenz](LICENSE) – frei nutzbar, auch zum Verändern und Weitergeben, solange der Copyright-Hinweis erhalten bleibt.
 
-Von Florian Stangl · [leben-offroad.de](https://leben-offroad.de)
+## Kontakt
+
+Fragen, Ideen oder einen Fehler gefunden? Schreib mir über das [Kontaktformular](https://kontakt.leben-offroad.de/kontakt.php) oder eröffne ein [Issue](https://github.com/florianstangl/nimble/issues).
+
+© 2026 Florian Stangl · [leben-offroad.de](https://leben-offroad.de)

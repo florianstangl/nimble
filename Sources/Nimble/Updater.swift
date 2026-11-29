@@ -13,8 +13,12 @@ enum Updater {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
     }
     static var versionLine: String {
-        "Nimble – Dock your stuff · Version \(currentVersion) · kostenlos, quelloffen (MIT)"
+        "Nimble \(currentVersion) – Dock your stuff · © \(String(copyrightYear)) Florian Stangl · MIT-Lizenz"
     }
+    /// Jahr immer aktuell (Footer-Regel der Vibecoding-Projekte)
+    static var copyrightYear: Int { Calendar.current.component(.year, from: Date()) }
+    static let contactForm = URL(string: "https://kontakt.leben-offroad.de/kontakt.php")!
+    static let website = URL(string: "https://leben-offroad.de")!
 
     /// Nur Apps mit dem Zertifikat „Nimble Signatur“ werden installiert. Der Hash gehört zu diesem
     /// selbst ausgestellten Zertifikat (Secrets der GitHub Actions). Wird das Zertifikat je ersetzt,
