@@ -48,8 +48,8 @@ struct ShakeDetector {
 
 /// Ablage für Dateien: Wer Dateien zieht und dabei die Maus schüttelt, bekommt eine kleine Ablage
 /// (unter dem Menüleistensymbol oder an der Maus). Dort parken die Dateien, bis man sie woanders hinzieht.
-/// Die Ablage merkt sich nur, wo die Dateien liegen – kopiert wird nichts. Ob das Ziel verschiebt oder
-/// kopiert, entscheidet wie immer der Finder (gleiches Laufwerk: verschieben, ⌥: kopieren).
+/// Die Ablage merkt sich nur, wo die Dateien liegen – kopiert wird nichts. Beim Herausziehen in einen Ordner
+/// wird nach Einstellung verschoben (⌥ kopiert) oder kopiert (⌘ verschiebt), oder der Finder entscheidet.
 @MainActor
 final class FileShelf: NSObject, NSDraggingSource {
     static let width: CGFloat = 240
@@ -75,6 +75,11 @@ final class FileShelf: NSObject, NSDraggingSource {
     private var noticeTask: Task<Void, Never>?
     private var previewWindow: ShelfPreviewWindow?
     private var cleanedWorkFolder = false
+    /// Markierte Dateien (Pfade) und der Ausgangspunkt für ⇧-Klick
+    private(set) var selection = Set<String>()
+    private var selectionAnchor: String?
+    /// Arbeitsschritte, die sich zurücknehmen lassen (neueste zuletzt)
+    private(set) var undoSteps: [ShelfUndoStep] = []
 
     private var cfg: ShelfConfig { store.config.clipboard.shelf }
 
@@ -175,7 +180,7 @@ final class FileShelf: NSObject, NSDraggingSource {
     }
 
     func hide(clear: Bool) {
-        if clear { urls = [] }
+        if clear { urls = []; selection = []; undoSteps = [] }
         shownByShake = false
         panel?.orderOut(nil)
     }
@@ -214,8 +219,48 @@ final class FileShelf: NSObject, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        // Auch innerhalb von Dost (Ordnersymbole in Docks); die Ablage selbst lehnt eigene Dateien ab
-        [.copy, .move, .generic, .link]
+        Self.operationMask(mode: cfg.dragOut, flags: NSEvent.modifierFlags,
+                           targetIsFolder: context == .withinApplication || Self.finderUnderMouse())
+    }
+
+    /// Welche Arten das Ziel wählen darf. Ordner im Finder und in Docks bekommen bei „Verschieben“ nur `.move`,
+    /// andere Apps (Mail, Browser …) alles – sonst nähmen sie die Datei gar nicht an. Die Ablage lehnt eigene Dateien ab.
+    nonisolated static func operationMask(mode: ShelfConfig.DragOut, flags: NSEvent.ModifierFlags, targetIsFolder: Bool) -> NSDragOperation {
+        let all: NSDragOperation = [.copy, .move, .generic, .link]
+        switch mode {
+        case .system:
+            return all
+        case .move:
+            if flags.contains(.option) { return [.copy] }
+            return targetIsFolder ? [.move] : all
+        case .copy:
+            if flags.contains(.command) { return [.move] }
+            return [.copy, .generic]
+        }
+    }
+
+    /// Liegt unter der Maus ein Fenster des Finders (auch der Schreibtisch)? Fenster von Dost zählen nicht.
+    static func finderUnderMouse() -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+              let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+        else { return false }
+        // Bildschirmkoordinaten von CGWindowList: Ursprung oben links
+        let m = NSEvent.mouseLocation
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let point = CGPoint(x: m.x, y: top - m.y)
+        let own = ProcessInfo.processInfo.processIdentifier
+        for info in list {
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != own,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let b = info[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: b as CFDictionary), rect.contains(point)
+            else { continue }
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            if layer != 0 && pid != finder.processIdentifier { continue }   // Menüleiste, Overlays …
+            return pid == finder.processIdentifier
+        }
+        // Nichts gefunden: Schreibtisch (gehört dem Finder)
+        return true
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
@@ -229,6 +274,62 @@ final class FileShelf: NSObject, NSDraggingSource {
         let moved = done.filter { !FileManager.default.fileExists(atPath: $0.path) }
         if cfg.removeAfterDrop { remove(done) } else if !moved.isEmpty { remove(moved) }
         if cfg.closeAfterDrop { hide(clear: cfg.clearOnClose) }
+    }
+
+    // MARK: Auswahl
+
+    func click(_ url: URL, flags: NSEvent.ModifierFlags) {
+        let key = url.standardizedFileURL.path
+        let paths = urls.map { $0.standardizedFileURL.path }
+        if flags.contains(.shift), let anchor = selectionAnchor,
+           let a = paths.firstIndex(of: anchor), let b = paths.firstIndex(of: key) {
+            selection = Set(paths[min(a, b)...max(a, b)])
+        } else if flags.contains(.command) {
+            if selection.contains(key) { selection.remove(key) } else { selection.insert(key) }
+            selectionAnchor = key
+        } else {
+            selection = selection == [key] ? [] : [key]
+            selectionAnchor = key
+        }
+        rebuild()
+    }
+
+    func selectAll() {
+        selection = Set(urls.map { $0.standardizedFileURL.path })
+        rebuild()
+    }
+
+    func clearSelection() {
+        guard !selection.isEmpty else { return }
+        selection = []
+        rebuild()
+    }
+
+    var selectedURLs: [URL] { urls.filter { selection.contains($0.standardizedFileURL.path) } }
+
+    /// Was eine Zeile zieht oder ihr Rechtsklick meint: die Auswahl, wenn die Zeile dazugehört, sonst nur sie
+    func targets(for url: URL) -> [URL] {
+        // Nichts umbauen: Ziehen und Menü starten gerade an dieser Zeile
+        selection.contains(url.standardizedFileURL.path) ? selectedURLs : [url]
+    }
+
+    // MARK: Rückgängig
+
+    func undo() {
+        guard busy == nil, let step = undoSteps.popLast() else { return }
+        let back = step.sources.filter { FileManager.default.fileExists(atPath: $0.path) }
+        replace(step.results, with: back, recordAs: nil)
+        // Ergebnisse aus dem Arbeitsordner wegräumen (nur dort – nie etwas anderes löschen)
+        let root = ShelfWork.root.standardizedFileURL.path + "/"
+        for result in step.results {
+            let path = result.standardizedFileURL.path
+            guard path.hasPrefix(root) else { continue }
+            let job = String(path.dropFirst(root.count)).split(separator: "/").first.map(String.init) ?? ""
+            guard !job.isEmpty else { continue }
+            try? FileManager.default.removeItem(at: ShelfWork.root.appendingPathComponent(job, isDirectory: true))
+        }
+        if !urls.isEmpty || !back.isEmpty { show(byShake: false) }
+        showNotice("Rückgängig: \(step.title)")
     }
 
     fileprivate func received(_ new: [URL]) {
@@ -255,6 +356,11 @@ final class FileShelf: NSObject, NSDraggingSource {
         drop.autoresizingMask = [.width, .height]
         drop.onDrop = { [weak self] urls in self?.received(urls) }
         drop.isOwnDrag = { [weak self] info in (info.draggingSource as AnyObject?) === self }
+        // Rechtsklick auf Kopfzeile oder freie Fläche: Auswahl, sonst alle Dateien
+        drop.onMenu = { [weak self] in
+            guard let self else { return nil }
+            return self.actionsMenu(for: self.selection.isEmpty ? self.urls : self.selectedURLs)
+        }
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -286,7 +392,15 @@ final class FileShelf: NSObject, NSDraggingSource {
         } else if let notice {
             titleText = notice
         } else {
-            titleText = urls.isEmpty ? "Ablage" : (urls.count == 1 ? "Ablage · 1 Datei" : "Ablage · \(urls.count) Dateien")
+            let known = Set(urls.map { $0.standardizedFileURL.path })
+            selection.formIntersection(known)
+            if urls.isEmpty {
+                titleText = "Ablage"
+            } else if selection.count > 0 && urls.count > 1 {
+                titleText = "\(selection.count) von \(urls.count) ausgewählt"
+            } else {
+                titleText = urls.count == 1 ? "Ablage · 1 Datei" : "Ablage · \(urls.count) Dateien"
+            }
         }
         let title = Self.label(titleText, size: 11, weight: .semibold,
                                color: busy != nil ? .controlAccentColor : (notice != nil ? .systemOrange : .secondaryLabelColor))
@@ -297,13 +411,10 @@ final class FileShelf: NSObject, NSDraggingSource {
             self.hide(clear: self.cfg.clearOnClose)
         }
         var headerViews: [NSView] = [title, NSView()]
-        if !urls.isEmpty {
-            let more = ShelfButton(symbol: "ellipsis.circle", help: "Aktionen für alle Dateien") { }
-            more.onPress = { [weak self, weak more] in
-                guard let self, let more else { return }
-                self.actionsMenu(for: self.urls).popUp(positioning: nil, at: NSPoint(x: 0, y: more.bounds.height + 4), in: more)
-            }
-            headerViews.append(more)
+        if let step = undoSteps.last, busy == nil {
+            let undo = ShelfButton(symbol: "arrow.uturn.backward", help: "Rückgängig: \(step.title)") { [weak self] in self?.undo() }
+            undo.contentTintColor = .secondaryLabelColor
+            headerViews.append(undo)
         }
         headerViews.append(close)
         let header = NSStackView(views: headerViews)
@@ -317,7 +428,7 @@ final class FileShelf: NSObject, NSDraggingSource {
             hint.heightAnchor.constraint(equalToConstant: 76).isActive = true
             stack.addArrangedSubview(hint)
         } else {
-            let pile = ShelfPileView(urls: urls, width: inner) { [weak self] in
+            let pile = ShelfPileView(urls: urls, width: inner, hint: dragHint) { [weak self] in
                 guard let self else { return }
                 self.remove(self.urls)
             }
@@ -329,19 +440,25 @@ final class FileShelf: NSObject, NSDraggingSource {
                 guard let self else { return nil }
                 return self.actionsMenu(for: self.urls)
             }
+            pile.onClick = { [weak self] _ in self?.clearSelection() }
             stack.addArrangedSubview(pile)
             if urls.count > 1 {
-                for url in urls.prefix(8) {
-                    let row = ShelfRowView(url: url, width: inner) { [weak self] in self?.remove([url]) }
+                for url in urls.prefix(Self.maxRows) {
+                    let selected = selection.contains(url.standardizedFileURL.path)
+                    let row = ShelfRowView(url: url, width: inner, selected: selected) { [weak self] in self?.remove([url]) }
                     row.onDrag = { [weak self, weak row] event in
                         guard let self, let row else { return }
-                        self.beginDrag([url], from: row, event: event)
+                        self.beginDrag(self.targets(for: url), from: row, event: event)
                     }
-                    row.onMenu = { [weak self] in self?.actionsMenu(for: [url]) }
+                    row.onMenu = { [weak self] in
+                        guard let self else { return nil }
+                        return self.actionsMenu(for: self.targets(for: url))
+                    }
+                    row.onClick = { [weak self] flags in self?.click(url, flags: flags) }
                     stack.addArrangedSubview(row)
                 }
-                if urls.count > 8 {
-                    stack.addArrangedSubview(Self.label("+ \(urls.count - 8) weitere", size: 11, weight: .regular,
+                if urls.count > Self.maxRows {
+                    stack.addArrangedSubview(Self.label("+ \(urls.count - Self.maxRows) weitere", size: 11, weight: .regular,
                                                         color: .tertiaryLabelColor))
                 }
             }
@@ -350,6 +467,17 @@ final class FileShelf: NSObject, NSDraggingSource {
         let h = ceil(stack.fittingSize.height)
         let top = panel.frame.maxY
         panel.setFrame(NSRect(x: panel.frame.minX, y: top - h, width: Self.width, height: h), display: true)
+    }
+
+    static let maxRows = 12
+
+    /// Untertitel am Stapel: was beim Herausziehen passiert
+    private var dragHint: String {
+        switch cfg.dragOut {
+        case .move: return "Verschiebt · ⌥ kopiert"
+        case .copy: return "Kopiert · ⌘ verschiebt"
+        case .system: return "Zum Ziel ziehen"
+        }
     }
 
     static func label(_ text: String, size: CGFloat, weight: NSFont.Weight, color: NSColor) -> NSTextField {
@@ -532,6 +660,8 @@ final class ShelfPreviewWindow: NSPanel {
 /// Hintergrund der Ablage, nimmt Dateien an
 final class ShelfDropView: NSVisualEffectView {
     var onDrop: (@MainActor ([URL]) -> Void)?
+    var onMenu: (@MainActor () -> NSMenu?)?
+    override func menu(for event: NSEvent) -> NSMenu? { onMenu?() }
     var isOwnDrag: (@MainActor (NSDraggingInfo) -> Bool)?
     private var highlighted = false { didSet { updateBorder() } }
 
@@ -594,13 +724,18 @@ final class ShelfDropView: NSVisualEffectView {
 class ShelfDragView: NSView {
     var onDrag: (@MainActor (NSEvent) -> Void)?
     var onMenu: (@MainActor () -> NSMenu?)?
+    var onClick: (@MainActor (NSEvent.ModifierFlags) -> Void)?
 
     override func menu(for event: NSEvent) -> NSMenu? { onMenu?() }
     private var downPoint: NSPoint?
 
     override var mouseDownCanMoveWindow: Bool { false }
     override func mouseDown(with event: NSEvent) { downPoint = event.locationInWindow }
-    override func mouseUp(with event: NSEvent) { downPoint = nil }
+    override func mouseUp(with event: NSEvent) {
+        guard downPoint != nil else { return }
+        downPoint = nil
+        onClick?(event.modifierFlags)
+    }
     override func mouseDragged(with event: NSEvent) {
         guard let a = downPoint else { return }
         let b = event.locationInWindow
@@ -613,7 +748,7 @@ class ShelfDragView: NSView {
 
 /// Stapel mit bis zu drei Symbolen – zieht alle Dateien auf einmal
 final class ShelfPileView: ShelfDragView {
-    init(urls: [URL], width: CGFloat, onRemove: @escaping @MainActor () -> Void) {
+    init(urls: [URL], width: CGFloat, hint: String, onRemove: @escaping @MainActor () -> Void) {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 60))
         translatesAutoresizingMaskIntoConstraints = false
         widthAnchor.constraint(equalToConstant: width).isActive = true
@@ -624,18 +759,18 @@ final class ShelfPileView: ShelfDragView {
 
         let shown = Array(urls.prefix(3))
         for (i, url) in shown.enumerated().reversed() {
-            let iv = NSImageView(frame: NSRect(x: 8 + CGFloat(i) * 10, y: 8 - CGFloat(i) * 1.5, width: 44, height: 44))
+            let iv = NSImageView(frame: NSRect(x: 8 + CGFloat(i) * 6, y: 8 - CGFloat(i) * 1.5, width: 44, height: 44))
             iv.image = NSWorkspace.shared.icon(forFile: url.path)
             iv.imageScaling = .scaleProportionallyUpOrDown
             addSubview(iv)
         }
-        let textX = 8 + CGFloat(shown.count - 1) * 10 + 52
+        let textX = 8 + CGFloat(shown.count - 1) * 6 + 50
         let name = urls.count == 1 ? FileManager.default.displayName(atPath: urls[0].path) : "Alle \(urls.count) Dateien"
         let title = FileShelf.label(name, size: 12.5, weight: .medium, color: .labelColor)
         title.frame = NSRect(x: textX, y: 31, width: width - textX - 30, height: 17)
         addSubview(title)
-        let sub = FileShelf.label("Zum Ziel ziehen", size: 11, weight: .regular, color: .secondaryLabelColor)
-        sub.frame = NSRect(x: textX, y: 13, width: width - textX - 30, height: 15)
+        let sub = FileShelf.label(hint, size: 10.5, weight: .regular, color: .secondaryLabelColor)
+        sub.frame = NSRect(x: textX, y: 13, width: width - textX - 25, height: 15)
         addSubview(sub)
         // Entfernen: bei einer Datei genau diese, sonst alle (die Dateien selbst bleiben, wo sie sind)
         let help = urls.count == 1 ? "Aus der Ablage nehmen (Datei bleibt, wo sie ist)"
@@ -649,11 +784,14 @@ final class ShelfPileView: ShelfDragView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-/// Eine Datei: Symbol, Name, Entfernen
+/// Eine Datei: Symbol, Name, Entfernen. Klick markiert (⌘ einzeln dazu, ⇧ Bereich).
 final class ShelfRowView: ShelfDragView {
-    init(url: URL, width: CGFloat, onRemove: @escaping @MainActor () -> Void) {
+    init(url: URL, width: CGFloat, selected: Bool, onRemove: @escaping @MainActor () -> Void) {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 22))
         translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.backgroundColor = selected ? NSColor.controlAccentColor.withAlphaComponent(0.28).cgColor : nil
         widthAnchor.constraint(equalToConstant: width).isActive = true
         heightAnchor.constraint(equalToConstant: 22).isActive = true
         let iv = NSImageView(frame: NSRect(x: 4, y: 3, width: 16, height: 16))
@@ -719,44 +857,7 @@ final class ShelfButton: NSButton {
     @objc private func fire() { handler?() }
 }
 
-// MARK: - Teilen
-
-/// Untermenü „Teilen“ mit den Diensten von macOS (AirDrop, Mail, Nachrichten …).
-/// Der Standard-Menüpunkt von `NSSharingServicePicker` bleibt in Menüs aus schwebenden Fenstern leer –
-/// darum die Dienste selbst auflisten.
-@MainActor
-enum ShareMenu {
-    static func item(for items: [URL]) -> NSMenuItem {
-        let parent = NSMenuItem(title: "Teilen", action: nil, keyEquivalent: "")
-        parent.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
-        let sub = NSMenu()
-        sub.autoenablesItems = false
-        for service in services(for: items) {
-            let entry = ShelfMenuItem(service.title) {
-                NSApp.activate(ignoringOtherApps: true)
-                service.perform(withItems: items)
-            }
-            entry.image = service.image
-            sub.addItem(entry)
-        }
-        if sub.items.isEmpty { sub.addItem(ShelfMenuItem("Kein Dienst verfügbar", enabled: false) {}) }
-        parent.submenu = sub
-        return parent
-    }
-
-    /// Als Menü direkt unter einem Knopf zeigen
-    static func popUp(for items: [URL], below view: NSView) {
-        guard let sub = item(for: items).submenu else { return }
-        sub.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
-    }
-
-    // Die Liste der Dienste gibt es nur noch über diese (als veraltet markierte, aber funktionierende) Abfrage.
-    private static func services(for items: [URL]) -> [NSSharingService] {
-        NSSharingService.sharingServices(forItems: items)
-    }
-}
-
-// MARK: - Aktionen (Rechtsklick und „⋯“)
+// MARK: - Aktionen (Rechtsklick)
 
 /// Menüpunkt mit eigener Aktion
 final class ShelfMenuItem: NSMenuItem {
@@ -785,7 +886,6 @@ extension FileShelf {
 
         // Ansehen und weitergeben
         menu.addItem(ShelfMenuItem("Schnellansicht", symbol: "eye") { [weak self] in self?.quickLook(targets) })
-        menu.addItem(ShareMenu.item(for: targets))
         menu.addItem(ShelfMenuItem("Im Finder zeigen", symbol: "folder") {
             NSWorkspace.shared.activateFileViewerSelecting(targets)
         })
@@ -799,11 +899,11 @@ extension FileShelf {
         // Packen
         if targets.allSatisfy(ShelfWork.isZip) {
             menu.addItem(ShelfMenuItem("Entpacken", symbol: "arrow.up.bin") { [weak self] in
-                self?.runJob("wird entpackt …", sources: targets) { try ShelfWork.unzip(targets) }
+                self?.runJob("wird entpackt …", undo: "Entpacken", sources: targets) { try ShelfWork.unzip(targets) }
             })
         } else {
             menu.addItem(ShelfMenuItem(many ? "Als ZIP packen (\(targets.count))" : "Als ZIP packen", symbol: "archivebox") { [weak self] in
-                self?.runJob("wird gepackt …", sources: targets) { try ShelfWork.zip(targets) }
+                self?.runJob("wird gepackt …", undo: "Packen", sources: targets) { try ShelfWork.zip(targets) }
             })
         }
 
@@ -814,7 +914,7 @@ extension FileShelf {
             sub.autoenablesItems = false
             func convert(_ title: String, _ format: ShelfWork.ImageFormat, maxPixel: Int? = nil, strip: Bool = false) {
                 sub.addItem(ShelfMenuItem(title) { [weak self] in
-                    self?.runJob("Bilder werden umgewandelt …", sources: images) {
+                    self?.runJob("Bilder werden umgewandelt …", undo: title, sources: images) {
                         try ShelfWork.convertImages(images, format: format, maxPixel: maxPixel, stripMetadata: strip)
                     }
                 })
@@ -844,14 +944,34 @@ extension FileShelf {
         if !pdfParts.isEmpty && (pdfParts.count > 1 || !images.isEmpty) {
             let title = pdfParts.count > 1 ? "Als PDF zusammenfügen (\(pdfParts.count))" : "Als PDF"
             menu.addItem(ShelfMenuItem(title, symbol: "doc.richtext") { [weak self] in
-                self?.runJob("PDF wird erstellt …", sources: pdfParts) { try ShelfWork.makePDF(pdfParts) }
+                self?.runJob("PDF wird erstellt …", undo: "PDF erstellen", sources: pdfParts) { try ShelfWork.makePDF(pdfParts) }
             })
         }
 
         menu.addItem(.separator())
-        menu.addItem(ShelfMenuItem(many ? "Alle aus der Ablage nehmen" : "Aus der Ablage nehmen", symbol: "xmark") { [weak self] in
+        menu.addItem(ShelfMenuItem(many ? "\(targets.count) aus der Ablage nehmen" : "Aus der Ablage nehmen", symbol: "xmark") { [weak self] in
             self?.remove(targets)
         })
+        if urls.count > 1 {
+            menu.addItem(ShelfMenuItem("Alle auswählen", symbol: "checklist") { [weak self] in self?.selectAll() })
+        }
+        if let step = undoSteps.last {
+            menu.addItem(ShelfMenuItem("Rückgängig: \(step.title)", symbol: "arrow.uturn.backward") { [weak self] in self?.undo() })
+        }
+
+        // Herausziehen: verschieben oder kopieren (gilt dauerhaft, wie in den Einstellungen)
+        menu.addItem(.separator())
+        let modes: [(ShelfConfig.DragOut, String)] = [(.move, "Herausziehen verschiebt"), (.copy, "Herausziehen kopiert"),
+                                                       (.system, "Herausziehen wie im Finder")]
+        for (mode, title) in modes {
+            let entry = ShelfMenuItem(title) { [weak self] in
+                guard let self else { return }
+                self.store.config.clipboard.shelf.dragOut = mode
+                self.rebuild()
+            }
+            entry.state = cfg.dragOut == mode ? .on : .off
+            menu.addItem(entry)
+        }
         menu.addItem(.separator())
         menu.addItem(Guide.menuItem("ablage"))
         return menu
@@ -865,7 +985,7 @@ extension FileShelf {
                   let job = try? ShelfWork.jobFolder() else { return }
             let out = job.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".png")
             guard (try? png.write(to: out, options: .atomic)) != nil else { NSSound.beep(); return }
-            self.replace([url], with: [out])
+            self.replace([url], with: [out], recordAs: "Bild bearbeiten")
         }
     }
 
@@ -893,7 +1013,7 @@ extension FileShelf {
     }
 
     /// Arbeitsschritt im Hintergrund; das Ergebnis ersetzt die bearbeiteten Dateien an ihrer Stelle in der Ablage
-    func runJob(_ title: String, sources: [URL], work: @escaping @Sendable () throws -> [URL]) {
+    func runJob(_ title: String, undo: String, sources: [URL], work: @escaping @Sendable () throws -> [URL]) {
         guard busy == nil else { return }
         busy = title
         rebuild()
@@ -905,7 +1025,7 @@ extension FileShelf {
             self.busy = nil
             switch result {
             case .success(let made):
-                self.replace(sources, with: made)
+                self.replace(sources, with: made, recordAs: undo)
             case .failure(let error):
                 NSSound.beep()
                 self.showNotice(error.localizedDescription)
@@ -913,7 +1033,12 @@ extension FileShelf {
         }
     }
 
-    private func replace(_ sources: [URL], with results: [URL]) {
+    /// `recordAs`: Name für „Rückgängig“ (nil = nicht merken)
+    private func replace(_ sources: [URL], with results: [URL], recordAs undoTitle: String?) {
+        if let undoTitle {
+            undoSteps.append(ShelfUndoStep(title: undoTitle, sources: sources, results: results))
+            if undoSteps.count > 20 { undoSteps.removeFirst() }
+        }
         let gone = Set(sources.map { $0.standardizedFileURL.path })
         let first = urls.firstIndex { gone.contains($0.standardizedFileURL.path) } ?? urls.count
         let before = urls[..<first].count
@@ -921,7 +1046,11 @@ extension FileShelf {
         let known = Set(rest.map { $0.standardizedFileURL.path })
         rest.insert(contentsOf: results.filter { !known.contains($0.standardizedFileURL.path) }, at: min(before, rest.count))
         urls = rest
-        if urls.isEmpty { hide(clear: true) } else { rebuild() }
+        // Ergebnisse bleiben markiert, wenn die Quellen markiert waren
+        if sources.contains(where: { selection.contains($0.standardizedFileURL.path) }) {
+            selection.formUnion(results.map { $0.standardizedFileURL.path })
+        }
+        if urls.isEmpty { hide(clear: undoSteps.isEmpty) } else { rebuild() }
     }
 
     private func showNotice(_ text: String) {
@@ -952,4 +1081,11 @@ extension FileShelf {
         window.makeKey()
         previewWindow = window
     }
+}
+
+/// Ein Arbeitsschritt der Ablage (packen, umwandeln …), den „Rückgängig“ zurücknimmt
+struct ShelfUndoStep {
+    let title: String
+    let sources: [URL]
+    let results: [URL]
 }

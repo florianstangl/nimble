@@ -580,8 +580,10 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
         guard !files.isEmpty else { return nil }
         let mask = info.draggingSourceOperationMask
         let sameVolume = Self.volume(of: files[0]) != nil && Self.volume(of: files[0]) == Self.volume(of: folder)
-        if mask.contains(.move) && sameVolume && mask != .copy { return (files, .move) }
-        if mask.contains(.copy) || mask.contains(.generic) { return (files, .copy) }
+        let canCopy = mask.contains(.copy) || mask.contains(.generic)
+        // Nur „verschieben“ erlaubt (Ablage auf „Verschieben“) → auch auf ein anderes Laufwerk verschieben
+        if mask.contains(.move) && (!canCopy || (sameVolume && mask != .copy)) { return (files, .move) }
+        if canCopy { return (files, .copy) }
         return nil
     }
 
@@ -623,7 +625,8 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
         enclosingDock?.hideDropIndicator()
         let move = drop.operation == .move
         let files = drop.files
-        if move {
+        let sameVolume = Self.volume(of: files[0]) != nil && Self.volume(of: files[0]) == Self.volume(of: folder)
+        if move && sameVolume {
             // Verschieben auf demselben Laufwerk geht sofort
             var failed = false
             for src in files {
@@ -632,12 +635,15 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
             }
             if failed { NSSound.beep() }
         } else {
-            // Kopieren kann dauern → im Hintergrund
+            // Kopieren (und Verschieben auf ein anderes Laufwerk) kann dauern → im Hintergrund
             Task.detached(priority: .userInitiated) {
                 var failed = false
                 for src in files {
-                    do { try FileManager.default.copyItem(at: src, to: ShelfWork.unique(folder.appendingPathComponent(src.lastPathComponent))) }
-                    catch { failed = true }
+                    let dest = ShelfWork.unique(folder.appendingPathComponent(src.lastPathComponent))
+                    do {
+                        if move { try FileManager.default.moveItem(at: src, to: dest) }
+                        else { try FileManager.default.copyItem(at: src, to: dest) }
+                    } catch { failed = true }
                 }
                 if failed { await MainActor.run { NSSound.beep() } }
             }

@@ -96,7 +96,17 @@ struct ClipboardSettingsView: View {
 
             Text("Ablage für Dateien").font(.headline).padding(.top, 6)
             Toggle("Durch Schütteln der Maus beim Ziehen öffnen", isOn: $store.config.clipboard.shelf.shake)
-            Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen, kopiert wird nichts. Am Ziel entscheidet der Finder wie immer: auf demselben Laufwerk verschieben, auf ein anderes kopieren, mit ⌥ immer kopieren. Öffnen geht auch über das Dost-Menü.\n\nRechtsklick auf eine Datei oder ⋯ oben in der Ablage: Vorschau, Teilen (AirDrop, Mail …), als ZIP packen oder entpacken, Bilder bearbeiten, Text erkennen, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern oder Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen. Das Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert.")
+            Text("Ziehst du Dateien (z. B. im Finder) und schüttelst dabei kurz die Maus, erscheint die Ablage. Lass die Dateien dort fallen, wechsle in Ruhe Ordner oder App und zieh sie dann von der Ablage an ihr Ziel. Die Ablage merkt sich nur, wo die Dateien liegen. Öffnen geht auch über das Dost-Menü.\n\nKlick auf eine Zeile markiert sie (⌘-Klick weitere, ⇧-Klick einen Bereich); markierte Dateien zieht man gemeinsam. Rechtsklick: Vorschau, als ZIP packen oder entpacken (mehrere Dateien ergeben ein ZIP), Bilder bearbeiten, umwandeln (JPEG, PNG, HEIC), verkleinern, Ortsdaten entfernen, Text erkennen, zu einem PDF zusammenfügen. Das Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert. Der Pfeil ↶ oben nimmt den letzten Schritt zurück.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Picker("Herausziehen in einen Ordner", selection: $store.config.clipboard.shelf.dragOut) {
+                Text("Verschieben (⌥ kopiert)").tag(ShelfConfig.DragOut.move)
+                Text("Kopieren (⌘ verschiebt)").tag(ShelfConfig.DragOut.copy)
+                Text("Wie im Finder").tag(ShelfConfig.DragOut.system)
+            }
+            .frame(maxWidth: 420)
+            Text("Gilt für Ordner im Finder, auf dem Schreibtisch und in Docks. Andere Apps (Mail, Browser …) bekommen die Datei wie gewohnt. „Wie im Finder“: gleiches Laufwerk verschieben, anderes kopieren. Die Taste gilt beim Loslassen.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -120,6 +130,26 @@ struct ClipboardSettingsView: View {
                 (NSApp.delegate as? AppDelegate)?.showShelf()
             } label: {
                 Label("Jetzt öffnen", systemImage: "tray.and.arrow.down")
+            }
+
+            Text("Ausschneiden im Finder").font(.headline).padding(.top, 6)
+            Toggle("Dateien im Finder mit ⌘X ausschneiden und mit ⌘V verschieben", isOn: $store.config.clipboard.finderCut)
+            Text("Markiere Dateien im Finder, drück ⌘X, wechsle in den Zielordner und drück ⌘V: Die Dateien werden verschoben statt kopiert. Beim Umbenennen und in Textfeldern bleibt ⌘X ganz normal. Ausschalten, wenn du das nie brauchst.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if store.config.clipboard.finderCut && !permission.granted {
+                Text("Dafür braucht Dost die Berechtigung „Bedienungshilfen“.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                HStack {
+                    Button("Erlauben …") {
+                        BadgeMonitor.requestPermission()
+                        BadgeMonitor.openPrivacySettings()
+                    }
+                    Button("Prüfen") { permission.refresh() }
+                }
+                .controlSize(.small)
             }
 
             Text("Einfügen").font(.headline).padding(.top, 6)

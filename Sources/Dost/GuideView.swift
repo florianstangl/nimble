@@ -82,11 +82,14 @@ enum GuideContent {
             intro: "Ein Zwischenparkplatz für Dateien: ablegen, in Ruhe den Ordner oder die App wechseln, dann ans Ziel ziehen.",
             points: [
                 ("Öffnen", "Dateien ziehen und dabei die Maus kurz schütteln – oder Menüleiste → „Ablage für Dateien“. Sie erscheint unter dem Menüleistensymbol oder an der Maus (einstellbar)."),
-                ("Herausziehen", "Den Stapel oben ziehen = alle Dateien, eine Zeile ziehen = nur diese. Der Finder entscheidet wie immer: gleiches Laufwerk verschieben, sonst kopieren, ⌥ kopiert."),
+                ("Herausziehen", "Den Stapel oben ziehen = alle Dateien, eine Zeile ziehen = diese (oder alle markierten). In Ordner wird standardmäßig verschoben, mit ⌥ beim Loslassen kopiert. Umstellen: Rechtsklick in der Ablage oder Einstellungen → Zwischenablage. Mail, Browser und andere Apps bekommen die Datei wie gewohnt."),
+                ("Markieren", "Klick auf eine Zeile markiert sie, ⌘-Klick nimmt weitere dazu, ⇧-Klick einen Bereich. Markierte Dateien zieht man gemeinsam, und der Rechtsklick gilt für alle markierten – z. B. „Als ZIP packen“ macht daraus ein einziges ZIP."),
                 ("Entfernen", "× am Stapel nimmt die Datei (oder alle) aus der Ablage, × an einer Zeile nur diese. Die Dateien selbst bleiben, wo sie sind."),
-                ("Aktionen", "Rechtsklick auf eine Datei oder ⋯ oben: Vorschau, Teilen (AirDrop, Mail …), Im Finder zeigen, Pfad kopieren, als ZIP packen oder entpacken, Bild bearbeiten, Text erkennen, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern, Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen."),
+                ("Aktionen", "Rechtsklick auf eine Datei, die Kopfzeile oder eine freie Stelle: Vorschau, Im Finder zeigen, Pfad kopieren, als ZIP packen oder entpacken, Bild bearbeiten, Text erkennen, Bilder umwandeln (JPEG, PNG, HEIC), verkleinern, Ortsdaten entfernen, Bilder und PDFs zu einem PDF zusammenfügen."),
+                ("Rückgängig", "Nach dem Packen, Umwandeln oder Bearbeiten erscheint oben neben dem × ein Pfeil ↶. Er holt die ursprünglichen Dateien zurück in die Ablage und räumt das Ergebnis weg – auch mehrere Schritte nacheinander."),
                 ("Ergebnisse", "Ein Ergebnis ersetzt die Dateien in der Ablage, die Originale bleiben unverändert. Die Ergebnisse liegen in einem Arbeitsordner, der beim Start von Dost geleert wird – also vorher an ihr Ziel ziehen."),
                 ("Ordner im Dock", "Lege dir deine meistgenutzten Ordner in ein Dock. Dateien aus der Ablage dann einfach auf das passende Ordnersymbol ziehen."),
+                ("⌘X im Finder", "Dateien im Finder markieren, ⌘X drücken, im Zielordner ⌘V: Die Dateien werden verschoben statt kopiert. Ein kurzer Hinweis unten bestätigt das Ausschneiden. Beim Umbenennen bleibt ⌘X normal. Abschaltbar unter Einstellungen → Zwischenablage (braucht „Bedienungshilfen“)."),
             ]),
         GuideSection(
             id: "bildschirmfoto", title: "Bildschirmfotos", symbol: "camera.viewfinder",

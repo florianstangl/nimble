@@ -200,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuStats.sync()
         clipboard.sync()
         shelf.sync()
+        FinderCut.shared.update(enabled: store.config.modules.clipboard && store.config.clipboard.finderCut)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
