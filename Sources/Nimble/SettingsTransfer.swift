@@ -105,7 +105,9 @@ enum SettingsTransfer {
         let store = DockStore.shared
         var config = store.config
         config.docks.removeAll(where: \.fromSplit)
-        var docks = AppFinder.suggestedDocks(style: config.globalStyle)
+        // Vorhandene, sichtbare Docks bleiben frei – die neuen Leisten kommen nicht darüber
+        let occupied = controller.visibleFrames(of: Set(config.docks.map(\.id)))
+        var docks = AppFinder.suggestedDocks(style: config.globalStyle, avoiding: occupied)
         guard !docks.isEmpty else {
             info("Keine Apps gefunden", "Im macOS-Dock wurden keine Apps gefunden, die Nimble aufteilen könnte.", warning: true)
             return

@@ -2,8 +2,12 @@
   {
     "version": "1.2",
     "date": "2026-11",
+    "summary": "Behebung von Schwachstellen, Feintuning und Fehlerbehebungen.",
     "items": [
-      { "type": "behoben", "text": "Beim Aufteilen des macOS-Docks konnten sich senkrechte Leisten mit vielen Apps überlappen, und die Leisten am rechten Rand standen etwas vom Rand ab." }
+      { "type": "behoben", "text": "Beim Aufteilen des macOS-Docks überlappen sich Leisten nicht mehr – auch nicht mit eingeblendetem Dock-Namen –, und rechts stehen sie sauber am Rand." },
+      { "type": "behoben", "text": "Neue Leisten werden nicht mehr über Docks gelegt, die du schon hast." },
+      { "type": "besser", "text": "Bei sehr vollem macOS-Dock kommen weitere Leisten in eine zweite Reihe, statt die Symbole zu verkleinern. Alle Docks behalten so dein gemeinsames Design." },
+      { "type": "besser", "text": "Mit mehreren Monitoren erscheinen die Leisten auf dem Bildschirm, auf dem du gerade arbeitest." }
     ]
   },
   {

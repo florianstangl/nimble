@@ -44,7 +44,8 @@ enum AppFinder {
     /// Jede Gruppe wird eine sichtbare Leiste am Bildschirmrand – wie das gewohnte Dock, damit Neue
     /// gleich sehen, was passiert ist. Knopf, Kreis oder „an der Maus“ wählt man danach selbst.
     /// Ist das macOS-Dock leer oder nicht lesbar, dienen bekannte Apple-Apps als Grundlage.
-    static func suggestedDocks(style: DockStyle) -> [DockConfig] {
+    /// `occupied`: Rahmen vorhandener Docks, die frei bleiben sollen.
+    @MainActor static func suggestedDocks(style: DockStyle, avoiding occupied: [NSRect] = []) -> [DockConfig] {
         var apps = macDockApps()
         if apps.count < 4 {
             let all = allApps()
@@ -70,77 +71,132 @@ enum AppFinder {
             dock.fromSplit = true
             docks.append(dock)
         }
-        return fitAsBars(docks, style: style)
+        return placeAsBars(docks, style: style, avoiding: occupied)
     }
 
-    /// Legt die Leisten an die Ränder. Passen nicht alle (sehr volles macOS-Dock, kleiner Bildschirm),
-    /// bekommen die neuen Docks schrittweise kleinere Symbole – nur sie, das gemeinsame Design bleibt.
-    /// `screen` nur für Tests; sonst der sichtbare Bereich des Hauptbildschirms.
-    static func fitAsBars(_ docks: [DockConfig], style: DockStyle, screen: NSRect? = nil) -> [DockConfig] {
-        let vf = screen ?? (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let sizes = [style.iconSize] + [40, 32, 26, 22].filter { $0 < style.iconSize }
-        var small = style
-        var placed = docks
-        for size in sizes {   // die letzte Größe bleibt, auch wenn sie nicht ganz passt
-            small.iconSize = size
-            placed = docks
-            if placeAsBars(&placed, style: small, in: vf) { break }
-        }
-        if small.iconSize != style.iconSize {
-            for i in placed.indices { placed[i].useGlobalStyle = false; placed[i].style = small }
-        }
-        return placed
-    }
-
-    /// Verteilt Leisten reihum auf die Ränder links, rechts, oben, unten (senkrecht bzw. waagerecht)
-    /// und mittet sie dort, ohne dass sie sich überlappen. Passt eine Leiste nirgends mehr ganz hin,
-    /// kommt sie an den Rand mit dem meisten Platz.
-    /// Ergebnis: true, wenn alle Leisten ganz an die Ränder gepasst haben.
-    private static func placeAsBars(_ docks: inout [DockConfig], style: DockStyle, in vf: NSRect) -> Bool {
-        enum Edge: CaseIterable { case left, right, top, bottom }
+    /// Verteilt Leisten reihum auf die Ränder links, rechts, oben, unten (senkrecht bzw. waagerecht) des
+    /// Bildschirms unter der Maus – dort, wo man gerade die Einrichtung bedient. Je Rand stehen sie als Block
+    /// mittig, vorhandene Docks (`occupied`) bleiben frei. Was am Rand keinen Platz mehr findet, kommt in eine
+    /// Reihe weiter innen an die erste freie Stelle – die Symbole behalten ihre Größe und das gemeinsame Design.
+    /// `screen` nur für Tests.
+    @MainActor static func placeAsBars(_ input: [DockConfig], style: DockStyle, avoiding occupied: [NSRect] = [],
+                            screen: NSRect? = nil) -> [DockConfig] {
+        let vf = screen ?? NSScreen.visibleFrameUnderMouse
         let margin = 8.0, gap = 14.0
-        func vertical(_ e: Edge) -> Bool { e == .left || e == .right }
-        func size(_ i: Int, _ e: Edge) -> NSSize {
-            IconView.barSize(count: docks[i].items.count, style: style, horizontal: !vertical(e))
+        var docks = input
+        // Echte Größe je Dock und Ausrichtung (mit Titel, falls eingeblendet)
+        let sizes = docks.map { d in
+            (v: DockController.barSize(name: d.name, count: d.items.count, style: style, horizontal: false),
+             h: DockController.barSize(name: d.name, count: d.items.count, style: style, horizontal: true))
         }
-        func length(_ i: Int, _ e: Edge) -> Double { vertical(e) ? size(i, e).height : size(i, e).width }
-        // Dicke der Leisten: senkrechte sind so breit wie eine Zelle, waagerechte so hoch
-        let sideThick = IconView.barSize(count: 1, style: style, horizontal: false).width
-        let rowThick = IconView.barSize(count: 1, style: style, horizontal: true).height
-        // Waagerechte Leisten lassen die Ecken frei, dort liegen die senkrechten
-        func room(_ e: Edge) -> Double {
-            vertical(e) ? vf.height - margin * 2 : vf.width - (margin + sideThick + gap) * 2
-        }
+        func size(_ i: Int, _ e: BarEdge) -> NSSize { e.vertical ? sizes[i].v : sizes[i].h }
+        func length(_ i: Int, _ e: BarEdge) -> Double { e.vertical ? size(i, e).height : size(i, e).width }
+        let sideThick = sizes.map(\.v.width).max() ?? 0
+        let rowThick = sizes.map(\.h.height).max() ?? 0
 
-        var used: [Edge: Double] = [:]      // belegte Länge je Rand, inklusive Abstände
-        var placed: [Edge: [Int]] = [:]
-        var allFit = true
-        for i in docks.indices {
-            func need(_ e: Edge) -> Double { (used[e].map { $0 + gap } ?? 0) + length(i, e) }
-            let fitting = (0..<4).lazy.map { Edge.allCases[(i + $0) % 4] }.first { need($0) <= room($0) }
-            if fitting == nil { allFit = false }
-            let edge = fitting ?? Edge.allCases.max { room($0) - used[$0, default: 0] < room($1) - used[$1, default: 0] }!
-            used[edge] = need(edge)
-            placed[edge, default: []].append(i)
-        }
-
-        for (edge, list) in placed {
-            // Laufposition entlang des Randes: senkrecht von oben nach unten, waagerecht von links nach rechts
-            let total = used[edge, default: 0]
-            var cursor = vertical(edge) ? vf.midY + total / 2 : vf.midX - total / 2
-            for i in list {
-                docks[i].orientation = vertical(edge) ? .vertical : .horizontal
-                switch edge {
-                case .left:   docks[i].originX = vf.minX + margin;              docks[i].originY = cursor
-                case .right:  docks[i].originX = vf.maxX - margin - sideThick;  docks[i].originY = cursor
-                case .top:    docks[i].originX = cursor;                        docks[i].originY = vf.maxY - margin
-                case .bottom: docks[i].originX = cursor;                        docks[i].originY = vf.minY + margin + rowThick
-                }
-                let step = length(i, edge) + gap
-                cursor += vertical(edge) ? -step : step
+        /// Rahmen eines Docks in Reihe `lane` (0 = am Rand); `start` = Unterkante (senkrecht) bzw. linke Kante
+        func frame(_ i: Int, _ e: BarEdge, lane: Int, start: Double) -> NSRect {
+            let s = size(i, e)
+            let inset = margin + Double(lane) * ((e.vertical ? sideThick : rowThick) + gap)
+            switch e {
+            case .left:   return NSRect(x: vf.minX + inset, y: start, width: s.width, height: s.height)
+            case .right:  return NSRect(x: vf.maxX - inset - s.width, y: start, width: s.width, height: s.height)
+            case .top:    return NSRect(x: start, y: vf.maxY - inset - s.height, width: s.width, height: s.height)
+            case .bottom: return NSRect(x: start, y: vf.minY + inset, width: s.width, height: s.height)
             }
         }
-        return allFit
+        var blocked = occupied.map { $0.insetBy(dx: -gap, dy: -gap) }
+        func put(_ i: Int, _ e: BarEdge, _ r: NSRect) {
+            docks[i].orientation = e.vertical ? .vertical : .horizontal
+            docks[i].originX = r.minX
+            docks[i].originY = r.maxY
+            blocked.append(r.insetBy(dx: -gap, dy: -gap))
+        }
+
+        // 1. Freie Abschnitte am Rand. Waagerechte Leisten lassen die Ecken für die senkrechten frei,
+        //    vorhandene Docks schneiden Lücken heraus.
+        var slots: [BarSlot] = []
+        for e in BarEdge.allCases {
+            let (lo, hi) = e.vertical
+                ? (vf.minY + margin, vf.maxY - margin)
+                : (vf.minX + margin + sideThick + gap, vf.maxX - margin - sideThick - gap)
+            let thick = e.vertical ? sideThick : rowThick
+            let band: NSRect
+            switch e {
+            case .left:   band = NSRect(x: vf.minX + margin, y: lo, width: thick, height: hi - lo)
+            case .right:  band = NSRect(x: vf.maxX - margin - thick, y: lo, width: thick, height: hi - lo)
+            case .top:    band = NSRect(x: lo, y: vf.maxY - margin - thick, width: hi - lo, height: thick)
+            case .bottom: band = NSRect(x: lo, y: vf.minY + margin, width: hi - lo, height: thick)
+            }
+            let cuts = blocked.filter { $0.intersects(band) }
+                .map { e.vertical ? ($0.minY, $0.maxY) : ($0.minX, $0.maxX) }
+                .sorted { $0.0 < $1.0 }
+            var start = lo
+            for (a, b) in cuts {
+                if min(a, hi) > start { slots.append(BarSlot(edge: e, lo: start, hi: min(a, hi))) }
+                start = max(start, b)
+            }
+            if hi > start { slots.append(BarSlot(edge: e, lo: start, hi: hi)) }
+        }
+
+        // 2. Reihum auf die Ränder verteilen, je Rand in den Abschnitt mit dem meisten Platz
+        var leftover: [Int] = []
+        for i in docks.indices {
+            let choice = (0..<4).lazy.compactMap { k -> Int? in
+                let e = BarEdge.allCases[(i + k) % 4]
+                return slots.indices
+                    .filter { slots[$0].edge == e && slots[$0].need(length(i, e), gap: gap) <= slots[$0].room }
+                    .max { slots[$0].free < slots[$1].free }
+            }.first
+            guard let s = choice else { leftover.append(i); continue }
+            slots[s].used = slots[s].need(length(i, slots[s].edge), gap: gap)
+            slots[s].members.append(i)
+        }
+
+        // 3. Je Abschnitt als Block mittig: senkrecht von oben nach unten, waagerecht von links nach rechts
+        for slot in slots where !slot.members.isEmpty {
+            let mid = (slot.lo + slot.hi) / 2
+            var cursor = slot.edge.vertical ? mid + slot.used / 2 : mid - slot.used / 2
+            for i in slot.members {
+                let len = length(i, slot.edge)
+                put(i, slot.edge, frame(i, slot.edge, lane: 0, start: slot.edge.vertical ? cursor - len : cursor))
+                cursor += slot.edge.vertical ? -(len + gap) : len + gap
+            }
+        }
+
+        // 4. Kein Platz mehr am Rand: weiter innen die erste freie Stelle, von der Mitte aus gesucht
+        let area = vf.insetBy(dx: margin - 0.5, dy: margin - 0.5)
+        for i in leftover {
+            var spot: (BarEdge, NSRect)?
+            search: for lane in 1...12 {
+                for k in 0..<4 {
+                    let e = BarEdge.allCases[(i + k) % 4]
+                    let len = length(i, e)
+                    let (lo, hi) = e.vertical ? (vf.minY + margin, vf.maxY - margin) : (vf.minX + margin, vf.maxX - margin)
+                    guard hi - lo >= len else { continue }
+                    let mid = (lo + hi - len) / 2
+                    for step in 0...Int((hi - lo) / 8) {
+                        let start = mid + Double((step + 1) / 2) * 8 * (step % 2 == 0 ? 1 : -1)
+                        guard start >= lo, start + len <= hi else { continue }
+                        let r = frame(i, e, lane: lane, start: start)
+                        if area.contains(r), !blocked.contains(where: { $0.intersects(r) }) {
+                            spot = (e, r)
+                            break search
+                        }
+                    }
+                }
+            }
+            if let (e, r) = spot {
+                put(i, e, r)
+            } else {
+                // Bildschirm randvoll: ganz sichtbar in der Mitte (überdeckt dann etwas – nur bei sehr vielen Apps
+                // auf sehr kleinem Bildschirm). Waagerecht, wenn es so passt, sonst senkrecht.
+                let e: BarEdge = length(i, .top) <= vf.width - margin * 2 ? .top : .left
+                let s = size(i, e)
+                put(i, e, NSRect(x: vf.midX - s.width / 2, y: vf.midY - s.height / 2, width: s.width, height: s.height))
+            }
+        }
+        return docks
     }
 
     /// Apps, die im macOS-Dock angeheftet sind (com.apple.dock → persistent-apps)
@@ -227,4 +283,21 @@ enum AppGroup: CaseIterable {
         if ["productivity", "business", "finance", "education", "reference"].contains(where: category.contains) { return .work }
         return .other
     }
+}
+
+/// Bildschirmrand für Leisten beim Aufteilen
+enum BarEdge: CaseIterable {
+    case left, right, top, bottom
+    var vertical: Bool { self == .left || self == .right }
+}
+
+/// Freier Abschnitt an einem Rand und die Leisten, die dort als Block stehen
+struct BarSlot {
+    let edge: BarEdge
+    let lo: Double, hi: Double
+    var used = 0.0
+    var members: [Int] = []
+    var room: Double { hi - lo }
+    var free: Double { room - used }
+    func need(_ length: Double, gap: Double) -> Double { used + (members.isEmpty ? 0 : gap) + length }
 }

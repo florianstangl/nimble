@@ -121,6 +121,14 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.2
+
+- [x] **Aufteilen rechnet mit der echten Leistengröße** (v1.2): eine Quelle `DockController.barSize`, auch mit eingeblendetem Dock-Namen; rechte Leisten 8 pt vom Rand.
+- [x] **Vorhandene Docks bleiben frei** (v1.2): neue Leisten werden nicht mehr über eigene Docks gelegt.
+- [x] **Volles macOS-Dock: zweite Reihe statt kleiner Symbole** (v1.2): alle Docks behalten das gemeinsame Design.
+- [x] **Bildschirm unter der Maus** (v1.2): bei mehreren Monitoren erscheinen die Leisten dort, wo man gerade arbeitet.
+- [x] **Prüfrezept** `.claude/skills/verify`: echte Dock-Fenster, leere Testdaten, echter Klick in der Einrichtung.
+
 ## Nimble 1.1
 
 - [x] **Einrichtung: sichtbare Leisten statt gemischter Dock-Arten** (v1.1). „macOS-Dock aufteilen“ verteilt jedes Thema als Leiste auf die Bildschirmränder, ohne Überlappung; zu volle Docks bekommen kleinere Symbole.

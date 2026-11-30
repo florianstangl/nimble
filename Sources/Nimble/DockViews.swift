@@ -354,22 +354,11 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
     private var hoverArea: NSTrackingArea?
     private var baseToolTip: String?
 
-    static let dotSpace: CGFloat = 6
+    nonisolated static let dotSpace: CGFloat = 6
 
     /// Platz eines Symbols in Leiste und Fächer: Symbol plus Punkt für „läuft“ darunter
-    static func cellSize(_ size: CGFloat) -> NSSize {
+    nonisolated static func cellSize(_ size: CGFloat) -> NSSize {
         NSSize(width: size, height: size + dotSpace)
-    }
-
-    /// Größe einer offenen Leiste mit `count` Symbolen (ohne Titel und Trennstriche) –
-    /// dieselben Regeln wie Stapel in `DockController.rebuild` und `FanView.layout(.row)`.
-    static func barSize(count: Int, style: DockStyle, horizontal: Bool) -> NSSize {
-        let cell = cellSize(CGFloat(style.iconSize))
-        let n = CGFloat(count), gaps = CGFloat(max(count - 1, 0)) * CGFloat(style.spacing)
-        let pad = CGFloat(style.padding) * 2
-        return horizontal
-            ? NSSize(width: n * cell.width + gaps + pad, height: cell.height + pad)
-            : NSSize(width: cell.width + pad, height: n * cell.height + gaps + pad)
     }
 
     var isRunning = false { didSet { needsDisplay = true } }

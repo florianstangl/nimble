@@ -102,7 +102,10 @@ nicht wieder in Nimble einbauen.
 - Einstellungen: Reiter Allgemein, Docks, Zwischenablage, Ablage (`ShelfSettingsView`), Systemwerte, Anleitung.
   Optionen nur zeigen, wo sie wirken (siehe `StyleEditor`: `titleApplies`, `cornersApply`, `spacingApplies`).
 - `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),
-  jede Gruppe eine sichtbare Leiste (`placeAsBars`: reihum links/rechts/oben/unten, gemittelt, ohne Überlappung).
+  jede Gruppe eine sichtbare Leiste (`placeAsBars`: reihum links/rechts/oben/unten auf dem Bildschirm unter der Maus,
+  je Rand als Block gemittelt; vorhandene sichtbare Docks bleiben frei, Überzähliges kommt in eine Reihe weiter innen,
+  Symbole bleiben gleich groß). Größen kommen aus `DockController.barSize` (gleiche Regeln wie `rebuild`, mit Titel) –
+  Platzierung nie mit eigener Formel rechnen. Bildschirm-Helfer: `Screens.swift` (`underMouse`, `mainVisibleFrame`).
   In der Einrichtung werden die Docks danach gesperrt (`splitMacDock(lock:)`), damit Neue nichts aus Versehen
   verschieben. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
   Erster Start legt bewusst keine Docks an.

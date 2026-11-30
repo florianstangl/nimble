@@ -218,6 +218,9 @@ struct DockStyle: Codable, Equatable {
     /// Magnet-Effekt: Symbole wachsen unter der Maus wie im macOS-Dock (0 = aus, sonst Maximalfaktor)
     var magnify: Double = 0
 
+    /// Magnet-Effekt aktiv – offene Leisten laufen dann über den Fächer (`FanView`) statt über den Stapel
+    var magnifies: Bool { magnify > 1.01 }
+
     init() {}
 
     enum CodingKeys: String, CodingKey {

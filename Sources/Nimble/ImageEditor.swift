@@ -620,8 +620,7 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         canvas = EditorCanvas(image: image, pointsPerPixel: pointsPerPixel)
         self.onDone = onDone
         // Größe: Bild in Punkten + Leiste, höchstens 85 % des Bildschirms
-        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
-        let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let vf = NSScreen.visibleFrameUnderMouse
         let imgW = CGFloat(image.width) * pointsPerPixel, imgH = CGFloat(image.height) * pointsPerPixel
         let w = min(max(imgW + 64, 760), vf.width * 0.85)
         let h = min(max(imgH + 120, 460), vf.height * 0.85)

@@ -158,7 +158,7 @@ final class DockController: NSObject {
         let content = makeStack(dock: dock, style: style, size: size, horizontal: horizontal)
 
         let pad = CGFloat(style.padding)
-        let fitting = content.fittingSize
+        let fitting = content.fittingSize   // gleiche Regeln wie `barSize` – bei Änderungen beide anpassen
         let newSize = NSSize(width: ceil(fitting.width + pad * 2), height: ceil(fitting.height + pad * 2))
 
         // Feste Docks wachsen immer von ihrer gespeicherten Ecke aus (so „wandern“ sie beim Auf-/Zuklappen nicht)
@@ -199,6 +199,46 @@ final class DockController: NSObject {
         panel.invalidateShadow()
     }
 
+    /// Dock-Name über bzw. vor den Symbolen (Design → „Titel zeigen“)
+    static func titleLabel(_ name: String) -> NSTextField {
+        let label = NSTextField(labelWithString: name)
+        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = .secondaryLabelColor
+        return label
+    }
+
+    /// Größe einer offenen Leiste mit `count` Symbolen, so wie `rebuild` sie baut: Stapel aus Zellen
+    /// (`IconView.cellSize`) mit Abstand, davor der Titel, ringsum der Rand. Mit Magnet-Effekt
+    /// (`FanView.layout(.row)`) gilt dasselbe, nur ohne Titel. Trennstriche zählt sie nicht mit.
+    static func barSize(name: String, count: Int, style: DockStyle, horizontal: Bool) -> NSSize {
+        let cell = IconView.cellSize(CGFloat(style.iconSize))
+        let spacing = CGFloat(style.spacing), pad = CGFloat(style.padding) * 2
+        var along = CGFloat(count) * (horizontal ? cell.width : cell.height) + CGFloat(max(count - 1, 0)) * spacing
+        var across = horizontal ? cell.height : cell.width
+        if style.showTitle && !style.magnifies && count > 0 {
+            // Titel plus eine Zelle wirklich im Stapel messen – das Label wird dort schmaler als allein
+            let cellView = NSView()
+            cellView.translatesAutoresizingMaskIntoConstraints = false
+            cellView.widthAnchor.constraint(equalToConstant: cell.width).isActive = true
+            cellView.heightAnchor.constraint(equalToConstant: cell.height).isActive = true
+            let stack = NSStackView(views: [titleLabel(name), cellView])
+            stack.orientation = horizontal ? .horizontal : .vertical
+            stack.alignment = horizontal ? .centerY : .centerX
+            stack.spacing = spacing
+            let first = stack.fittingSize
+            along += (horizontal ? first.width - cell.width : first.height - cell.height)
+            across = horizontal ? first.height : first.width
+        }
+        return horizontal
+            ? NSSize(width: ceil(along + pad), height: ceil(across + pad))
+            : NSSize(width: ceil(across + pad), height: ceil(along + pad))
+    }
+
+    /// Rahmen der gerade sichtbaren Docks – damit neue Docks nicht darüber gelegt werden
+    func visibleFrames(of ids: Set<UUID>) -> [NSRect] {
+        ids.compactMap { panels[$0] }.filter(\.isVisible).map(\.frame)
+    }
+
     private func makeStack(dock: DockConfig, style: DockStyle, size: CGFloat, horizontal: Bool) -> NSStackView {
         let stack = NSStackView()
         stack.orientation = horizontal ? .horizontal : .vertical
@@ -206,10 +246,7 @@ final class DockController: NSObject {
         stack.spacing = CGFloat(style.spacing)
 
         if style.showTitle {
-            let label = NSTextField(labelWithString: dock.name)
-            label.font = .systemFont(ofSize: 11, weight: .semibold)
-            label.textColor = .secondaryLabelColor
-            stack.addArrangedSubview(label)
+            stack.addArrangedSubview(Self.titleLabel(dock.name))
         }
         if dock.items.isEmpty {
             let hint = NSTextField(labelWithString: "Apps oder Ordner hierher ziehen")
@@ -240,7 +277,7 @@ final class DockController: NSObject {
 
     private func usesFan(_ dock: DockConfig) -> Bool {
         guard !dock.items.isEmpty else { return false }
-        if dock.mode == .pinned && dock.collapse == .never && store.effectiveStyle(for: dock).magnify > 1.01 { return true }
+        if dock.mode == .pinned && dock.collapse == .never && store.effectiveStyle(for: dock).magnifies { return true }
         return (dock.mode == .pinned && dock.collapse != .never) || (dock.mode == .popup && dock.expand == .radial)
     }
 
@@ -628,8 +665,7 @@ final class DockController: NSObject {
     }
 
     private func defaultTopLeft(for panel: DockPanel, index: Int) -> NSPoint {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return .zero }
-        let vf = screen.visibleFrame
+        let vf = NSScreen.mainVisibleFrame
         let y = vf.maxY - 60 - CGFloat(index) * (panel.frame.height + 20)
         return NSPoint(x: vf.midX - panel.frame.width / 2, y: max(y, vf.minY + panel.frame.height))
     }

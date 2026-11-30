@@ -524,7 +524,8 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             if abs(panel.topLeft.x - x) > 0.5 || abs(panel.topLeft.y - y) > 0.5 {
                 panel.setTopLeft(NSPoint(x: x, y: y))
             }
-        } else if !panel.isVisible, let vf = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+        } else if !panel.isVisible {
+            let vf = NSScreen.mainVisibleFrame
             // rechts am Rand, mittig
             panel.setTopLeft(NSPoint(x: vf.maxX - size.width - 10, y: vf.midY + size.height / 2))
         }
