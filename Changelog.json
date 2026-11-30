@@ -1,7 +1,16 @@
 [
   {
+    "version": "1.1",
+    "date": "2026-11",
+    "summary": "Ein ruhigerer Start beim ersten Einrichten.",
+    "items": [
+      { "type": "besser", "text": "„macOS-Dock aufteilen“ legt jedes Thema als sichtbare Leiste am Bildschirmrand an, ohne Überlappung." },
+      { "type": "besser", "text": "Nach dem Aufteilen in der Einrichtung sind die Docks gesperrt, damit beim Ausprobieren nichts verrutscht." }
+    ]
+  },
+  {
     "version": "1.0",
-    "date": "2026-12",
+    "date": "2026-11",
     "summary": "Die erste Version von Nimble.",
     "items": [
       { "type": "neu", "text": "Docks nach Themen für Apps, Ordner und Links, an jedem Bildschirmrand." },

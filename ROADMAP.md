@@ -121,6 +121,11 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.1
+
+- [x] **Einrichtung: sichtbare Leisten statt gemischter Dock-Arten** (v1.1). „macOS-Dock aufteilen“ verteilt jedes Thema als Leiste auf die Bildschirmränder, ohne Überlappung; zu volle Docks bekommen kleinere Symbole.
+- [x] **Docks nach der Einrichtung gesperrt** (v1.1), mit Hinweis zum Entsperren über die Menüleiste.
+
 ## Nimble 1.0
 
 - [x] **Öffentliches Repo `florianstangl/nimble` mit MIT-Lizenz** (v1.0). README neu, Release-Text ohne „nur privat“.
