@@ -165,10 +165,13 @@ final class UpdateCheck: ObservableObject {
             throw Updater.UpdateError.message("GitHub antwortet nicht wie erwartet (Code \(status)).")
         }
         let api = try JSONDecoder().decode(APIRelease.self, from: data)
-        guard let asset = api.assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") }),
+        let version = api.tag_name.hasPrefix("v") ? String(api.tag_name.dropFirst()) : api.tag_name
+        // Am Release hängen Nimble_v<Version>.dmg und dieselbe Datei als Nimble.dmg (Direkt-Link) –
+        // bevorzugt die mit Versionsnummer, sonst irgendeine DMG
+        let dmgs = api.assets.filter { $0.name.lowercased().hasSuffix(".dmg") }
+        guard let asset = dmgs.first(where: { $0.name == "Nimble_v\(version).dmg" }) ?? dmgs.first,
               let dmg = URL(string: asset.browser_download_url), dmg.scheme == "https",
               let page = URL(string: api.html_url) else { return nil }
-        let version = api.tag_name.hasPrefix("v") ? String(api.tag_name.dropFirst()) : api.tag_name
         return Release(version: version, dmg: dmg, page: page)
     }
 

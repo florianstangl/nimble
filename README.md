@@ -32,7 +32,7 @@ Beim ersten Start führt Nimble durch eine kurze Einrichtung: Module wählen, wi
 
 ## Installieren
 
-1. [Neueste `Nimble_vX.Y.dmg`](https://github.com/florianstangl/nimble/releases/latest) laden und öffnen.
+1. [`Nimble.dmg`](https://github.com/florianstangl/nimble/releases/latest/download/Nimble.dmg) laden (immer die neueste Version, Änderungen unter [Releases](https://github.com/florianstangl/nimble/releases/latest)) und öffnen.
 2. Nimble auf **Programme** ziehen.
 3. **Beim ersten Start einmalig freischalten** – Nimble ist nicht bei Apple registriert:
    Nimble öffnen → Meldung „nicht geöffnet“ → **Fertig** → Systemeinstellungen → **Datenschutz & Sicherheit** → ganz unten **Dennoch öffnen** → bestätigen.

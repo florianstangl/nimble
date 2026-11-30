@@ -154,5 +154,8 @@ jobs:
           Kostenlos und quelloffen (MIT-Lizenz). Alles bleibt auf deinem Mac – ohne Account, ohne Tracking.
           EOF
           sed -i '' 's/^          //' build/notes.md
-          gh release create "v$V" "$FILE" --title "Nimble $V" --target "$GITHUB_SHA" \
+          # Zusätzlich Nimble.dmg ohne Versionsnummer: fester Direkt-Link für Webseiten
+          # (…/releases/latest/download/Nimble.dmg), gleicher Inhalt
+          cp "$FILE" Fertig/Nimble.dmg
+          gh release create "v$V" "$FILE" Fertig/Nimble.dmg --title "Nimble $V" --target "$GITHUB_SHA" \
             --notes-file build/notes.md
