@@ -144,6 +144,8 @@ struct DockSplitCard: View {
     let openDockSettings: @MainActor () -> Void
     /// Im Willkommensfenster gibt es zusätzlich „Selbst anlegen“
     var offerOwnDock = false
+    /// Einrichtung: aufgeteilte Docks gleich sperren
+    var lockDocks = false
 
     private var split: [DockConfig] { store.config.docks.filter(\.fromSplit) }
 
@@ -151,7 +153,7 @@ struct DockSplitCard: View {
         VStack(alignment: .leading, spacing: 8) {
             if split.isEmpty {
                 HStack {
-                    Button("macOS-Dock aufteilen") { SettingsTransfer.splitMacDock(controller: controller) }
+                    Button("macOS-Dock aufteilen") { SettingsTransfer.splitMacDock(controller: controller, lock: lockDocks) }
                         .buttonStyle(.borderedProminent)
                     if offerOwnDock {
                         Button("Selbst ein Dock anlegen") {
@@ -160,7 +162,7 @@ struct DockSplitCard: View {
                         }
                     }
                 }
-                Text("Nimble verteilt die Apps aus deinem macOS-Dock auf Docks nach Themen – Browser, Kommunikation, Arbeit, KI, Medien, System. Jedes Dock zeigt eine andere Art (Leiste, Knopf zum Aufklappen, Kreis an der Maus …), damit du siehst, was möglich ist. Dein macOS-Dock bleibt unverändert, die Docks sind nur eine Kopie.")
+                Text("Nimble verteilt die Apps aus deinem macOS-Dock auf Docks nach Themen – Browser, Kommunikation, Arbeit, KI, Medien, System. Jedes Thema wird eine Leiste am Bildschirmrand, wie dein gewohntes Dock. Ob ein Dock lieber als Knopf, Kreis oder per Kürzel an der Maus erscheint, stellst du danach unter Einstellungen → Docks ein. Dein macOS-Dock bleibt unverändert, die Docks sind nur eine Kopie.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -168,6 +170,13 @@ struct DockSplitCard: View {
                 Label("\(split.count) Docks angelegt: \(split.map(\.name).joined(separator: ", "))",
                       systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
+                if lockDocks && store.config.docksLocked {
+                    Label("Die Docks sind gesperrt, damit beim Ausprobieren nichts verrutscht oder verloren geht. Ein Klick öffnet die App, ganze Docks lassen sich trotzdem verschieben. Entsperren: Nimble in der Menüleiste → „Docks sperren“.",
+                          systemImage: "lock.fill")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
                     Button("Docks anpassen …") {
                         SettingsSelection.shared.id = split.first?.id
@@ -329,7 +338,7 @@ struct SetupView: View {
                   ? "Starte mit einer Kopie deines macOS-Docks, nach Themen sortiert – oder leg selbst ein Dock an."
                   : "Du hast schon \(store.config.docks.count) Docks. Anpassen kannst du sie jederzeit unter Einstellungen → Docks.")
             if store.config.docks.isEmpty || store.config.docks.contains(where: \.fromSplit) {
-                card { DockSplitCard(store: store, controller: controller, openDockSettings: openDockSettings, offerOwnDock: true) }
+                card { DockSplitCard(store: store, controller: controller, openDockSettings: openDockSettings, offerOwnDock: true, lockDocks: true) }
             } else {
                 card {
                     VStack(alignment: .leading, spacing: 6) {

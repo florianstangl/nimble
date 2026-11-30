@@ -41,9 +41,10 @@ enum AppFinder {
 
     /// Docks aus den Apps im echten macOS-Dock, sortiert nach Themen (nur auf Wunsch, nie automatisch).
     /// Das macOS-Dock selbst bleibt unverändert – die Docks sind eine Kopie.
-    /// Jede Gruppe bekommt eine andere Dock-Art, damit man gleich sieht, was Nimble kann.
+    /// Jede Gruppe wird eine sichtbare Leiste am Bildschirmrand – wie das gewohnte Dock, damit Neue
+    /// gleich sehen, was passiert ist. Knopf, Kreis oder „an der Maus“ wählt man danach selbst.
     /// Ist das macOS-Dock leer oder nicht lesbar, dienen bekannte Apple-Apps als Grundlage.
-    static func suggestedDocks() -> [DockConfig] {
+    static func suggestedDocks(style: DockStyle = DockStyle()) -> [DockConfig] {
         var apps = macDockApps()
         if apps.count < 4 {
             let all = allApps()
@@ -65,11 +66,83 @@ enum AppFinder {
         for group in AppGroup.allCases {
             guard let urls = groups[group], !urls.isEmpty else { continue }
             var dock = DockConfig(name: group.title, items: urls.prefix(12).map { DockItem(path: $0.path) })
-            group.configure(&dock)
+            dock.kind = .bar
+            dock.visible = true
             dock.fromSplit = true
             docks.append(dock)
         }
+        return fitAsBars(docks, style: style)
+    }
+
+    /// Legt die Leisten an die Ränder. Passen nicht alle (sehr volles macOS-Dock, kleiner Bildschirm),
+    /// bekommen die neuen Docks schrittweise kleinere Symbole – nur sie, das gemeinsame Design bleibt.
+    static func fitAsBars(_ docks: [DockConfig], style: DockStyle, screen: NSRect? = nil) -> [DockConfig] {
+        let sizes = [style.iconSize] + [40, 32, 26, 22].filter { $0 < style.iconSize }
+        for size in sizes {
+            var small = style
+            small.iconSize = size
+            var trial = docks
+            let fits = placeAsBars(&trial, style: small, screen: screen)
+            guard fits || size == sizes.last else { continue }
+            if size != style.iconSize {
+                for i in trial.indices { trial[i].useGlobalStyle = false; trial[i].style = small }
+            }
+            return trial
+        }
         return docks
+    }
+
+    /// Verteilt Leisten reihum auf die Ränder links, rechts, oben, unten (senkrecht bzw. waagerecht)
+    /// und mittet sie dort, ohne dass sie sich überlappen. Passt eine Leiste nirgends mehr ganz hin,
+    /// kommt sie an den Rand mit dem meisten Platz.
+    /// Ergebnis: true, wenn alle Leisten ganz an die Ränder gepasst haben.
+    @discardableResult
+    static func placeAsBars(_ docks: inout [DockConfig], style: DockStyle,
+                            screen: NSRect? = nil) -> Bool {
+        enum Edge: CaseIterable { case left, right, top, bottom }
+        let vf = screen ?? (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let margin = 8.0, gap = 14.0
+        let thick = style.iconSize + Double(IconView.dotSpace) + style.padding * 2
+        func length(_ n: Int) -> Double {
+            Double(n) * style.iconSize + Double(max(n - 1, 0)) * style.spacing + style.padding * 2
+        }
+        func vertical(_ e: Edge) -> Bool { e == .left || e == .right }
+        // Waagerechte Leisten lassen die Ecken frei, dort liegen die senkrechten
+        func room(_ e: Edge) -> Double {
+            vertical(e) ? vf.height - margin * 2 : vf.width - (margin + thick + gap) * 2
+        }
+
+        var used: [Edge: Double] = [:]
+        var placed: [Edge: [Int]] = [:]
+        var allFit = true
+        for i in docks.indices {
+            let len = length(docks[i].items.count)
+            func need(_ e: Edge) -> Double { (used[e] ?? 0) + (placed[e] == nil ? 0 : gap) + len }
+            let order = Edge.allCases.indices.map { Edge.allCases[(i + $0) % Edge.allCases.count] }
+            let fitting = order.first { need($0) <= room($0) }
+            if fitting == nil { allFit = false }
+            let edge = fitting ?? Edge.allCases.max { room($0) - (used[$0] ?? 0) < room($1) - (used[$1] ?? 0) }!
+            used[edge] = need(edge)
+            placed[edge, default: []].append(i)
+        }
+
+        for (edge, list) in placed {
+            let total = used[edge] ?? 0
+            // Laufposition entlang des Randes: senkrecht von oben nach unten, waagerecht von links nach rechts
+            var cursor = vertical(edge) ? vf.midY + total / 2 : vf.midX - total / 2
+            for i in list {
+                let len = length(docks[i].items.count)
+                docks[i].orientation = vertical(edge) ? .vertical : .horizontal
+                switch edge {
+                case .left:   docks[i].originX = vf.minX + margin;          docks[i].originY = cursor
+                case .right:  docks[i].originX = vf.maxX - margin - thick;  docks[i].originY = cursor
+                case .top:    docks[i].originX = cursor;                    docks[i].originY = vf.maxY - margin
+                case .bottom: docks[i].originX = cursor;                    docks[i].originY = vf.minY + margin + thick
+                }
+                cursor += vertical(edge) ? -(len + gap) : (len + gap)
+            }
+        }
+        return allFit
     }
 
     /// Apps, die im macOS-Dock angeheftet sind (com.apple.dock → persistent-apps)
@@ -103,34 +176,6 @@ enum AppGroup: CaseIterable {
         case .media: return "Medien & Kreatives"
         case .system: return "System & Werkzeuge"
         case .other: return "Privat & Weitere"
-        }
-    }
-
-    /// Jede Gruppe zeigt eine andere Dock-Art – ändern lässt sich alles in den Einstellungen.
-    func configure(_ dock: inout DockConfig) {
-        let vf = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        switch self {
-        case .browser:            // feste Leiste am linken Rand
-            dock.kind = .bar
-            dock.orientation = .vertical
-            dock.originX = vf.minX + 8
-            dock.originY = vf.midY + 120
-        case .communication:      // Knopf am rechten Rand, klappt nach unten auf
-            dock.kind = .foldBar
-            dock.collapse = .icon
-            dock.orientation = .vertical
-            dock.anchor = .start
-            dock.originX = vf.maxX
-            dock.originY = vf.midY + 160
-        case .system:             // Stapel oben rechts, fächert im Kreis auf
-            dock.kind = .foldCircle
-            dock.collapse = .stack
-            dock.originX = vf.maxX - 120
-            dock.originY = vf.maxY - 30
-        case .work, .media:       // per Kürzel im Kreis um die Maus
-            dock.kind = .popupCircle
-        case .ai, .other:         // per Kürzel als Reihe an der Maus
-            dock.kind = .popupBar
         }
     }
 

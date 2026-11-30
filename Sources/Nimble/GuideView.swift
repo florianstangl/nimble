@@ -42,7 +42,7 @@ enum GuideContent {
             id: "docks", title: "Docks", symbol: "dock.rectangle",
             intro: "Zusätzliche Docks für die Apps, Ordner, Dateien und Links, die du für eine Aufgabe brauchst.",
             points: [
-                ("Neues Dock", "Menüleiste → „Neues Dock …“ oder Einstellungen → Docks → ＋. „macOS-Dock aufteilen“ (Einstellungen → Allgemein) verteilt die Apps aus dem normalen Dock auf Gruppen."),
+                ("Neues Dock", "Menüleiste → „Neues Dock …“ oder Einstellungen → Docks → ＋. „macOS-Dock aufteilen“ (Einrichtung oder Einstellungen → Allgemein) verteilt die Apps aus dem normalen Dock auf Leisten nach Themen am Bildschirmrand. Ob ein Dock lieber als Knopf, Kreis oder an der Maus erscheint, stellst du danach pro Dock ein."),
                 ("Dock-Arten", "Leiste (immer offen), Klappleiste und Klappkreis (eingeklappt als Knopf oder Stapel, öffnen beim Drüberfahren), Leiste oder Kreis an der Maus (erscheinen per Kürzel direkt am Mauszeiger)."),
                 ("Inhalt", "Apps, Ordner und Dateien aus dem Finder auf das Dock ziehen. Links aus der Adresszeile des Browsers ebenso – oder Rechtsklick → „Link hinzufügen …“, mit frei wählbarem Symbol."),
                 ("Sortieren", "Symbole einfach ziehen, auch in ein anderes Dock. Aus allen Docks herausgezogen und losgelassen, verschwindet ein Symbol."),

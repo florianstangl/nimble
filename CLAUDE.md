@@ -102,7 +102,9 @@ nicht wieder in Nimble einbauen.
 - Einstellungen: Reiter Allgemein, Docks, Zwischenablage, Ablage (`ShelfSettingsView`), Systemwerte, Anleitung.
   Optionen nur zeigen, wo sie wirken (siehe `StyleEditor`: `titleApplies`, `cornersApply`, `spacingApplies`).
 - `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),
-  je Gruppe eine Dock-Art. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
+  jede Gruppe eine sichtbare Leiste (`placeAsBars`: reihum links/rechts/oben/unten, gemittelt, ohne Überlappung).
+  In der Einrichtung werden die Docks danach gesperrt (`splitMacDock(lock:)`), damit Neue nichts aus Versehen
+  verschieben. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
   Erster Start legt bewusst keine Docks an.
 - `SettingsTransfer.swift` – Einstellungen sichern/laden (`NimbleBackup`, JSON) und zurücksetzen
 - `UpdateCheck.swift` – Update-Suche über GitHub Releases (`UpdateCheck.repo`), Download der DMG, dann `Updater.install`.
