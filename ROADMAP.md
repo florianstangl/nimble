@@ -128,6 +128,9 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 - [x] **Neuer Name „Nimble – Dock your stuff“** (v1.0) mit neuem Zeichen (drei aufsteigende Punkte, einfarbig), neue Bundle-ID und neues Zertifikat „Nimble Signatur“.
 - [x] **Übernahme aus Dost** (v1.0): Docks, Zwischenablage, Pins, Bilder und Fenstergrößen; laufendes Dost wird vorher beendet, alte App auf Wunsch in den Papierkorb.
+- [x] **„Was ist neu“** (v1.0): Klick auf die Versionsnummer unten in den Einstellungen. Quelle ist `Changelog.json`, daraus entstehen auch die Release-Notizen.
+- [x] **Fester Direkt-Link** (v1.0): `…/releases/latest/download/Nimble.dmg` für die Webseite.
+- [x] **Veröffentlicht als Release v1.0** am 30.11.2026.
 - [x] **Pins exportieren/importieren** (v1.0): nur die Pinnwand, mit Bildern; Hinzufügen oder Ersetzen.
 - [x] **Einrichtung beim ersten Start** (v1.0) nach dem Vorbild von Vorssaint: Module, wichtigste Einstellungen, Berechtigungen mit Live-Prüfung, überspringbar.
 - [x] **Einstellungen aufgeräumt** (v1.0): Zwischenablage als übersichtliche Abschnitte, eigener Reiter „Ablage“, Dock-Optionen nur dort, wo sie wirken (Ebene bei Docks an der Maus, Namen im Kreis, Ecken/Abstand im Kreis, Knopffarbe, Trennstriche im Kreis, „Klappt auf nach“).
