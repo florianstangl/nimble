@@ -14,7 +14,8 @@ nicht wieder in Nimble einbauen.
 - Native macOS-App (Swift/SwiftUI) statt Single-File-HTML; Daten in `~/Library/Application Support/Nimble`
   statt localStorage. Offline, ohne Account, ohne Tracking – wie alle Vibecoding-Tools.
 - Schrift: macOS-Systemschrift (SF) statt Barlow Condensed, damit Nimble wie ein Teil von macOS wirkt.
-- Footer-Pflicht: Versionszeile unten im Einstellungsfenster und im Menüleisten-Menü.
+- Footer-Pflicht: Versionszeile unten im Einstellungsfenster („Nimble 1.0 · Handgemacht, frei verschenkt · © …“).
+  Klick auf die Versionsnummer öffnet „Was ist neu“. Im Menüleisten-Menü steht bewusst keine Version.
 - Einzige Netzverbindung: `UpdateCheck` fragt höchstens einmal am Tag die öffentliche GitHub-API nach dem neuesten
   Release (abschaltbar, `updateCheckAuto` in UserDefaults; ohne Netz passiert nichts). Keine Nutzerdaten in der Anfrage.
 - Kein Apple-Entwicklerkonto (bewusst, zu teuer für ein kostenloses Werkzeug). Freischaltung per
@@ -39,8 +40,11 @@ nicht wieder in Nimble einbauen.
 - Zertifikat „Nimble Signatur“ (selbst ausgestellt, bis 2036): Hash `1928a7bc…` steht in `Updater.requiredSignature`.
   Es liegt zusätzlich im Passwortmanager des Besitzers (`.p12` + Passwort). Ohne die Secrets bricht der CI-Lauf ab.
 - Bei Tests oder Vorschau-Programmen: `DockStore.savingEnabled = false`, sonst werden echte Docks überschrieben.
-- Version steht in `Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`). Bei jeder
-  ausgelieferten Änderung beide erhöhen. Dateinamen immer mit Versionsnummer.
+- Version steht in `Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`). Vor jedem Release
+  (Push auf `main`) beide erhöhen und in `Changelog.json` einen Eintrag ergänzen (neueste oben, `type`:
+  `neu` | `besser` | `behoben`, kurze Sätze für Nutzer, keine Technik). Der Workflow bricht ohne Eintrag ab und
+  veröffentlicht keine Version doppelt. Aus `Changelog.json` entstehen „Was ist neu“ (`WhatsNew.swift`, aus dem
+  App-Bundle) und die Release-Notizen. Dateinamen immer mit Versionsnummer.
 
 ## Wichtige Regeln für den Code
 - SwiftPM, Swift-5-Sprachmodus. **Keine SwiftUI-Makros** wie `@State`, `@FocusState`, `@Observable`:

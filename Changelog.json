@@ -1,0 +1,14 @@
+[
+  {
+    "version": "1.0",
+    "date": "2026-12",
+    "summary": "Die erste Version von Nimble.",
+    "items": [
+      { "type": "neu", "text": "Docks nach Themen für Apps, Ordner und Links, an jedem Bildschirmrand." },
+      { "type": "neu", "text": "Zwischenablage mit Verlauf, angehefteten Einträgen und #Kürzeln." },
+      { "type": "neu", "text": "Ablage zum kurzen Parken von Dateien." },
+      { "type": "neu", "text": "Systemwerte in der Menüleiste." },
+      { "type": "neu", "text": "Automatische Updates über GitHub." }
+    ]
+  }
+]

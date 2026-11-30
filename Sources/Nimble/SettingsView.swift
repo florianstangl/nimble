@@ -13,6 +13,8 @@ final class SettingsSelection: ObservableObject {
     @Published var tab: Tab = .general
     /// Kapitel der Anleitung, zu dem gesprungen werden soll
     @Published var guideSection: String?
+    /// Fenster „Was ist neu“ (Klick auf die Versionsnummer unten)
+    @Published var showWhatsNew = false
 
     enum Tab: Hashable { case general, docks, clipboard, shelf, system, guide }
 }
@@ -53,9 +55,17 @@ struct SettingsView: View {
             .padding(.top, 6)
             Divider()
             HStack {
-                Text(Updater.versionLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 0) {
+                    Button("Nimble \(Updater.currentVersion)") { sel.showWhatsNew = true }
+                        .buttonStyle(.plain)
+                        .help("Was ist neu?")
+                        .onHover { inside in
+                            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                        }
+                    Text(" · " + Updater.creditLine)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 Spacer()
                 LoginItemToggle()
                 Button("Nach Updates suchen") { UpdateCheck.shared.checkNow() }
@@ -65,6 +75,9 @@ struct SettingsView: View {
             .padding(.vertical, 8)
         }
         .frame(minWidth: 780, minHeight: 600)
+        .sheet(isPresented: $sel.showWhatsNew) {
+            WhatsNewView { sel.showWhatsNew = false }
+        }
         .onAppear {
             if sel.id == nil { sel.id = store.config.docks.first?.id ?? SettingsSelection.allDocks }
         }

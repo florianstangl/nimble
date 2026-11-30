@@ -173,7 +173,7 @@ final class UpdateCheck: ObservableObject {
     }
 
     /// Vergleicht Versionen Stelle für Stelle: 1.10 > 1.9 > 1.0
-    static func isNewer(_ candidate: String, than current: String) -> Bool {
+    nonisolated static func isNewer(_ candidate: String, than current: String) -> Bool {
         let a = candidate.split(separator: ".").map { Int($0) ?? 0 }
         let b = current.split(separator: ".").map { Int($0) ?? 0 }
         for i in 0..<max(a.count, b.count) {

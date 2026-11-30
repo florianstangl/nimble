@@ -178,7 +178,7 @@ struct GuideView: View {
     /// Copyright und Kontakt am Ende der Anleitung
     private var about: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("© \(String(Updater.copyrightYear)) Florian Stangl · Nimble ist ein freies Werkstattprojekt: ohne kommerzielle Absicht gebaut, kostenlos und quelloffen (MIT-Lizenz).")
+            Text("© \(String(Updater.copyrightYear)) Florian Stangl · Nimble ist handgemacht und frei verschenkt: ohne kommerzielle Absicht gebaut, kostenlos und quelloffen (MIT-Lizenz).")
             HStack(spacing: 14) {
                 Link("Kontaktformular", destination: Updater.contactForm)
                 Link("leben-offroad.de", destination: Updater.website)

@@ -21,6 +21,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Nimble" "$APP/Contents/MacOS/Nimble"
 cp Info.plist "$APP/Contents/Info.plist"
+cp Changelog.json "$APP/Contents/Resources/Changelog.json"
 if [ -d Icon/AppIcon.iconset ]; then
   iconutil -c icns Icon/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 fi
