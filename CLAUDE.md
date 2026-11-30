@@ -36,6 +36,8 @@ nicht wieder in Nimble einbauen.
   und hängt `Nimble_v<Version>.dmg` an das Release `v<Version>`, dazu dieselbe Datei als `Nimble.dmg`
   (fester Direkt-Link für die Webseite: `…/releases/latest/download/Nimble.dmg`, nicht umbenennen).
   `UpdateCheck` nimmt bevorzugt die Datei mit Versionsnummer.
+- Branches: `main` ist Standard-Branch und immer der veröffentlichte Stand. Gearbeitet wird auf `nimble`;
+  Release = Version + `Changelog.json` erhöhen, dann `git push origin nimble:main` (nur nach ausdrücklichem „Release“).
 - Testfassung ohne Release: `gh workflow run build.yml --ref <branch>` → DMG als Artefakt am Lauf.
   Für Tests auf dem eigenen Mac immer diese signierte DMG nehmen. `build.sh` signiert anders und
   setzt die Freigabe „Bedienungshilfen“ zurück.
