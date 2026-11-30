@@ -13,7 +13,7 @@ enum Updater {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
     }
     static var versionLine: String {
-        "Nimble \(currentVersion) – Dock your stuff · © \(String(copyrightYear)) Florian Stangl · MIT-Lizenz"
+        "Nimble \(currentVersion) · Ein freies Werkstattprojekt · © \(String(copyrightYear)) Florian Stangl"
     }
     /// Jahr immer aktuell (Footer-Regel der Vibecoding-Projekte)
     static var copyrightYear: Int { Calendar.current.component(.year, from: Date()) }

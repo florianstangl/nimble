@@ -148,9 +148,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(settings)
         menu.addItem(Guide.menuItem())
         _ = item("Nach Updates suchen …", #selector(installUpdate(_:)))
-        let version = NSMenuItem(title: "Nimble \(Updater.currentVersion)", action: nil, keyEquivalent: "")
-        version.isEnabled = false
-        menu.addItem(version)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Nimble beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
