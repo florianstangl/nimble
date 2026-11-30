@@ -142,10 +142,8 @@ struct DockSplitCard: View {
     let controller: DockController
     /// Öffnet die Dock-Einstellungen (mit dem gerade gewählten Dock)
     let openDockSettings: @MainActor () -> Void
-    /// Im Willkommensfenster gibt es zusätzlich „Selbst anlegen“
-    var offerOwnDock = false
-    /// Einrichtung: aufgeteilte Docks gleich sperren
-    var lockDocks = false
+    /// In der Einrichtung: zusätzlich „Selbst anlegen“, und die aufgeteilten Docks werden gleich gesperrt
+    var inSetup = false
 
     private var split: [DockConfig] { store.config.docks.filter(\.fromSplit) }
 
@@ -153,9 +151,9 @@ struct DockSplitCard: View {
         VStack(alignment: .leading, spacing: 8) {
             if split.isEmpty {
                 HStack {
-                    Button("macOS-Dock aufteilen") { SettingsTransfer.splitMacDock(controller: controller, lock: lockDocks) }
+                    Button("macOS-Dock aufteilen") { SettingsTransfer.splitMacDock(controller: controller, lock: inSetup) }
                         .buttonStyle(.borderedProminent)
-                    if offerOwnDock {
+                    if inSetup {
                         Button("Selbst ein Dock anlegen") {
                             SettingsSelection.shared.id = store.addNewDock()
                             openDockSettings()
@@ -170,7 +168,7 @@ struct DockSplitCard: View {
                 Label("\(split.count) Docks angelegt: \(split.map(\.name).joined(separator: ", "))",
                       systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                if lockDocks && store.config.docksLocked {
+                if inSetup && store.config.docksLocked {
                     Label("Die Docks sind gesperrt, damit beim Ausprobieren nichts verrutscht oder verloren geht. Ein Klick öffnet die App, ganze Docks lassen sich trotzdem verschieben. Entsperren: Nimble in der Menüleiste → „Docks sperren“.",
                           systemImage: "lock.fill")
                         .font(.callout)
@@ -338,7 +336,7 @@ struct SetupView: View {
                   ? "Starte mit einer Kopie deines macOS-Docks, nach Themen sortiert – oder leg selbst ein Dock an."
                   : "Du hast schon \(store.config.docks.count) Docks. Anpassen kannst du sie jederzeit unter Einstellungen → Docks.")
             if store.config.docks.isEmpty || store.config.docks.contains(where: \.fromSplit) {
-                card { DockSplitCard(store: store, controller: controller, openDockSettings: openDockSettings, offerOwnDock: true, lockDocks: true) }
+                card { DockSplitCard(store: store, controller: controller, openDockSettings: openDockSettings, inSetup: true) }
             } else {
                 card {
                     VStack(alignment: .leading, spacing: 6) {

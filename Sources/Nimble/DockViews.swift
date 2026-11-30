@@ -356,6 +356,22 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
 
     static let dotSpace: CGFloat = 6
 
+    /// Platz eines Symbols in Leiste und Fächer: Symbol plus Punkt für „läuft“ darunter
+    static func cellSize(_ size: CGFloat) -> NSSize {
+        NSSize(width: size, height: size + dotSpace)
+    }
+
+    /// Größe einer offenen Leiste mit `count` Symbolen (ohne Titel und Trennstriche) –
+    /// dieselben Regeln wie Stapel in `DockController.rebuild` und `FanView.layout(.row)`.
+    static func barSize(count: Int, style: DockStyle, horizontal: Bool) -> NSSize {
+        let cell = cellSize(CGFloat(style.iconSize))
+        let n = CGFloat(count), gaps = CGFloat(max(count - 1, 0)) * CGFloat(style.spacing)
+        let pad = CGFloat(style.padding) * 2
+        return horizontal
+            ? NSSize(width: n * cell.width + gaps + pad, height: cell.height + pad)
+            : NSSize(width: cell.width + pad, height: n * cell.height + gaps + pad)
+    }
+
     var isRunning = false { didSet { needsDisplay = true } }
 
     /// Neigung in Grad (für den Stapel) – animierbar
@@ -379,7 +395,7 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
     }
 
     convenience init(item: DockItem, dockID: UUID, size: CGFloat, zoom: CGFloat) {
-        self.init(frame: NSRect(x: 0, y: 0, width: size, height: size + IconView.dotSpace))
+        self.init(frame: NSRect(origin: .zero, size: IconView.cellSize(size)))
         self.item = item
         self.dockID = dockID
         self.iconSize = size
@@ -393,8 +409,8 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
 
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: size),
-            heightAnchor.constraint(equalToConstant: size + IconView.dotSpace)
+            widthAnchor.constraint(equalToConstant: frame.width),
+            heightAnchor.constraint(equalToConstant: frame.height)
         ])
     }
 

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.2",
+    "date": "2026-11",
+    "items": [
+      { "type": "behoben", "text": "Beim Aufteilen des macOS-Docks konnten sich senkrechte Leisten mit vielen Apps überlappen, und die Leisten am rechten Rand standen etwas vom Rand ab." }
+    ]
+  },
+  {
     "version": "1.1",
     "date": "2026-11",
     "summary": "Ein ruhigerer Start beim ersten Einrichten.",

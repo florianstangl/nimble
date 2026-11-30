@@ -423,7 +423,7 @@ final class FanView: NSView {
         if view is SeparatorView {
             return horizontal ? NSSize(width: 9, height: iconSize) : NSSize(width: iconSize, height: 9)
         }
-        return NSSize(width: iconSize, height: iconSize + IconView.dotSpace)
+        return IconView.cellSize(iconSize)
     }
 
     private var iconIndices: [Int] {
@@ -436,7 +436,7 @@ final class FanView: NSView {
         var frames = Array(repeating: NSRect.zero, count: n)
         var rotations = Array(repeating: CGFloat(0), count: n)
         var alphas = Array(repeating: CGFloat(1), count: n)
-        let cellH = iconSize + IconView.dotSpace
+        let cellH = IconView.cellSize(iconSize).height
 
         switch arrangement {
         case .row(let horizontal):
