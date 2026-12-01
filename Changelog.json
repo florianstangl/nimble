@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.3",
+    "date": "2026-12",
+    "summary": "Dateien aus der Ablage lassen sich wieder in jede App ziehen.",
+    "items": [
+      { "type": "behoben", "text": "Dateien aus der Ablage lassen sich in Apps wie ChatGPT, Claude, Mail oder den Browser ziehen, statt beim Loslassen in die Ablage zurückzuspringen." }
+    ]
+  },
+  {
     "version": "1.2",
     "date": "2026-11",
     "summary": "Behebung von Schwachstellen, Feintuning und Fehlerbehebungen.",

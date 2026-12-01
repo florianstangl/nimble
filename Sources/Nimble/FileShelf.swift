@@ -280,48 +280,25 @@ final class FileShelf: NSObject, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        Self.operationMask(mode: cfg.dragOut, flags: NSEvent.modifierFlags,
-                           targetIsFolder: context == .withinApplication || Self.finderUnderMouse())
+        Self.operationMask(mode: cfg.dragOut, flags: NSEvent.modifierFlags, insideNimble: context == .withinApplication)
     }
 
-    /// Welche Arten das Ziel wählen darf. Ordner im Finder und in Docks bekommen bei „Verschieben“ nur `.move`,
-    /// andere Apps (Mail, Browser …) alles – sonst nähmen sie die Datei gar nicht an. Die Ablage lehnt eigene Dateien ab.
-    nonisolated static func operationMask(mode: ShelfConfig.DragOut, flags: NSEvent.ModifierFlags, targetIsFolder: Bool) -> NSDragOperation {
+    /// Welche Arten das Ziel wählen darf. macOS fragt das nicht laufend ab, sondern legt es fest, sobald der Zeiger
+    /// Nimble verlässt – das spätere Ziel ist da noch unbekannt. Nach außen muss deshalb immer `.copy` dabei sein,
+    /// sonst lehnen Apps wie ChatGPT, Claude, Mail oder Browser die Datei beim Loslassen ab (sie springt zurück).
+    /// „Verschieben“ bietet `.move` ohne `.generic`/`.link` an: Der Finder verschiebt dann, Apps kopieren.
+    nonisolated static func operationMask(mode: ShelfConfig.DragOut, flags: NSEvent.ModifierFlags, insideNimble: Bool) -> NSDragOperation {
         let all: NSDragOperation = [.copy, .move, .generic, .link]
         switch mode {
         case .system:
             return all
         case .move:
             if flags.contains(.option) { return [.copy] }
-            return targetIsFolder ? [.move] : all
+            return insideNimble ? [.move] : [.move, .copy]
         case .copy:
-            if flags.contains(.command) { return [.move] }
+            if flags.contains(.command) { return insideNimble ? [.move] : [.move, .copy] }
             return [.copy, .generic]
         }
-    }
-
-    /// Liegt unter der Maus ein Fenster des Finders (auch der Schreibtisch)? Fenster von Nimble zählen nicht.
-    static func finderUnderMouse() -> Bool {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-              let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
-        else { return false }
-        // Bildschirmkoordinaten von CGWindowList: Ursprung oben links
-        let m = NSEvent.mouseLocation
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let point = CGPoint(x: m.x, y: top - m.y)
-        let own = ProcessInfo.processInfo.processIdentifier
-        for info in list {
-            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != own,
-                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let b = info[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: b as CFDictionary), rect.contains(point)
-            else { continue }
-            let layer = info[kCGWindowLayer as String] as? Int ?? 0
-            if layer != 0 && pid != finder.processIdentifier { continue }   // Menüleiste, Overlays …
-            return pid == finder.processIdentifier
-        }
-        // Nichts gefunden: Schreibtisch (gehört dem Finder)
-        return true
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {

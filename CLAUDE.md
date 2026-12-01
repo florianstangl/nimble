@@ -80,8 +80,9 @@ nicht wieder in Nimble einbauen.
   über einen globalen Maus-Monitor + `NSPasteboard(name: .drag)`; die Ablage hält nur Datei-Verweise (`ShelfConfig`).
   Aktionen (nur Rechtsklick, für die Auswahl) in `ShelfWork.swift`: ZIP per `ditto`, Bilder per ImageIO, PDF per PDFKit,
   Ergebnisse im Cache-Ordner `Ablage`, zurücknehmbar (`ShelfUndoStep`, löscht nur im Cache-Ordner). Herausziehen nach
-  `ShelfConfig.dragOut`: Ordner (Finder/Docks) bekommen bei „Verschieben“ nur `.move`, andere Apps alles
-  (`FileShelf.operationMask`). Anzeige `ShelfConfig.indicator`: orangener Punkt am Nimble-Symbol (`AppDelegate.showShelfDot`), eigenes Menüleisten-Symbol oder nichts; Kürzel `hotKey` (Gruppe „shelf“). Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
+  `ShelfConfig.dragOut` (`FileShelf.operationMask`): macOS legt die erlaubten Arten fest, sobald der Zeiger Nimble
+  verlässt, das Ziel ist dann noch unbekannt. Nach außen deshalb immer `.copy` mitgeben (sonst lehnen ChatGPT, Claude,
+  Browser ab), „Verschieben“ = `[.move, .copy]`; nur innerhalb von Nimble reines `.move`. Kein Raten am Fenster unter der Maus. Anzeige `ShelfConfig.indicator`: orangener Punkt am Nimble-Symbol (`AppDelegate.showShelfDot`), eigenes Menüleisten-Symbol oder nichts; Kürzel `hotKey` (Gruppe „shelf“). Vorschau ist ein eigenes Fenster (`ShelfPreviewWindow`), nicht `QLPreviewPanel`.
 - `FinderCut.swift` – ⌘X/⌘V im Finder (Event-Tap, „Bedienungshilfen“): ⌘X → ⌘C + Vormerken, ⌘V → ⌥⌘V, solange die
   Zwischenablage unverändert ist. Nicht bei Fokus in Textfeldern. Schalter `ClipboardConfig.finderCut`.
 - `DockLinks.swift` – Links als Dock-Einträge (`DockItemKind.link`, Adresse steht in `path`): Symbol zeichnen (`LinkIcon`),
