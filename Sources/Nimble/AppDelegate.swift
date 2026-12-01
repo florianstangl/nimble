@@ -137,6 +137,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = item(count > 0 ? "Ablage für Dateien (\(count))" : "Ablage für Dateien", #selector(toggleShelf(_:)),
                      combo: store.config.clipboard.shelf.hotKey, state: shelf.isVisible)
         }
+        if mods.recorder && ScreenRecorder.isSupported {
+            menu.addItem(.sectionHeader(title: "Bildschirmaufnahme"))
+            let rec = ScreenRecorder.shared
+            _ = item(rec.isRecording ? "Aufnahme beenden und sichern" : "Bildschirm aufnehmen …",
+                     #selector(toggleRecording(_:)), combo: store.config.recorder.hotKey)
+            if rec.isRecording {
+                _ = item(rec.isPaused ? "Aufnahme fortsetzen" : "Aufnahme pausieren", #selector(pauseRecording(_:)))
+            }
+            _ = item("Aufnahme bearbeiten …", #selector(editRecording(_:)))
+        }
         if mods.system {
             menu.addItem(.sectionHeader(title: "Systemwerte"))
             _ = item("In der Menüleiste", #selector(toggleMenuStats(_:)), state: store.config.stats.menuBar)
@@ -190,6 +200,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.clipboard.takeScreenshot() }
     }
 
+    @objc private func toggleRecording(_ sender: NSMenuItem) {
+        // Menü erst schließen lassen, sonst liegt es über der Auswahl
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ScreenRecorder.shared.toggle() }
+    }
+
+    @objc private func pauseRecording(_ sender: NSMenuItem) {
+        ScreenRecorder.shared.togglePause()
+    }
+
+    @objc private func editRecording(_ sender: NSMenuItem) {
+        DispatchQueue.main.async { VideoEditorWindow.chooseAndOpen() }
+    }
+
     @objc private func toggleShelf(_ sender: NSMenuItem) {
         DispatchQueue.main.async { [weak self] in self?.shelf.toggle() }
     }
@@ -227,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuStats.sync()
         clipboard.sync()
         shelf.sync()
+        ScreenRecorder.shared.sync()
         FinderCut.shared.update(enabled: store.config.modules.clipboard && store.config.clipboard.finderCut)
     }
 

@@ -16,7 +16,7 @@ final class SettingsSelection: ObservableObject {
     /// Fenster „Was ist neu“ (Klick auf die Versionsnummer unten)
     @Published var showWhatsNew = false
 
-    enum Tab: Hashable { case general, docks, clipboard, shelf, system, guide }
+    enum Tab: Hashable { case general, docks, clipboard, shelf, system, recorder, guide }
 }
 
 struct SettingsView: View {
@@ -47,6 +47,11 @@ struct SettingsView: View {
                     SystemSettingsView(store: store)
                         .tabItem { Label("Systemwerte", systemImage: "gauge.with.dots.needle.33percent") }
                         .tag(SettingsSelection.Tab.system)
+                }
+                if store.config.modules.recorder && ScreenRecorder.isSupported {
+                    RecorderSettingsView(store: store, controller: controller)
+                        .tabItem { Label("Aufnahme", systemImage: "record.circle") }
+                        .tag(SettingsSelection.Tab.recorder)
                 }
                 GuideView()
                     .tabItem { Label("Anleitung", systemImage: "book") }

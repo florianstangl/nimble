@@ -121,6 +121,17 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.5
+
+- [x] **Modul Bildschirmaufnahme** (v1.5): Bereich/Fenster/Bildschirm, Mikrofon + Systemton (gemischt und getrennt), leuchtender Rahmen, Steuerleiste mit Pegeln, Pause, Höchstdauer, Wachhalten, Absturzschutz, Zeiger-Punkt und Klick-Wellen, Schneiden und Lautstärke je Quelle.
+
+### Ideen für später
+
+- [ ] Webcam-Bild in einer Ecke (rund, verschiebbar)
+- [ ] Zeigerstil nachträglich im Editor ändern (dafür Zeiger getrennt aufnehmen)
+- [ ] Bereich nach dem Aufziehen an den Rändern in der Größe ändern
+- [ ] Automatisches Heranzoomen bei Klicks
+
 ## Nimble 1.4
 
 - [x] **Lüfter in den Systemwerten** (v1.4): Drehzahl über den Systemcontroller (`Fans.swift`, nur lesend), Menüleiste „FAN“ als Balken in Prozent (Lage zwischen kleinster und größter Drehzahl), Menü mit Umdrehungen, ohne Lüfter ausgeblendet.

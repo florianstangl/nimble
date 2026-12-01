@@ -33,3 +33,20 @@ Fenster und klickt „macOS-Dock aufteilen“ per Mausereignis (`win.sendEvent`)
   erreichbar; dafür die Rechnung mit festen Docks über `AppFinder.placeAsBars(…, avoiding:, screen:)` prüfen und
   die Größe gegen einen echten `NSStackView` (Titel + `IconView`s) vergleichen, nie gegen eine eigene Formel.
 - Mit Magnet-Effekt (`magnet`) sind die Fenster größer als die Leiste (Platz zum Wachsen) – das ist gewollt.
+
+## Bildschirmaufnahme prüfen
+
+Eine echte ScreenCaptureKit-Aufnahme geht im Prüfprogramm nicht (keine Freigabe „Bildschirmaufnahme“) –
+die echte Aufnahme prüft nur die signierte Testfassung (`gh workflow run build.yml --ref nimble`).
+Prüfbar ohne Freigabe:
+- **Aufnahme-Kern:** `RecordingEngine(filter: nil, …)`, `prepareWriter()`, dann künstliche Bilder/Töne mit
+  `engine.onQueue { engine.ingest(video:at:) / ingest(audio:mic:) }` in Rechneruhr-Zeit (`CMClockGetHostTimeClock`).
+  Ton **lückenlos** wie ein echter Strom erzeugen (Stücke à 1024 Samples, nicht verschachteltes Float32 per
+  `CMAudioSampleBufferCreateWithPacketDescriptions` + `CMSampleBufferSetDataBufferFromAudioBufferList`) – selbst
+  gebaute Puffer mit anderer Form lassen den Writer mit -16122 scheitern und täuschen einen Fehler im Kern vor.
+  Danach `RecordingFiles.finish` und Spuren/Längen prüfen (Bild ≈ Ton, Pause herausgerechnet).
+- **Auswahl/Rahmen/Leiste:** `RecordSelection` zeigen, Maus per `win.sendEvent(NSEvent.mouseEvent …)`, Tasten per
+  `NSApp.postEvent` (lokale Monitore sehen nur Ereignisse aus der Schlange). Objekte mit `[weak self]` im
+  Prüfprogramm global festhalten, sonst sind sie weg, bevor das Ereignis ankommt.
+- **Editor:** `VideoEditorWindow.open(url)` mit einer fertigen Test-mp4, `model.markStart/markEnd`, ⌫ als Tastenereignis,
+  `model.save()` → neue Datei nachmessen.

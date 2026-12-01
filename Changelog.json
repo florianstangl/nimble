@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.5",
+    "date": "2026-12",
+    "summary": "Neues Modul Bildschirmaufnahme: Videos mit Ton aufnehmen und schneiden.",
+    "items": [
+      { "type": "neu", "text": "Bereich, Fenster oder ganzen Bildschirm als Video aufnehmen – mit deiner Stimme und dem Ton des Macs, z. B. anderen im Meeting. Einschalten unter Einstellungen → Allgemein → Module, starten mit ⌃⌥R." },
+      { "type": "neu", "text": "Ein leuchtender Rahmen zeigt während der ganzen Aufnahme, was gerade aufgenommen wird; kleine Pegel zeigen, ob Mikrofon und Systemton Ton liefern." },
+      { "type": "neu", "text": "Pause, Höchstdauer mit Hinweis, Mac bleibt wach, und nach einem Absturz wird die Aufnahme beim nächsten Start wiederhergestellt." },
+      { "type": "neu", "text": "Für Hilfevideos: Mauszeiger als farbiger Punkt und Wellen bei jedem Klick." },
+      { "type": "neu", "text": "Bearbeiten: Stellen herausschneiden und Mikrofon und Systemton getrennt lauter oder leiser stellen. Das Original bleibt erhalten." }
+    ]
+  },
+  {
     "version": "1.4",
     "date": "2026-12",
     "summary": "Die Systemwerte zeigen jetzt auch den Lüfter.",

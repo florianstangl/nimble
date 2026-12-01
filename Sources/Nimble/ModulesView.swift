@@ -18,8 +18,10 @@ enum ModuleCatalog {
         ModuleInfo(id: "clipboard", title: "Zwischenablage", symbol: "doc.on.clipboard",
                    text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder STRG antippen."),
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
-                   text: "CPU, GPU, RAM, freier Festplattenspeicher, Akku und Lüfter oben in der Menüleiste.")
-    ]
+                   text: "CPU, GPU, RAM, freier Festplattenspeicher, Akku und Lüfter oben in der Menüleiste."),
+        ModuleInfo(id: "recorder", title: "Bildschirmaufnahme", symbol: "record.circle",
+                   text: "Bereich, Fenster oder Bildschirm als Video – mit Mikrofon und Systemton, leuchtendem Rahmen, Pause und Schneiden. Ab macOS 15.")
+    ].filter { $0.id != "recorder" || ScreenRecorder.isSupported }
 }
 
 extension ModulesConfig {
@@ -28,6 +30,7 @@ extension ModulesConfig {
         case "docks": return docks
         case "clipboard": return clipboard
         case "system": return system
+        case "recorder": return recorder
         default: return false
         }
     }
@@ -37,6 +40,7 @@ extension ModulesConfig {
         case "docks": docks = on
         case "clipboard": clipboard = on
         case "system": system = on
+        case "recorder": recorder = on
         default: break
         }
     }

@@ -97,6 +97,17 @@ nicht wieder in Nimble einbauen.
 - `GuideView.swift` – Anleitung (Reiter „Anleitung“, Kapitel in `GuideContent`, Sprung per `Guide.open("kapitel")`).
   Bei neuen Funktionen die Anleitung mit ergänzen.
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku, Lüfter in der Menüleiste
+- Modul Bildschirmaufnahme (ab macOS 15, `modules.recorder`, anfangs aus; `RecorderConfig`):
+  `ScreenRecorder` (Ablauf: Freigaben → `RecordSelection` → Countdown → `RecordingEngine` → `RecordingFiles.finish`,
+  Pause, Höchstdauer, Wachhalten per IOPMAssertion, Wiederherstellen beim Start), `RecorderUI` (Auswahl, leuchtender
+  `RecordingFrame`, `RecordingPill`), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
+  Systemton + Mikrofon getrennt; Zeiger-Punkt und Klick-Wellen werden live per Core Image eingezeichnet, bei stehendem
+  Bild wird das letzte Bild wiederholt), `RecordingFiles` (Fertigstellen: Bild umverpacken, Ton gemischt + getrennte
+  Spuren ausgeschaltet), `VideoEditor` (Schneiden, Lautstärke je Quelle, Sichern als „… (bearbeitet).mp4“).
+  Regeln: Pausen nach **Zeitstempel** herausnehmen, nicht nach Ankunft (AAC hängt Lücken sonst aneinander → Bild und
+  Ton laufen auseinander). Aus der Aufnahme nur die eigenen Rahmen-/Leisten-/Symbolfenster ausnehmen (`excludingWindows`),
+  nicht ganz Nimble – Docks sollen im Video bleiben. Getrennte Spuren erkennt der Editor an „ausgeschaltet“ + Kanalzahl
+  (1 = Mikrofon), nicht an Metadaten (MP4 verwirft QuickTime-Kommentare).
   (`Fans.swift`: SMC nur lesend, Prozent = Lage zwischen kleinster und größter Drehzahl, `KeyData` mit ausdrücklichen Füllbytes = 80 Byte, sonst liefert jeder Schlüssel nichts)
 - `ModulesView.swift` – Reiter „Allgemein“ und die Einrichtung beim ersten Start (`SetupView`: Willkommen, Module,
   Zwischenablage, Docks, Berechtigungen, Fertig; überspringbar, `AppConfig.setupDone`)

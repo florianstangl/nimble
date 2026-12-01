@@ -126,11 +126,26 @@ enum GuideContent {
             intro: "Kleine Anzeige in der Menüleiste: CPU, GPU, Arbeitsspeicher, freier Festplattenspeicher, Akku und Lüfter – jeweils einzeln ein- und ausschaltbar unter Einstellungen → Systemwerte.",
             points: []),
         GuideSection(
+            id: "aufnahme", title: "Bildschirmaufnahme", symbol: "record.circle",
+            intro: "Bereich, Fenster oder ganzen Bildschirm als Video aufnehmen – mit deiner Stimme und dem Ton des Macs (z. B. andere im Meeting). Einschalten unter Einstellungen → Allgemein → Module, starten mit ⌃⌥R oder über das Menü. Ab macOS 15.",
+            points: [
+                ("Auswählen", "Oben erscheint eine Leiste: Bereich aufziehen, Fenster anklicken oder Bildschirm anklicken. Einen Bereich kannst du verschieben oder neu aufziehen. Mikrofon und Systemton schaltest du dort ein und aus. ↩ startet, esc bricht ab."),
+                ("Leuchtender Rahmen", "Während der Aufnahme leuchtet ein Rahmen um genau den Teil, der aufgenommen wird (neongrün oder gold). Bei Pause wird er orange. Rahmen und Steuerleiste sind selbst nicht im Video."),
+                ("Steuerleiste", "Zeigt die Laufzeit und mit kleinen Pegeln, ob Mikrofon und Systemton gerade Ton liefern. Pause und Stopp dort, im roten Symbol in der Menüleiste oder mit dem Kürzel."),
+                ("Zeiger und Klicks", "Für Hilfevideos: Zeiger als farbiger Punkt und Wellen bei jedem Klick (Einstellungen → Aufnahme). Beides wird gleich beim Aufnehmen eingezeichnet."),
+                ("Wach bleiben und Höchstdauer", "Der Mac schläft während der Aufnahme nicht ein. Nach der eingestellten Höchstdauer (Standard 1 Stunde) wird automatisch gesichert – eine Minute vorher kommt ein Hinweis. Eine Stunde braucht je nach Bildschirm etwa 1–3 GB."),
+                ("Sicher gegen Abbrüche", "Nimble schreibt alle 2 Sekunden einen Zwischenstand. Stürzt etwas ab oder geht der Strom aus, stellt Nimble die Aufnahme beim nächsten Start wieder her."),
+                ("Ton", "Die fertige Datei hat eine gemischte Tonspur, die überall abspielt, und zusätzlich Mikrofon und Systemton getrennt – zum Nachregeln beim Bearbeiten oder in Schnittprogrammen."),
+                ("Bearbeiten", "Nach dem Sichern „Bearbeiten“: in der Zeitleiste eine Stelle markieren (ziehen oder I/O), ⌫ schneidet sie heraus, ⌘Z nimmt es zurück, Leertaste spielt ab. Lautstärke von Mikrofon und Systemton getrennt regeln. „Sichern“ legt eine neue Datei „… (bearbeitet).mp4“ an – das Original bleibt."),
+                ("Einverständnis", "Andere in einem Meeting aufzuzeichnen ist nur mit deren Einverständnis erlaubt."),
+            ]),
+        GuideSection(
             id: "freigaben", title: "Freigaben und Datenschutz", symbol: "lock.shield",
             intro: "Manche Funktionen brauchen eine Freigabe in Systemeinstellungen → Datenschutz & Sicherheit.",
             points: [
                 ("Bedienungshilfen", "Für direktes Einfügen, #Kürzel in jeder App, Kürzel mit Maustasten und die Hinweis-Punkte an App-Symbolen."),
-                ("Bildschirmaufnahme", "Für Bildschirmfotos mit Nimble."),
+                ("Bildschirm- & Systemaudioaufnahme", "Für Bildschirmfotos und Bildschirmaufnahmen mit Nimble."),
+                ("Mikrofon", "Nur für Bildschirmaufnahmen mit eingeschaltetem Mikrofon – macOS fragt beim ersten Mal."),
                 ("Deine Daten", "Docks, Verlauf und Bilder liegen nur auf deinem Mac (~/Library/Application Support/Nimble). Passwort-Apps zeichnet die Zwischenablage nie auf; weitere Apps lassen sich ausschließen."),
                 ("Sichern und Update", "Einstellungen → Allgemein → „Einstellungen sichern …“ bzw. laden. Nach neuen Versionen sucht Nimble einmal am Tag selbst bei GitHub (abschaltbar unter Allgemein → Updates), sonst Menü → „Nach Updates suchen …“. Installiert wird nur, was die Nimble-Signatur trägt."),
             ]),

@@ -1,0 +1,519 @@
+import AppKit
+import AVFoundation
+import IOKit.pwr_mgt
+import ScreenCaptureKit
+
+/// Modul Bildschirmaufnahme: Auswahl → Countdown → Aufnahme mit leuchtendem Rahmen und Steuerleiste →
+/// Sichern als `.mp4` (gemischter Ton + getrennte Spuren). Ab macOS 15.
+@MainActor
+final class ScreenRecorder {
+    static let shared = ScreenRecorder()
+
+    enum State { case idle, selecting, countdown, recording, finishing }
+    private(set) var state = State.idle
+
+    nonisolated static var isSupported: Bool {
+        if #available(macOS 15.0, *) { return true }
+        return false
+    }
+
+    private var store: DockStore { DockStore.shared }
+    private var cfg: RecorderConfig { store.config.recorder }
+    private var hotKeySignature = ""
+    private var recoveredOnce = false
+
+    private var selection: RecordSelection?
+    private var engineBox: AnyObject?
+    private var frame: RecordingFrame?
+    private var pill: RecordingPill?
+    private var statusItem: NSStatusItem?
+    private var ticker: Timer?
+    private var windowTracker: Timer?
+    private var clickMonitors: [Any] = []
+    private var awake: IOPMAssertionID = 0
+    private var choice: RecordChoice?
+    private var startedAt = Date()
+    private var pausedTotal: TimeInterval = 0
+    private var pausedSince: Date?
+    private var lastDiskCheck = Date()
+    private var stopReason: String?
+    private var micName = ""
+
+    // MARK: Ein/aus, Kürzel
+
+    func sync() {
+        let on = store.config.modules.recorder && Self.isSupported
+        let combo = on ? cfg.hotKey : nil
+        let sig = combo.map(\.signature) ?? "none"
+        if sig != hotKeySignature {
+            hotKeySignature = sig
+            if let combo {
+                HotKeyManager.shared.set(group: "recorder", bindings: [
+                    .init(combo: combo) { [weak self] in self?.toggle() }
+                ])
+            } else {
+                HotKeyManager.shared.clear(group: "recorder")
+            }
+        }
+        if on && !recoveredOnce {
+            recoveredOnce = true
+            recoverLeftovers()
+        }
+    }
+
+    /// Kürzel/Menü: Auswahl öffnen, oder laufende Aufnahme beenden
+    func toggle() {
+        switch state {
+        case .idle: begin()
+        case .selecting: selection?.cancel()
+        case .countdown: cancelCountdown()
+        case .recording: stop()
+        case .finishing: break
+        }
+    }
+
+    var isRecording: Bool { state == .recording }
+    var isPaused: Bool { pausedSince != nil }
+
+    // MARK: Auswahl
+
+    private func begin() {
+        guard Self.isSupported else {
+            alert("Bildschirmaufnahme braucht macOS 15 oder neuer.", info: "Auf diesem Mac lässt sich nur ein Bildschirmfoto aufnehmen.")
+            return
+        }
+        guard CGPreflightScreenCaptureAccess() else {
+            _ = CGRequestScreenCaptureAccess()
+            alert("Nimble braucht die Freigabe „Bildschirm- & Systemaudioaufnahme“.",
+                  info: "Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme → Nimble einschalten. Danach Nimble neu starten.",
+                  openSettings: true)
+            return
+        }
+        state = .selecting
+        pill?.close()
+        let sel = RecordSelection(store: store) { [weak self] choice in
+            guard let self else { return }
+            self.selection = nil
+            if let choice { self.prepare(choice) } else { self.state = .idle }
+        }
+        selection = sel
+        sel.show()
+    }
+
+    // MARK: Countdown und Start
+
+    private var countdownTask: Task<Void, Never>?
+
+    private func prepare(_ choice: RecordChoice) {
+        self.choice = choice
+        let pill = RecordingPill()
+        pill.model.onPause = { [weak self] in self?.togglePause() }
+        pill.model.onStop = { [weak self] in self?.stop() }
+        pill.model.onEdit = { [weak self] url in
+            self?.pill?.close()
+            VideoEditorWindow.open(url)
+        }
+        pill.model.onClose = { [weak self] in self?.pill?.close() }
+        self.pill = pill
+        frame = RecordingFrame(rect: choice.rect, color: RecorderColors.frame(cfg.frameColor), inside: choice.mode == .screen)
+        // Steuerleiste und rotes Symbol schon jetzt zeigen: Sie müssen beim Start sichtbar sein,
+        // damit die Aufnahme genau diese Fenster auslassen kann (Docks & Co. bleiben im Video)
+        pill.set(cfg.countdown ? .countdown(3) : .starting)
+        pill.place(near: choice.rect)
+        showStatusItem()
+
+        state = .countdown
+        countdownTask = Task { [weak self] in
+            guard let self else { return }
+            // Mikrofon-Freigabe vorher klären (fragt macOS beim ersten Mal)
+            var micAllowed = self.cfg.microphone
+            if micAllowed {
+                switch AVCaptureDevice.authorizationStatus(for: .audio) {
+                case .authorized: break
+                case .notDetermined: micAllowed = await AVCaptureDevice.requestAccess(for: .audio)
+                default: micAllowed = false
+                }
+                if !micAllowed {
+                    pill.model.note = "Mikrofon nicht freigegeben – Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon → Nimble."
+                }
+            }
+            if self.cfg.countdown {
+                for n in stride(from: 3, through: 1, by: -1) {
+                    pill.set(.countdown(n))
+                    pill.place(near: choice.rect)
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    if Task.isCancelled { return }
+                }
+            }
+            guard self.state == .countdown else { return }
+            if #available(macOS 15.0, *) {
+                await self.start(choice, microphone: micAllowed)
+            }
+        }
+    }
+
+    private func cancelCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        frame?.close()
+        frame = nil
+        pill?.close()
+        if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
+        statusItem = nil
+        state = .idle
+    }
+
+    @available(macOS 15.0, *)
+    private var engine: RecordingEngine? { engineBox as? RecordingEngine }
+
+    @available(macOS 15.0, *)
+    private func start(_ choice: RecordChoice, microphone: Bool) async {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            // Nur Rahmen, Steuerleiste und rotes Symbol auslassen – Docks und andere Nimble-Fenster bleiben im Video
+            let ownIDs = Set([frame?.windowNumber, pill?.windowNumber, statusItem?.button?.window?.windowNumber]
+                .compactMap { $0 }.map { CGWindowID($0) })
+            let hidden = content.windows.filter { ownIDs.contains($0.windowID) }
+            guard let display = content.displays.first(where: { $0.displayID == choice.displayID }) ?? content.displays.first else {
+                throw RecorderError.message("Kein Bildschirm gefunden.")
+            }
+            let filter: SCContentFilter
+            var sourceRect: CGRect?
+            switch choice.mode {
+            case .window:
+                guard let id = choice.windowID, let w = content.windows.first(where: { $0.windowID == id }) else {
+                    throw RecorderError.message("Das Fenster ist nicht mehr da.")
+                }
+                filter = SCContentFilter(desktopIndependentWindow: w)
+            case .screen:
+                filter = SCContentFilter(display: display, excludingWindows: hidden)
+            case .area:
+                filter = SCContentFilter(display: display, excludingWindows: hidden)
+                let screenFrame = NSScreen.screens.first { $0.displayID == display.displayID }?.frame ?? choice.rect
+                sourceRect = CGRect(x: choice.rect.minX - screenFrame.minX, y: screenFrame.maxY - choice.rect.maxY,
+                                    width: choice.rect.width, height: choice.rect.height)
+            }
+            let scale = CGFloat(filter.pointPixelScale)
+            let size = Self.outputSize(points: choice.rect.size, scale: scale)
+            let videoScale = CGFloat(size.width) / max(choice.rect.width, 1)
+            var overlay: RecordingOverlay?
+            if cfg.cursor == .dot || cfg.highlightClicks {
+                overlay = RecordingOverlay(dot: cfg.cursor == .dot ? RecordingOverlay.color(cfg.dotColor) : nil,
+                                           clicks: cfg.highlightClicks ? RecordingOverlay.color(cfg.dotColor) : nil,
+                                           scale: videoScale)
+            }
+            let options = RecordingEngine.Options(width: size.width, height: size.height, systemAudio: cfg.systemAudio,
+                                                  microphone: microphone, microphoneID: cfg.microphoneID, overlay: overlay)
+            let engine = RecordingEngine(filter: filter, options: options, captureRect: choice.rect, raw: RecordingFiles.newRawURL())
+            engine.sourceRect = sourceRect
+            engine.onStop = { [weak self] error in
+                guard let self, self.state == .recording else { return }
+                self.stop(reason: "macOS hat die Aufnahme beendet (z. B. Ruhezustand, Bildschirm getrennt oder Fenster geschlossen). Bis dahin ist alles gesichert."
+                          + (error.map { "\n\($0.localizedDescription)" } ?? ""))
+            }
+            engineBox = engine
+            try await engine.start()
+            guard state == .countdown else { _ = await engine.stop(); return }
+            micName = microphone ? Microphones.name(for: cfg.microphoneID) : ""
+            recordingStarted(choice, systemAudio: options.systemAudio, microphone: microphone)
+        } catch {
+            engineBox = nil
+            frame?.close()
+            frame = nil
+            if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
+            statusItem = nil
+            state = .idle
+            pill?.set(.failed("Aufnahme ließ sich nicht starten: \((error as? RecorderError)?.text ?? error.localizedDescription)"))
+            if let choice = self.choice { pill?.place(near: choice.rect) }
+        }
+    }
+
+    /// Größe des Videos: Pixel des Bereichs, höchstens 3840 × 2304 (H.264), gerade Zahlen
+    nonisolated static func outputSize(points: CGSize, scale: CGFloat) -> (width: Int, height: Int) {
+        var w = points.width * scale, h = points.height * scale
+        let shrink = min(1, 3840 / max(w, 1), 2304 / max(h, 1))
+        w *= shrink
+        h *= shrink
+        return (max(2, Int(w) / 2 * 2), max(2, Int(h) / 2 * 2))
+    }
+
+    private func recordingStarted(_ choice: RecordChoice, systemAudio: Bool, microphone: Bool) {
+        state = .recording
+        startedAt = Date()
+        pausedTotal = 0
+        pausedSince = nil
+        stopReason = nil
+        lastDiskCheck = Date()
+        guard let pill else { return }
+        pill.model.micOn = microphone
+        pill.model.micName = micName
+        pill.model.systemOn = systemAudio
+        pill.model.paused = false
+        pill.model.time = "00:00"
+        pill.set(.recording)
+        pill.place(near: choice.rect)
+
+        if cfg.keepAwake {
+            IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                        "Nimble nimmt den Bildschirm auf" as CFString, &awake)
+        }
+        if cfg.highlightClicks {
+            let handler: (NSEvent) -> Void = { [weak self] event in
+                let time = event.timestamp
+                let point = NSEvent.mouseLocation
+                MainActor.assumeIsolated {
+                    if #available(macOS 15.0, *) { self?.engine?.addClick(at: point, time: time) }
+                }
+            }
+            if let g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: handler) { clickMonitors.append(g) }
+            if let l = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { handler($0); return $0 }) { clickMonitors.append(l) }
+        }
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        if choice.mode == .window, let id = choice.windowID {
+            windowTracker = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.trackWindow(id) }
+            }
+        }
+    }
+
+    // MARK: Während der Aufnahme
+
+    private var elapsed: TimeInterval {
+        let pausedNow = pausedSince.map { Date().timeIntervalSince($0) } ?? 0
+        return Date().timeIntervalSince(startedAt) - pausedTotal - pausedNow
+    }
+
+    private func tick() {
+        guard state == .recording, let pill else { return }
+        let time = RecordingFiles.clock(elapsed)
+        pill.model.time = time
+        pill.model.blink.toggle()
+        if #available(macOS 15.0, *), let engine {
+            let l = engine.takeLevels()
+            pill.model.micLevel = l.mic
+            pill.model.systemLevel = l.system
+        }
+        statusItem?.button?.attributedTitle = Self.statusTitle(time, paused: isPaused)
+
+        if cfg.maxMinutes > 0 {
+            let limit = TimeInterval(cfg.maxMinutes * 60)
+            if elapsed >= limit {
+                stop(reason: "Höchstdauer von \(cfg.maxMinutes) Min. erreicht – die Aufnahme ist gesichert. Starte einfach eine neue.")
+                return
+            }
+            if elapsed >= limit - 60, pill.model.note == nil {
+                pill.model.note = "Noch 1 Minute bis zur Höchstdauer (\(cfg.maxMinutes) Min.) – dann wird automatisch gesichert."
+                pill.layout()
+            }
+        }
+        if Date().timeIntervalSince(lastDiskCheck) > 10 {
+            lastDiskCheck = Date()
+            if let free = RecordingFiles.freeBytes(at: RecordingFiles.workFolder), free < 2_000_000_000 {
+                stop(reason: "Der Speicherplatz wird knapp – die Aufnahme wurde vorsorglich beendet und gesichert.")
+            }
+        }
+    }
+
+    /// Fenster-Aufnahme: Rahmen und Zeiger folgen dem Fenster
+    private func trackWindow(_ id: CGWindowID) {
+        guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+              let b = info[kCGWindowBounds as String] as? [String: Any],
+              let r = CGRect(dictionaryRepresentation: b as CFDictionary) else {
+            frame?.setVisible(false)
+            return
+        }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let rect = CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
+        let onScreen = info[kCGWindowIsOnscreen as String] as? Bool ?? false
+        frame?.setVisible(onScreen)
+        guard rect != choice?.rect else { return }
+        choice?.rect = rect
+        frame?.move(to: rect)
+        if #available(macOS 15.0, *) { engine?.captureRect = rect }
+    }
+
+    func togglePause() {
+        guard state == .recording else { return }
+        if #available(macOS 15.0, *), let engine {
+            if let since = pausedSince {
+                pausedTotal += Date().timeIntervalSince(since)
+                pausedSince = nil
+                engine.resume()
+            } else {
+                pausedSince = Date()
+                engine.pause()
+            }
+        }
+        pill?.model.paused = isPaused
+        frame?.apply(paused: isPaused)
+        statusItem?.button?.attributedTitle = Self.statusTitle(RecordingFiles.clock(elapsed), paused: isPaused)
+    }
+
+    // MARK: Menüleiste: roter Punkt mit Laufzeit
+
+    private func showStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.attributedTitle = Self.statusTitle("00:00", paused: false)
+        let menu = NSMenu()
+        let pause = NSMenuItem(title: "Pause", action: #selector(RecorderMenuTarget.pause), keyEquivalent: "")
+        let stop = NSMenuItem(title: "Aufnahme beenden und sichern", action: #selector(RecorderMenuTarget.stop), keyEquivalent: "")
+        pause.target = RecorderMenuTarget.shared
+        stop.target = RecorderMenuTarget.shared
+        menu.addItem(pause)
+        menu.addItem(stop)
+        menu.delegate = RecorderMenuTarget.shared
+        item.menu = menu
+        statusItem = item
+    }
+
+    private static func statusTitle(_ time: String, paused: Bool) -> NSAttributedString {
+        let s = NSMutableAttributedString(string: paused ? "❚❚ " : "● ", attributes: [
+            .foregroundColor: paused ? NSColor.systemOrange : NSColor.systemRed,
+            .font: NSFont.systemFont(ofSize: 12, weight: .bold)
+        ])
+        s.append(NSAttributedString(string: time, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]))
+        return s
+    }
+
+    // MARK: Beenden und Sichern
+
+    func stop(reason: String? = nil) {
+        guard state == .recording else { return }
+        state = .finishing
+        stopReason = reason
+        ticker?.invalidate()
+        ticker = nil
+        windowTracker?.invalidate()
+        windowTracker = nil
+        clickMonitors.forEach(NSEvent.removeMonitor)
+        clickMonitors.removeAll()
+        if awake != 0 {
+            IOPMAssertionRelease(awake)
+            awake = 0
+        }
+        frame?.close()
+        frame = nil
+        if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
+        statusItem = nil
+        pill?.model.note = reason
+        pill?.set(.finishing)
+
+        guard #available(macOS 15.0, *), let engine else { state = .idle; return }
+        let folder = RecordingFiles.targetFolder(cfg)
+        let openEditor = cfg.openEditor
+        Task {
+            let ok = await engine.stop()
+            self.engineBox = nil
+            let raw = engine.raw
+            if !ok {
+                try? FileManager.default.removeItem(at: raw)
+                self.finished(.failure("Es wurde kein Bild aufgenommen."), openEditor: false)
+                return
+            }
+            let target = RecordingFiles.targetURL(in: folder)
+            do {
+                try await RecordingFiles.finish(raw: raw, to: target)
+                try? FileManager.default.removeItem(at: raw)
+                self.finished(.success(target), openEditor: openEditor)
+            } catch {
+                // Nichts verlieren: Roh-Datei in den Zielordner legen
+                let fallback = RecordingFiles.uniqueURL(target.deletingPathExtension().appendingPathExtension("mov"))
+                try? FileManager.default.moveItem(at: raw, to: fallback)
+                self.finished(.failure("Fertigstellen fehlgeschlagen (\(error.localizedDescription)). Die Rohaufnahme liegt unter „\(fallback.lastPathComponent)“."),
+                              openEditor: false)
+            }
+        }
+    }
+
+    private enum Outcome { case success(URL), failure(String) }
+
+    private func finished(_ outcome: Outcome, openEditor: Bool) {
+        state = .idle
+        guard let pill else { return }
+        switch outcome {
+        case .success(let url):
+            if openEditor {
+                pill.close()
+                VideoEditorWindow.open(url)
+            } else {
+                pill.set(.saved(url))
+            }
+        case .failure(let text):
+            pill.set(.failed(text))
+        }
+    }
+
+    // MARK: Nach Absturz
+
+    /// Roh-Dateien vom letzten Mal fertigstellen (Absturz, Stromausfall, Nimble beendet während der Aufnahme)
+    private func recoverLeftovers() {
+        let files = RecordingFiles.leftovers(except: nil)
+        guard !files.isEmpty else { return }
+        let folder = RecordingFiles.targetFolder(cfg)
+        Task {
+            var saved: [URL] = []
+            for raw in files {
+                let date = (try? raw.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+                let target = RecordingFiles.targetURL(in: folder, date: date, suffix: " (wiederhergestellt)")
+                do {
+                    try await RecordingFiles.finish(raw: raw, to: target)
+                    try? FileManager.default.removeItem(at: raw)
+                    saved.append(target)
+                } catch {
+                    let size = (try? raw.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                    if size < 200_000 {
+                        try? FileManager.default.removeItem(at: raw)   // nur Dateikopf, kein Bild
+                    } else {
+                        let fallback = RecordingFiles.uniqueURL(target.deletingPathExtension().appendingPathExtension("mov"))
+                        try? FileManager.default.moveItem(at: raw, to: fallback)
+                        saved.append(fallback)
+                    }
+                }
+            }
+            guard let last = saved.last, self.state == .idle else { return }
+            let pill = RecordingPill()
+            pill.model.onEdit = { url in pill.close(); VideoEditorWindow.open(url) }
+            pill.model.onClose = { pill.close() }
+            pill.model.note = saved.count == 1 ? "Eine abgebrochene Aufnahme wurde wiederhergestellt."
+                                               : "\(saved.count) abgebrochene Aufnahmen wurden wiederhergestellt."
+            self.pill = pill
+            pill.set(.saved(last))
+            let vf = NSScreen.mainVisibleFrame
+            pill.place(near: CGRect(x: vf.midX - 1, y: vf.maxY - 1, width: 2, height: 2))
+        }
+    }
+
+    // MARK: Hinweise
+
+    private func alert(_ text: String, info: String, openSettings: Bool = false) {
+        let a = NSAlert()
+        a.messageText = text
+        a.informativeText = info
+        if openSettings {
+            a.addButton(withTitle: "Systemeinstellungen öffnen")
+            a.addButton(withTitle: "Später")
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        if a.runModal() == .alertFirstButtonReturn, openSettings { ScreenCapture.openPrivacySettings() }
+    }
+}
+
+enum RecorderError: Error {
+    case message(String)
+    var text: String { if case .message(let s) = self { return s }; return "" }
+}
+
+/// Ziel für das Menü des roten Aufnahme-Symbols
+@MainActor
+final class RecorderMenuTarget: NSObject, NSMenuDelegate {
+    static let shared = RecorderMenuTarget()
+
+    @objc func pause() { ScreenRecorder.shared.togglePause() }
+    @objc func stop() { ScreenRecorder.shared.stop() }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items.first?.title = ScreenRecorder.shared.isPaused ? "Fortsetzen" : "Pause"
+    }
+}

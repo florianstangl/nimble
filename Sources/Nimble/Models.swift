@@ -458,16 +458,89 @@ struct ModulesConfig: Codable, Equatable {
     var docks: Bool = true
     var system: Bool = true      // Systemwerte in der Menüleiste
     var clipboard: Bool = true
+    var recorder: Bool = false   // Bildschirmaufnahme (ab macOS 15), anfangs aus
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case docks, system, clipboard }
+    enum CodingKeys: String, CodingKey { case docks, system, clipboard, recorder }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         docks = try c.decodeIfPresent(Bool.self, forKey: .docks) ?? true
         system = try c.decodeIfPresent(Bool.self, forKey: .system) ?? true
         clipboard = try c.decodeIfPresent(Bool.self, forKey: .clipboard) ?? true
+        recorder = try c.decodeIfPresent(Bool.self, forKey: .recorder) ?? false
+    }
+}
+
+// MARK: - Bildschirmaufnahme
+
+struct RecorderConfig: Codable, Equatable {
+    enum Cursor: String, Codable, CaseIterable { case normal, dot }
+    enum DotColor: String, Codable, CaseIterable { case yellow, red, blue, green }
+    enum FrameColor: String, Codable, CaseIterable { case neon, gold }
+    enum Mode: String, Codable, CaseIterable { case area, window, screen }
+
+    var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey, keyLabel: "R")
+    var microphone = true
+    var microphoneID: String? = nil        // nil = Standard-Mikrofon von macOS
+    var systemAudio = true
+    var cursor: Cursor = .normal           // Punkt: für Hilfevideos, Zeiger wird als Farbpunkt eingezeichnet
+    var dotColor: DotColor = .yellow
+    var highlightClicks = false            // Wellen bei jedem Klick
+    var frameColor: FrameColor = .neon
+    var maxMinutes: Int = 60               // 0 = ohne Grenze
+    var keepAwake = true
+    var countdown = true
+    var openEditor = false                 // nach der Aufnahme gleich zum Schneiden öffnen
+    var folder: String? = nil              // nil = Ordner der Bildschirmfotos
+    var mode: Mode = .area
+    var lastArea: CGRect? = nil            // zuletzt gewählter Bereich (Bildschirmkoordinaten)
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case hotKey, microphone, microphoneID, systemAudio, cursor, dotColor, highlightClicks, frameColor,
+             maxMinutes, keepAwake, countdown, openEditor, folder, mode, lastArea
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = RecorderConfig()
+        hotKey = c.contains(.hotKey) ? try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey) : d.hotKey
+        microphone = (try? c.decodeIfPresent(Bool.self, forKey: .microphone)) ?? d.microphone
+        microphoneID = try? c.decodeIfPresent(String.self, forKey: .microphoneID)
+        systemAudio = (try? c.decodeIfPresent(Bool.self, forKey: .systemAudio)) ?? d.systemAudio
+        cursor = (try? c.decodeIfPresent(Cursor.self, forKey: .cursor)) ?? d.cursor
+        dotColor = (try? c.decodeIfPresent(DotColor.self, forKey: .dotColor)) ?? d.dotColor
+        highlightClicks = (try? c.decodeIfPresent(Bool.self, forKey: .highlightClicks)) ?? d.highlightClicks
+        frameColor = (try? c.decodeIfPresent(FrameColor.self, forKey: .frameColor)) ?? d.frameColor
+        maxMinutes = (try? c.decodeIfPresent(Int.self, forKey: .maxMinutes)) ?? d.maxMinutes
+        keepAwake = (try? c.decodeIfPresent(Bool.self, forKey: .keepAwake)) ?? d.keepAwake
+        countdown = (try? c.decodeIfPresent(Bool.self, forKey: .countdown)) ?? d.countdown
+        openEditor = (try? c.decodeIfPresent(Bool.self, forKey: .openEditor)) ?? d.openEditor
+        folder = try? c.decodeIfPresent(String.self, forKey: .folder)
+        mode = (try? c.decodeIfPresent(Mode.self, forKey: .mode)) ?? d.mode
+        lastArea = try? c.decodeIfPresent(CGRect.self, forKey: .lastArea)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(hotKey, forKey: .hotKey)          // nil bewusst speichern (Kürzel entfernt)
+        try c.encode(microphone, forKey: .microphone)
+        try c.encodeIfPresent(microphoneID, forKey: .microphoneID)
+        try c.encode(systemAudio, forKey: .systemAudio)
+        try c.encode(cursor, forKey: .cursor)
+        try c.encode(dotColor, forKey: .dotColor)
+        try c.encode(highlightClicks, forKey: .highlightClicks)
+        try c.encode(frameColor, forKey: .frameColor)
+        try c.encode(maxMinutes, forKey: .maxMinutes)
+        try c.encode(keepAwake, forKey: .keepAwake)
+        try c.encode(countdown, forKey: .countdown)
+        try c.encode(openEditor, forKey: .openEditor)
+        try c.encodeIfPresent(folder, forKey: .folder)
+        try c.encode(mode, forKey: .mode)
+        try c.encodeIfPresent(lastArea, forKey: .lastArea)
     }
 }
 
@@ -667,12 +740,13 @@ struct AppConfig: Codable {
     var clipboard = ClipboardConfig()
     /// Docks gesperrt: Symbole lassen sich nicht ziehen, entfernen oder hinzufügen; Ordner nehmen weiter Dateien auf
     var docksLocked = false
+    var recorder = RecorderConfig()
 
     init(docks: [DockConfig] = []) {
         self.docks = docks
     }
 
-    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked }
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked, recorder }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -686,6 +760,7 @@ struct AppConfig: Codable {
         setupDone = try c.decodeIfPresent(Bool.self, forKey: .setupDone) ?? false
         clipboard = try c.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? ClipboardConfig()
         docksLocked = try c.decodeIfPresent(Bool.self, forKey: .docksLocked) ?? false
+        recorder = (try? c.decodeIfPresent(RecorderConfig.self, forKey: .recorder)) ?? RecorderConfig()
         if c.contains(.toggleAllHotKey) {
             toggleAllHotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .toggleAllHotKey)
         } else {
@@ -707,5 +782,6 @@ struct AppConfig: Codable {
         try c.encode(setupDone, forKey: .setupDone)
         try c.encode(docksLocked, forKey: .docksLocked)
         try c.encode(clipboard, forKey: .clipboard)
+        try c.encode(recorder, forKey: .recorder)
     }
 }

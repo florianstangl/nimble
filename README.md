@@ -23,6 +23,7 @@ Nimble wohnt als kleines Zeichen mit drei Punkten in der Menüleiste. Jedes Modu
 | **Zwischenablage** | Verlauf für Texte und Bilder mit Suche (⌃⌥V oder ⌃ kurz antippen). Pinnwand mit Seiten, Einfügen per ⌘1–0, #Kürzel als Textbausteine in jeder App, Texterkennung und einfache Bildbearbeitung. |
 | **Ablage** | Dateien kurz parken: beim Ziehen die Maus schütteln, Dateien ablegen, später woanders hinziehen. Liegt etwas drin, leuchtet der große Punkt in der Menüleiste orange. Dazu ⌘X / ⌘V zum Verschieben im Finder. |
 | **Systemwerte** | CPU, GPU, Arbeitsspeicher, freier Speicher, Akku und Lüfter in der Menüleiste. |
+| **Bildschirmaufnahme** | Bereich, Fenster oder Bildschirm als Video mit Mikrofon und Systemton, leuchtendem Rahmen, Pause und Schneiden (ab macOS 15, anfangs aus). |
 
 ### Warum „Nimble“?
 
