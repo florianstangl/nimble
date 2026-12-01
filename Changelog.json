@@ -4,7 +4,7 @@
     "date": "2026-12",
     "summary": "Die Systemwerte zeigen jetzt auch den Lüfter.",
     "items": [
-      { "type": "neu", "text": "Lüfterdrehzahl in der Menüleiste („FAN“), im Klick-Menü mit Spanne. Auf Macs ohne Lüfter bleibt sie ausgeblendet; abschaltbar unter Einstellungen → Systemwerte." }
+      { "type": "neu", "text": "Lüfter in der Menüleiste („FAN“) als Balken mit Prozent wie CPU und RAM: 0 % ist die kleinste, 100 % die größte Drehzahl. Das Klick-Menü zeigt dazu die Umdrehungen. Auf Macs ohne Lüfter bleibt sie ausgeblendet; abschaltbar unter Einstellungen → Systemwerte." }
     ]
   },
   {

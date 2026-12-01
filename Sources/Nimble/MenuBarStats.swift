@@ -64,7 +64,7 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         if cfg.showRAM { segments.append(.meter("RAM", s.ram)) }
         if cfg.showDisk { segments.append(.text("SSD", Self.shortBytes(s.diskFree))) }
         if cfg.showBattery, let level = s.battery { segments.append(.battery(level, s.charging)) }
-        if cfg.showFan, let rpm = s.fans.map(\.rpm).max() { segments.append(.text("FAN", Self.shortRPM(rpm))) }
+        if cfg.showFan, let load = s.fans.map(\.load).max() { segments.append(.meter("FAN", load)) }
         button.image = Self.image(for: segments, colorful: cfg.colorful)
         button.imagePosition = .imageOnly
     }
@@ -81,6 +81,7 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
             let cpuColor = NSColor(srgbRed: 0.20, green: 0.80, blue: 0.42, alpha: 1)
             let gpuColor = NSColor(srgbRed: 0.25, green: 0.60, blue: 1.0, alpha: 1)
             let ramColor = NSColor(srgbRed: 0.98, green: 0.70, blue: 0.10, alpha: 1)
+            let fanColor = NSColor(srgbRed: 0.30, green: 0.82, blue: 0.88, alpha: 1)
             var x: CGFloat = 0
             for seg in segments {
                 switch seg {
@@ -93,6 +94,7 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
                     if !colorful { barColor = black }
                     else if label == "CPU" { barColor = cpuColor }
                     else if label == "GPU" { barColor = gpuColor }
+                    else if label == "FAN" { barColor = fanColor }
                     else { barColor = ramColor }
                     barColor.setFill()
                     NSBezierPath(roundedRect: NSRect(x: x, y: 4, width: 4, height: max(1.5, 14 * v)),
@@ -136,13 +138,6 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]).draw(at: point)
     }
 
-    /// Drehzahl für die Menüleiste: „2480“, ab 10 000 „10k“; ein stehender Lüfter zeigt „aus“
-    nonisolated static func shortRPM(_ rpm: Double) -> String {
-        if rpm < 1 { return "aus" }
-        if rpm >= 10_000 { return "\(Int((rpm / 1000).rounded()))k" }
-        return "\(Int((rpm / 10).rounded()) * 10)"
-    }
-
     nonisolated private static func shortBytes(_ v: Double) -> String {
         let gb = v / 1_000_000_000
         if gb >= 1000 { return String(format: "%.1fT", gb / 1000) }
@@ -172,8 +167,8 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         }
         for (i, fan) in s.fans.enumerated() {
             let name = s.fans.count > 1 ? "Lüfter \(i + 1)" : "Lüfter"
-            info("\(name): " + (fan.rpm < 1 ? "steht" : "\(Self.rpmText(fan.rpm)) U/min")
-                 + " (\(Self.rpmText(fan.min))–\(Self.rpmText(fan.max)))")
+            let speed = fan.rpm < 1 ? "steht" : "\(Self.rpmText(fan.rpm)) U/min"
+            info("\(name): \(SystemStats.percent(fan.load)) · \(speed) (\(Self.rpmText(fan.min))–\(Self.rpmText(fan.max)))")
         }
         menu.addItem(.separator())
 

@@ -5,6 +5,12 @@ struct FanReading: Equatable {
     var rpm: Double
     var min: Double
     var max: Double
+
+    /// Auslastung 0…1 innerhalb der eigenen Spanne: kleinste Drehzahl (oder stehend) = 0, größte = 1
+    var load: Double {
+        guard rpm >= 1, max > min else { return 0 }
+        return Swift.min(Swift.max((rpm - min) / (max - min), 0), 1)
+    }
 }
 
 /// Liest die Lüfter über den Systemcontroller (SMC) – nur lesend, ohne Berechtigung.

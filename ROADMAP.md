@@ -123,7 +123,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 ## Nimble 1.4
 
-- [x] **Lüfter in den Systemwerten** (v1.4): Drehzahl über den Systemcontroller (`Fans.swift`, nur lesend), Menüleiste „FAN“, Menü mit Spanne, ohne Lüfter ausgeblendet.
+- [x] **Lüfter in den Systemwerten** (v1.4): Drehzahl über den Systemcontroller (`Fans.swift`, nur lesend), Menüleiste „FAN“ als Balken in Prozent (Lage zwischen kleinster und größter Drehzahl), Menü mit Umdrehungen, ohne Lüfter ausgeblendet.
 
 ## Nimble 1.3
 
