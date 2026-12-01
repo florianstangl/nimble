@@ -5,8 +5,9 @@ import SwiftUI
 
 // MARK: - Modell
 
-/// Schneiden einer Aufnahme: Stellen markieren und herausnehmen, Lautstärke je Tonquelle, als neue Datei sichern.
-/// Das Original bleibt unverändert.
+/// Schneiden und Exportieren einer Aufnahme: Stellen herausnehmen, Lautstärke je Tonquelle, dann als Video
+/// (MP4/MOV, Auflösung, Qualität) oder nur als Ton (M4A/WAV) exportieren. Das Original bleibt unverändert.
+/// Direkt nach der Aufnahme ist das Original eine Vorlage im Arbeitsordner (`isDraft`), bis exportiert oder gesichert ist.
 @MainActor
 final class VideoEditModel: ObservableObject {
     struct Source: Identifiable {
@@ -19,6 +20,9 @@ final class VideoEditModel: ObservableObject {
 
     let url: URL
     let asset: AVURLAsset
+    /// Vorlage direkt nach der Aufnahme (liegt im Arbeitsordner) – Exporte landen im Zielordner
+    let isDraft: Bool
+    let recordedAt: Date
     let player = AVPlayer()
     @Published var duration: Double = 0
     @Published var current: Double = 0
@@ -30,14 +34,18 @@ final class VideoEditModel: ObservableObject {
     @Published var exportProgress: Double?
     @Published var message: String?
     @Published var loaded = false
+    @Published var options = ExportOptions()
+    @Published var naturalSize = CGSize.zero
+    @Published var exported: [URL] = []
     private var undoStack: [[ClosedRange<Double>]] = []
     private var timeObserver: Any?
     private var videoTrack: AVAssetTrack?
-    var onSaved: (URL) -> Void = { _ in }
 
-    init(url: URL) {
+    init(url: URL, isDraft: Bool = false) {
         self.url = url
         self.asset = AVURLAsset(url: url)
+        self.isDraft = isDraft
+        self.recordedAt = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
     }
 
     var hasChanges: Bool { !removed.isEmpty || sources.contains { $0.volume != 1 } }
@@ -50,6 +58,7 @@ final class VideoEditModel: ObservableObject {
             let tracks = try await asset.load(.tracks)
             let audio = tracks.filter { $0.mediaType == .audio }
             videoTrack = tracks.first { $0.mediaType == .video }
+            if let videoTrack { naturalSize = try await videoTrack.load(.naturalSize) }
             // Nimble-Aufnahme: nach der gemischten Spur folgen die getrennten Quellen (ausgeschaltet).
             // Mikrofon ist einkanalig, Systemton zweikanalig.
             var list: [Source] = []
@@ -214,37 +223,60 @@ final class VideoEditModel: ObservableObject {
         return out
     }
 
-    // MARK: Sichern
+    // MARK: Exportieren
 
-    func save() {
-        guard exportProgress == nil, let videoTrack else { return }
+    var hasAudio: Bool { sources.contains { $0.volume > 0.001 } }
+
+    var estimatedSize: String {
+        let bytes = options.estimatedBytes(natural: naturalSize, seconds: keptDuration, hasAudio: hasAudio)
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    /// Zieldatei: nach der Aufnahme wie macOS benannt im Zielordner, sonst „… (bearbeitet)“ neben dem Original
+    private func targetURL() -> URL {
+        let ext = options.format.rawValue
+        if isDraft {
+            return RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder), date: recordedAt, ext: ext)
+        }
+        let base = url.deletingPathExtension().lastPathComponent
+        return RecordingFiles.uniqueURL(url.deletingLastPathComponent().appendingPathComponent("\(base) (bearbeitet).\(ext)"))
+    }
+
+    func export() {
+        guard exportProgress == nil else { return }
+        if !options.format.isVideo && !hasAudio {
+            message = "Kein Ton zum Exportieren – Mikrofon oder Systemton lauter stellen."
+            return
+        }
         player.pause()
         playing = false
-        let target = RecordingFiles.uniqueURL(url.deletingLastPathComponent()
-            .appendingPathComponent(url.deletingPathExtension().lastPathComponent + " (bearbeitet).mp4"))
+        let target = targetURL()
         exportProgress = 0
         Task {
             do {
-                guard #available(macOS 15.0, *) else { throw RecorderError.message("Braucht macOS 15.") }
-                try await export(video: videoTrack, to: target)
+                let (comp, mix) = try await composition()
+                try await RecordingExport.run(composition: comp, audioMix: mix, options: options, to: target) { [weak self] p in
+                    Task { @MainActor in self?.exportProgress = p }
+                }
                 exportProgress = nil
-                onSaved(target)
+                exported.append(target)
+                message = nil
             } catch {
                 exportProgress = nil
                 try? FileManager.default.removeItem(at: target)
-                message = "Sichern fehlgeschlagen: \(error.localizedDescription)"
+                message = "Export fehlgeschlagen: \(error.localizedDescription)"
             }
         }
     }
 
-    /// Behaltene Stücke aneinanderhängen, Ton nach Lautstärke gemischt, als `.mp4`
-    @available(macOS 15.0, *)
-    private func export(video: AVAssetTrack, to target: URL) async throws {
+    /// Behaltene Stücke aneinander, Tonquellen mit ihrer Lautstärke (stumme fallen weg)
+    private func composition() async throws -> (AVComposition, AVAudioMix?) {
         let comp = AVMutableComposition()
-        guard let v = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-            throw RecorderError.message("Bildspur ließ sich nicht anlegen.")
+        var v: AVMutableCompositionTrack?
+        if let videoTrack {
+            v = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+            v?.preferredTransform = try await videoTrack.load(.preferredTransform)
         }
-        v.preferredTransform = try await video.load(.preferredTransform)
         var audioTracks: [(AVMutableCompositionTrack, AVAssetTrack, Float)] = []
         for s in sources where s.volume > 0.001 {
             if let a = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
@@ -255,7 +287,11 @@ final class VideoEditModel: ObservableObject {
         for piece in Self.kept(duration: duration, removed: removed) {
             let range = CMTimeRange(start: CMTime(seconds: piece.lowerBound, preferredTimescale: 600),
                                     end: CMTime(seconds: piece.upperBound, preferredTimescale: 600))
-            try v.insertTimeRange(range, of: video, at: at)
+            if let v, let videoTrack {
+                let available = try await videoTrack.load(.timeRange)
+                let r = range.intersection(available)
+                if r.duration > .zero { try v.insertTimeRange(r, of: videoTrack, at: at + (r.start - range.start)) }
+            }
             for (track, source, _) in audioTracks {
                 let available = try await source.load(.timeRange)
                 let r = range.intersection(available)
@@ -263,27 +299,26 @@ final class VideoEditModel: ObservableObject {
             }
             at = at + range.duration
         }
+        guard !audioTracks.isEmpty else { return (comp, nil) }
         let mix = AVMutableAudioMix()
         mix.inputParameters = audioTracks.map { track, _, volume in
             let p = AVMutableAudioMixInputParameters(track: track)
             p.setVolume(volume, at: .zero)
             return p
         }
-        guard let session = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetHighestQuality) else {
-            throw RecorderError.message("Export wird nicht unterstützt.")
+        return (comp, mix)
+    }
+
+    /// Vorlage unverändert in den Zielordner legen (Originalqualität, alle Spuren)
+    func keepOriginal() -> URL? {
+        let target = RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder), date: recordedAt)
+        do {
+            try FileManager.default.moveItem(at: url, to: target)
+            return target
+        } catch {
+            message = "Sichern fehlgeschlagen: \(error.localizedDescription)"
+            return nil
         }
-        session.audioMix = mix
-        session.shouldOptimizeForNetworkUse = true
-        let watcher = Task { [weak self] in
-            for await state in session.states(updateInterval: 0.2) {
-                if case .exporting(let progress) = state {
-                    let fraction = progress.fractionCompleted
-                    await MainActor.run { self?.exportProgress = fraction }
-                }
-            }
-        }
-        defer { watcher.cancel() }
-        try await session.export(to: target, as: .mp4)
     }
 
     func close() {
@@ -302,13 +337,14 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
     let model: VideoEditModel
     private var keyMonitor: Any?
 
-    static func open(_ url: URL) {
+    /// `isDraft`: frische Aufnahme aus dem Arbeitsordner – beim Schließen ohne Export wird nachgefragt
+    static func open(_ url: URL, isDraft: Bool = false) {
         if let existing = open.first(where: { $0.model.url == url }) {
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let w = VideoEditorWindow(url: url)
+        let w = VideoEditorWindow(url: url, isDraft: isDraft)
         open.append(w)
         NSApp.activate(ignoringOtherApps: true)
         w.center()
@@ -325,19 +361,18 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 
-    init(url: URL) {
-        model = VideoEditModel(url: url)
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
+    /// Vorlagen, die gerade in einem Fenster offen sind (das Wiederherstellen lässt sie in Ruhe)
+    static var openDrafts: Set<URL> { Set(open.filter(\.model.isDraft).map(\.model.url)) }
+
+    init(url: URL, isDraft: Bool) {
+        model = VideoEditModel(url: url, isDraft: isDraft)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 720),
                    styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        title = "Bearbeiten – \(url.deletingPathExtension().lastPathComponent)"
-        minSize = NSSize(width: 720, height: 520)
+        title = isDraft ? "Neue Aufnahme – bearbeiten und exportieren" : "Bearbeiten – \(url.deletingPathExtension().lastPathComponent)"
+        minSize = NSSize(width: 900, height: 560)
         isReleasedWhenClosed = false
         delegate = self
         contentView = NSHostingView(rootView: VideoEditorView(model: model))
-        model.onSaved = { [weak self] target in
-            NSWorkspace.shared.activateFileViewerSelecting([target])
-            self?.closeForReal()
-        }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated { () -> NSEvent? in
                 guard let self, event.window === self else { return event }
@@ -355,7 +390,7 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         case (49, false): model.togglePlay()
         case (51, false), (117, false): model.removeSelection()
         case (6, true): model.undo()
-        case (1, true): model.save()
+        case (14, true): model.export()   // ⌘E
         case (34, false): model.markStart()
         case (31, false): model.markEnd()
         case (123, false): model.step(shift ? -5 : -1)
@@ -368,21 +403,45 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if model.exportProgress != nil { return false }
-        guard model.hasChanges else { return true }
+        if model.isDraft {
+            // Schon exportiert: Vorlage wird nicht mehr gebraucht
+            if !model.exported.isEmpty { return true }
+            let a = NSAlert()
+            a.messageText = "Aufnahme noch nicht exportiert"
+            a.informativeText = "„Original sichern“ legt die Aufnahme unverändert in Originalqualität in deinen Ordner. „Verwerfen“ löscht sie."
+            a.addButton(withTitle: "Original sichern")
+            a.addButton(withTitle: "Weiter bearbeiten")
+            a.addButton(withTitle: "Verwerfen")
+            switch a.runModal() {
+            case .alertFirstButtonReturn:
+                model.close()   // Datei freigeben, dann verschieben
+                guard let saved = model.keepOriginal() else { return false }
+                NSWorkspace.shared.activateFileViewerSelecting([saved])
+                keptOriginal = true
+                return true
+            case .alertThirdButtonReturn:
+                return true
+            default:
+                return false
+            }
+        }
+        guard model.hasChanges, model.exported.isEmpty else { return true }
         let a = NSAlert()
         a.messageText = "Änderungen verwerfen?"
-        a.informativeText = "Die Schnitte sind noch nicht gesichert. Das Original bleibt in jedem Fall erhalten."
+        a.informativeText = "Die Schnitte sind noch nicht exportiert. Das Original bleibt in jedem Fall erhalten."
         a.addButton(withTitle: "Verwerfen")
         a.addButton(withTitle: "Weiter bearbeiten")
         return a.runModal() == .alertFirstButtonReturn
     }
 
-    func windowWillClose(_ notification: Notification) { cleanup() }
+    private var keptOriginal = false
 
-    private func closeForReal() {
+    func windowWillClose(_ notification: Notification) {
         cleanup()
-        orderOut(nil)
+        // Vorlage aus dem Arbeitsordner entfernen (exportiert, verworfen oder schon verschoben)
+        if model.isDraft && !keptOriginal { try? FileManager.default.removeItem(at: model.url) }
     }
+
 
     private func cleanup() {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -398,15 +457,20 @@ struct VideoEditorView: View {
     @ObservedObject var model: VideoEditModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            PlayerView(player: model.player)
-                .background(Color.black)
-            VStack(spacing: 10) {
-                TimelineRepresentable(model: model)
-                    .frame(height: 66)
-                controls
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                PlayerView(player: model.player)
+                    .background(Color.black)
+                VStack(spacing: 10) {
+                    TimelineRepresentable(model: model)
+                        .frame(height: 66)
+                    controls
+                }
+                .padding(14)
             }
-            .padding(14)
+            Divider()
+            ExportSidebar(model: model)
+                .frame(width: 270)
         }
         .overlay(alignment: .top) {
             if let message = model.message {
@@ -423,7 +487,7 @@ struct VideoEditorView: View {
         .overlay {
             if let p = model.exportProgress {
                 VStack(spacing: 10) {
-                    Text("Wird gesichert …").font(.headline)
+                    Text("Wird exportiert …").font(.headline)
                     ProgressView(value: p).frame(width: 260)
                     Text("\(Int(p * 100)) %").monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -447,7 +511,7 @@ struct VideoEditorView: View {
                     .monospacedDigit()
                     .help("Länge nach dem Schneiden")
             }
-            Divider().frame(height: 18)
+            Spacer(minLength: 8)
             Button("Anfang (I)") { model.markStart() }
             Button("Ende (O)") { model.markEnd() }
             Button { model.removeSelection() } label: { Label("Schneiden", systemImage: "scissors") }
@@ -456,24 +520,118 @@ struct VideoEditorView: View {
             Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .disabled(!model.canUndo)
                 .help("Rückgängig (⌘Z)")
-            Spacer(minLength: 8)
-            ForEach(model.sources) { s in
-                HStack(spacing: 4) {
-                    Image(systemName: s.name == "Mikrofon" ? "mic.fill" : "speaker.wave.2.fill")
-                        .foregroundStyle(.secondary)
-                    Slider(value: Binding(get: { Double(s.volume) }, set: { model.setVolume(Float($0), for: s.id) }), in: 0...1.5)
-                        .frame(width: 90)
-                        .controlSize(.small)
-                }
-                .help("\(s.name): \(Int(s.volume * 100)) %")
-            }
-            Divider().frame(height: 18)
-            Button("Sichern") { model.save() }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.loaded || model.exportProgress != nil)
-                .help("Als neue Datei „… (bearbeitet).mp4“ sichern – das Original bleibt (⌘S)")
         }
         .controlSize(.regular)
+    }
+}
+
+/// Rechte Spalte: Ton regeln, Format, Auflösung, Qualität, geschätzte Größe, Exportieren
+struct ExportSidebar: View {
+    @ObservedObject var model: VideoEditModel
+
+    private var options: Binding<ExportOptions> { $model.options }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Exportieren").font(.title3.weight(.semibold))
+
+            section("Ton") {
+                if model.sources.isEmpty {
+                    Text("Kein Ton aufgenommen").foregroundStyle(.secondary)
+                }
+                ForEach(model.sources) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Button {
+                                model.setVolume(s.volume > 0.001 ? 0 : 1, for: s.id)
+                            } label: {
+                                Image(systemName: s.volume > 0.001 ? (s.name == "Mikrofon" ? "mic.fill" : "speaker.wave.2.fill")
+                                                                   : (s.name == "Mikrofon" ? "mic.slash" : "speaker.slash"))
+                                    .frame(width: 18)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(s.volume > 0.001 ? "\(s.name) stumm schalten" : "\(s.name) wieder einschalten")
+                            Text(s.name)
+                            Spacer()
+                            Text("\(Int(s.volume * 100)) %").monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Slider(value: Binding(get: { Double(s.volume) }, set: { model.setVolume(Float($0), for: s.id) }), in: 0...1.5)
+                            .controlSize(.small)
+                    }
+                }
+                if model.sources.count > 1 {
+                    Hint("Eine Quelle stumm schalten, um z. B. nur deine Stimme zu exportieren.")
+                }
+            }
+
+            section("Format") {
+                Picker("", selection: options.format) {
+                    ForEach(ExportOptions.Format.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                if !model.options.format.isVideo {
+                    Hint(model.options.format == .m4a ? "M4A spielt überall (auch Windows und Handy) und ist kleiner als MP3 bei gleicher Qualität."
+                                                      : "WAV ist unkomprimiert – ideal zum Weiterbearbeiten, aber groß.")
+                }
+            }
+
+            if model.options.format.isVideo {
+                section("Video") {
+                    Picker("Auflösung", selection: options.resolution) {
+                        ForEach(ExportOptions.Resolution.allCases) { r in
+                            Text(resolutionLabel(r)).tag(r)
+                        }
+                    }
+                    Picker("Qualität", selection: options.quality) {
+                        ForEach(ExportOptions.Quality.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Länge \(RecordingFiles.clock(model.keptDuration)) · etwa \(model.estimatedSize)")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Button {
+                    model.export()
+                } label: {
+                    Label(model.options.format.isVideo ? "Video exportieren" : "Ton exportieren", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!model.loaded || model.exportProgress != nil)
+                .help("Als neue Datei in deinen Ordner – das Original bleibt (⌘E)")
+                ForEach(model.exported, id: \.self) { url in
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        Button("Zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                            .buttonStyle(.link)
+                    }
+                    .font(.caption)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func resolutionLabel(_ r: ExportOptions.Resolution) -> String {
+        let size = ExportOptions(format: .mp4, resolution: r, quality: .high).outputSize(for: model.naturalSize)
+        guard model.naturalSize.width > 0 else { return r.label }
+        return "\(r.label) · \(Int(size.width)) × \(Int(size.height))"
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            content()
+        }
     }
 }
 

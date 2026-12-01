@@ -60,15 +60,27 @@ struct RecorderSettingsView: View {
                     Text("Gold").tag(RecorderConfig.FrameColor.gold)
                 }
                 Toggle("Mac während der Aufnahme wach halten", isOn: cfg.keepAwake)
-                Picker("Höchstdauer", selection: cfg.maxMinutes) {
-                    Text("30 Minuten").tag(30)
-                    Text("1 Stunde").tag(60)
-                    Text("2 Stunden").tag(120)
-                    Text("Ohne Grenze").tag(0)
+                Toggle("Höchstdauer", isOn: Binding(get: { store.config.recorder.maxMinutes > 0 },
+                                                   set: { store.config.recorder.maxMinutes = $0 ? 60 : 0 }))
+                if store.config.recorder.maxMinutes > 0 {
+                    LabeledContent("Nach") {
+                        HStack(spacing: 6) {
+                            TextField("", value: Binding(get: { store.config.recorder.maxMinutes },
+                                                         set: { store.config.recorder.maxMinutes = min(max($0, 1), 1440) }),
+                                      format: .number)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 56)
+                            Stepper("", value: Binding(get: { store.config.recorder.maxMinutes },
+                                                       set: { store.config.recorder.maxMinutes = min(max($0, 1), 1440) }),
+                                    in: 1...1440, step: 5)
+                                .labelsHidden()
+                            Text("Minuten")
+                        }
+                    }
                 }
-                Toggle("Nach der Aufnahme gleich zum Schneiden öffnen", isOn: cfg.openEditor)
+                Toggle("Nach der Aufnahme das Fenster zum Bearbeiten und Exportieren öffnen", isOn: cfg.openEditor)
             } header: { Text("Während und nach der Aufnahme") } footer: {
-                Hint("Eine Stunde braucht je nach Bildschirmgröße etwa 1–3 GB. Eine Minute vor der Höchstdauer kommt ein Hinweis, dann wird automatisch gesichert. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
+                Hint("Eine Minute vor der Höchstdauer kommt ein Hinweis, dann wird automatisch gesichert. Aufgenommen wird in hoher Qualität (etwa 2–4 GB je Stunde); Format, Auflösung und Qualität wählst du danach beim Exportieren – oder nur den Ton. Ohne das Fenster wird die Aufnahme gleich in Originalqualität gesichert, praktisch für lange Meetings. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
             }
 
             Section {

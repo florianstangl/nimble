@@ -48,5 +48,7 @@ Prüfbar ohne Freigabe:
 - **Auswahl/Rahmen/Leiste:** `RecordSelection` zeigen, Maus per `win.sendEvent(NSEvent.mouseEvent …)`, Tasten per
   `NSApp.postEvent` (lokale Monitore sehen nur Ereignisse aus der Schlange). Objekte mit `[weak self]` im
   Prüfprogramm global festhalten, sonst sind sie weg, bevor das Ereignis ankommt.
-- **Editor:** `VideoEditorWindow.open(url)` mit einer fertigen Test-mp4, `model.markStart/markEnd`, ⌫ als Tastenereignis,
-  `model.save()` → neue Datei nachmessen.
+- **Editor/Export:** `VideoEditorWindow.open(kopie, isDraft: true)` mit einer fertigen Test-mp4 und
+  `config.recorder.folder` auf einen Scratchpad-Ordner (sonst landen Exporte auf dem Schreibtisch).
+  `model.markStart/markEnd/removeSelection`, `model.options = ExportOptions(…)`, `model.export()`, warten bis
+  `exportProgress == nil`, dann Dauer/Spuren/Bildgröße der Datei messen. `performClose` → Vorlage muss weg sein.

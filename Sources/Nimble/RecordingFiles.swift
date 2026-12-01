@@ -30,13 +30,18 @@ enum RecordingFiles {
         return ScreenshotWatcher.screenshotFolder
     }
 
+    /// Fertige Aufnahme, die noch auf den Export wartet (liegt im Arbeitsordner, bis exportiert oder gesichert)
+    static func newMasterURL() -> URL {
+        workFolder.appendingPathComponent("vorlage-\(UUID().uuidString).mp4")
+    }
+
     /// „Bildschirmaufnahme 2026-12-01 um 09.12.33.mp4“ – wie die Bildschirmfotos von macOS; nie überschreiben
-    static func targetURL(in folder: URL, date: Date = Date(), suffix: String = "") -> URL {
+    static func targetURL(in folder: URL, date: Date = Date(), suffix: String = "", ext: String = "mp4") -> URL {
         let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")
         f.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
         let base = "Bildschirmaufnahme \(f.string(from: date))\(suffix)"
-        return uniqueURL(folder.appendingPathComponent(base + ".mp4"))
+        return uniqueURL(folder.appendingPathComponent(base + "." + ext))
     }
 
     static func uniqueURL(_ url: URL) -> URL {
@@ -50,10 +55,10 @@ enum RecordingFiles {
         return candidate
     }
 
-    /// Roh-Dateien, die nicht zu einer laufenden Aufnahme gehören (Absturz, Stromausfall …)
-    static func leftovers(except running: URL?) -> [URL] {
+    /// Roh-Dateien (`.mov`) und nicht exportierte Vorlagen (`.mp4`) vom letzten Mal (Absturz, Stromausfall …)
+    static func leftovers() -> [URL] {
         let files = (try? FileManager.default.contentsOfDirectory(at: workFolder, includingPropertiesForKeys: [.creationDateKey])) ?? []
-        return files.filter { $0.pathExtension == "mov" && $0.standardizedFileURL != running?.standardizedFileURL }
+        return files.filter { ["mov", "mp4"].contains($0.pathExtension) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
@@ -156,8 +161,9 @@ enum RecordingFiles {
         }
     }
 
-    /// Kopiert alle Stücke eines Ausgangs in eine Spur
-    nonisolated private static func pump(_ output: AVAssetReaderOutput, into input: AVAssetWriterInput, label: String) async {
+    /// Kopiert alle Stücke eines Ausgangs in eine Spur; `onTime` meldet die Zeit des zuletzt kopierten Stücks
+    nonisolated static func pump(_ output: AVAssetReaderOutput, into input: AVAssetWriterInput, label: String,
+                                 onTime: (@Sendable (Double) -> Void)? = nil) async {
         let queue = DispatchQueue(label: label)
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             var finished = false
@@ -166,6 +172,7 @@ enum RecordingFiles {
                 while input.isReadyForMoreMediaData {
                     if let sample = output.copyNextSampleBuffer() {
                         if !input.append(sample) { break }
+                        onTime?(sample.presentationTimeStamp.seconds)
                     } else {
                         finished = true
                         input.markAsFinished()

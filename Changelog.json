@@ -8,7 +8,8 @@
       { "type": "neu", "text": "Ein leuchtender Rahmen zeigt während der ganzen Aufnahme, was gerade aufgenommen wird; kleine Pegel zeigen, ob Mikrofon und Systemton Ton liefern." },
       { "type": "neu", "text": "Pause, Höchstdauer mit Hinweis, Mac bleibt wach, und nach einem Absturz wird die Aufnahme beim nächsten Start wiederhergestellt." },
       { "type": "neu", "text": "Für Hilfevideos: Mauszeiger als farbiger Punkt und Wellen bei jedem Klick." },
-      { "type": "neu", "text": "Bearbeiten: Stellen herausschneiden und Mikrofon und Systemton getrennt lauter oder leiser stellen. Das Original bleibt erhalten." }
+      { "type": "neu", "text": "Nach der Aufnahme öffnet sich ein Fenster: Stellen herausschneiden, Mikrofon und Systemton getrennt regeln und erst dann wählen, wie es hinausgeht – Video als MP4 oder MOV in Original, 1080p oder 720p und in hoher, mittlerer oder kleiner Qualität, oder nur der Ton als M4A oder WAV." },
+      { "type": "neu", "text": "Die Höchstdauer einer Aufnahme stellst du in Minuten selbst ein." }
     ]
   },
   {

@@ -412,14 +412,16 @@ final class ScreenRecorder {
                 self.finished(.failure("Es wurde kein Bild aufgenommen."), openEditor: false)
                 return
             }
-            let target = RecordingFiles.targetURL(in: folder)
+            // Mit Fenster: als Vorlage im Arbeitsordner, Format & Co. wählt man beim Export.
+            // Ohne: gleich in Originalqualität in den Zielordner.
+            let target = openEditor ? RecordingFiles.newMasterURL() : RecordingFiles.targetURL(in: folder)
             do {
                 try await RecordingFiles.finish(raw: raw, to: target)
                 try? FileManager.default.removeItem(at: raw)
                 self.finished(.success(target), openEditor: openEditor)
             } catch {
                 // Nichts verlieren: Roh-Datei in den Zielordner legen
-                let fallback = RecordingFiles.uniqueURL(target.deletingPathExtension().appendingPathExtension("mov"))
+                let fallback = RecordingFiles.targetURL(in: folder, ext: "mov")
                 try? FileManager.default.moveItem(at: raw, to: fallback)
                 self.finished(.failure("Fertigstellen fehlgeschlagen (\(error.localizedDescription)). Die Rohaufnahme liegt unter „\(fallback.lastPathComponent)“."),
                               openEditor: false)
@@ -436,7 +438,7 @@ final class ScreenRecorder {
         case .success(let url):
             if openEditor {
                 pill.close()
-                VideoEditorWindow.open(url)
+                VideoEditorWindow.open(url, isDraft: true)
             } else {
                 pill.set(.saved(url))
             }
@@ -447,9 +449,10 @@ final class ScreenRecorder {
 
     // MARK: Nach Absturz
 
-    /// Roh-Dateien vom letzten Mal fertigstellen (Absturz, Stromausfall, Nimble beendet während der Aufnahme)
+    /// Vom letzten Mal übrig (Absturz, Stromausfall, Nimble beendet während Aufnahme oder Export):
+    /// Roh-Dateien fertigstellen, nicht exportierte Vorlagen in den Zielordner legen
     private func recoverLeftovers() {
-        let files = RecordingFiles.leftovers(except: nil)
+        let files = RecordingFiles.leftovers().filter { !VideoEditorWindow.openDrafts.contains($0) }
         guard !files.isEmpty else { return }
         let folder = RecordingFiles.targetFolder(cfg)
         Task {
@@ -457,6 +460,10 @@ final class ScreenRecorder {
             for raw in files {
                 let date = (try? raw.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
                 let target = RecordingFiles.targetURL(in: folder, date: date, suffix: " (wiederhergestellt)")
+                if raw.pathExtension == "mp4" {
+                    if (try? FileManager.default.moveItem(at: raw, to: target)) != nil { saved.append(target) }
+                    continue
+                }
                 do {
                     try await RecordingFiles.finish(raw: raw, to: target)
                     try? FileManager.default.removeItem(at: raw)

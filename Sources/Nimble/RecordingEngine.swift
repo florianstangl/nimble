@@ -110,7 +110,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         let writer = try AVAssetWriter(outputURL: raw, fileType: .mov)
         writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
         let pixels = Double(options.width * options.height)
-        let bitrate = min(max(pixels * 30 * 0.04, 3_000_000), 12_000_000)
+        // Hohe Qualität als Vorlage – Größe und Format entscheidet erst der Export
+        let bitrate = min(max(pixels * 30 * 0.06, 4_000_000), 16_000_000)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: options.width,

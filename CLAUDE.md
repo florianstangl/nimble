@@ -103,7 +103,11 @@ nicht wieder in Nimble einbauen.
   `RecordingFrame`, `RecordingPill`), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
   Systemton + Mikrofon getrennt; Zeiger-Punkt und Klick-Wellen werden live per Core Image eingezeichnet, bei stehendem
   Bild wird das letzte Bild wiederholt), `RecordingFiles` (Fertigstellen: Bild umverpacken, Ton gemischt + getrennte
-  Spuren ausgeschaltet), `VideoEditor` (Schneiden, Lautstärke je Quelle, Sichern als „… (bearbeitet).mp4“).
+  Spuren ausgeschaltet), `VideoEditor` (Schneiden, Lautstärke je Quelle, rechte Spalte `ExportSidebar`),
+  `RecordingExport` (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
+  keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner
+  (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht die Vorlage, ohne Export wird gefragt
+  (Original sichern/verwerfen). Übrige Vorlagen legt das Wiederherstellen beim Start in den Zielordner.
   Regeln: Pausen nach **Zeitstempel** herausnehmen, nicht nach Ankunft (AAC hängt Lücken sonst aneinander → Bild und
   Ton laufen auseinander). Aus der Aufnahme nur die eigenen Rahmen-/Leisten-/Symbolfenster ausnehmen (`excludingWindows`),
   nicht ganz Nimble – Docks sollen im Video bleiben. Getrennte Spuren erkennt der Editor an „ausgeschaltet“ + Kanalzahl

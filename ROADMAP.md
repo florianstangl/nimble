@@ -123,7 +123,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 
 ## Nimble 1.5
 
-- [x] **Modul Bildschirmaufnahme** (v1.5): Bereich/Fenster/Bildschirm, Mikrofon + Systemton (gemischt und getrennt), leuchtender Rahmen, Steuerleiste mit Pegeln, Pause, Höchstdauer, Wachhalten, Absturzschutz, Zeiger-Punkt und Klick-Wellen, Schneiden und Lautstärke je Quelle.
+- [x] **Modul Bildschirmaufnahme** (v1.5): Bereich/Fenster/Bildschirm, Mikrofon + Systemton (gemischt und getrennt), leuchtender Rahmen, Steuerleiste mit Pegeln, Pause, Höchstdauer, Wachhalten, Absturzschutz, Zeiger-Punkt und Klick-Wellen, Schneiden und Lautstärke je Quelle; nach der Aufnahme Fenster mit Export (MP4/MOV mit Auflösung und Qualität, nur Ton M4A/WAV), Höchstdauer frei in Minuten.
 
 ### Ideen für später
 
@@ -131,6 +131,8 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Zeigerstil nachträglich im Editor ändern (dafür Zeiger getrennt aufnehmen)
 - [ ] Bereich nach dem Aufziehen an den Rändern in der Größe ändern
 - [ ] Automatisches Heranzoomen bei Klicks
+- [ ] MP3-Export (braucht einen eigenen Encoder, macOS bringt keinen mit)
+- [ ] Reine Tonaufnahme ohne Bild (kleinere Zwischendatei)
 
 ## Nimble 1.4
 

@@ -492,7 +492,7 @@ struct RecorderConfig: Codable, Equatable {
     var maxMinutes: Int = 60               // 0 = ohne Grenze
     var keepAwake = true
     var countdown = true
-    var openEditor = false                 // nach der Aufnahme gleich zum Schneiden öffnen
+    var openEditor = true                  // nach der Aufnahme Fenster zum Bearbeiten/Exportieren (sonst gleich sichern)
     var folder: String? = nil              // nil = Ordner der Bildschirmfotos
     var mode: Mode = .area
     var lastArea: CGRect? = nil            // zuletzt gewählter Bereich (Bildschirmkoordinaten)
