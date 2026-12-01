@@ -121,6 +121,10 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.4
+
+- [x] **Lüfter in den Systemwerten** (v1.4): Drehzahl über den Systemcontroller (`Fans.swift`, nur lesend), Menüleiste „FAN“, Menü mit Spanne, ohne Lüfter ausgeblendet.
+
 ## Nimble 1.3
 
 - [x] **Ablage → andere Apps** (v1.3): nach außen immer `.copy` anbieten; macOS legt die erlaubten Arten fest, sobald der Zeiger Nimble verlässt, darum springt die Datei in ChatGPT/Claude nicht mehr zurück. Finder verschiebt weiter.

@@ -18,7 +18,7 @@ enum ModuleCatalog {
         ModuleInfo(id: "clipboard", title: "Zwischenablage", symbol: "doc.on.clipboard",
                    text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder STRG antippen."),
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
-                   text: "CPU, GPU, RAM, freier Festplattenspeicher und Akku oben in der Menüleiste.")
+                   text: "CPU, GPU, RAM, freier Festplattenspeicher, Akku und Lüfter oben in der Menüleiste.")
     ]
 }
 

@@ -13,12 +13,13 @@ struct StatsSnapshot {
     var battery: Double? = nil     // 0…1, nil = kein Akku (z. B. Mac mini)
     var charging = false
     var onAC = false
+    var fans: [FanReading] = []    // leer = kein Lüfter (z. B. MacBook Air)
 
     var ram: Double { min(1, ramUsed / max(ramTotal, 1)) }
     var diskUsed: Double { min(1, 1 - diskFree / max(diskTotal, 1)) }
 }
 
-/// Misst CPU, GPU, RAM, freien Speicher und Akku – einmal pro Sekunde, solange jemand zuhört.
+/// Misst CPU, GPU, RAM, freien Speicher, Akku und Lüfter – einmal pro Sekunde, solange jemand zuhört.
 @MainActor
 final class SystemStats {
     static let shared = SystemStats()
@@ -94,6 +95,7 @@ final class SystemStats {
                 s.battery = nil
             }
         }
+        if tick % 2 == 0 { s.fans = FanReader.shared.read() }
         tick += 1
         current = s
 

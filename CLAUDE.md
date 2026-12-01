@@ -96,7 +96,8 @@ nicht wieder in Nimble einbauen.
 - `AppConfig.docksLocked` sperrt alle Docks (kein Ziehen/Entfernen/Hinzufügen, Ordner nehmen weiter Dateien).
 - `GuideView.swift` – Anleitung (Reiter „Anleitung“, Kapitel in `GuideContent`, Sprung per `Guide.open("kapitel")`).
   Bei neuen Funktionen die Anleitung mit ergänzen.
-- `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku in der Menüleiste
+- `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku, Lüfter in der Menüleiste
+  (`Fans.swift`: SMC nur lesend, `KeyData` mit ausdrücklichen Füllbytes = 80 Byte, sonst liefert jeder Schlüssel nichts)
 - `ModulesView.swift` – Reiter „Allgemein“ und die Einrichtung beim ersten Start (`SetupView`: Willkommen, Module,
   Zwischenablage, Docks, Berechtigungen, Fertig; überspringbar, `AppConfig.setupDone`)
 - `PinTransfer.swift` – Pins exportieren/importieren (`PinExport`, JSON mit Bildern als Base64, nie der Verlauf)

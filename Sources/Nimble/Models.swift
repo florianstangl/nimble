@@ -429,12 +429,13 @@ struct StatsConfig: Codable {
     var showRAM: Bool = true
     var showDisk: Bool = true
     var showBattery: Bool = true
+    var showFan: Bool = true
     var colorful: Bool = false
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case menuBar, showCPU, showGPU, showRAM, showDisk, showBattery, colorful
+        case menuBar, showCPU, showGPU, showRAM, showDisk, showBattery, showFan, colorful
     }
 
     init(from decoder: Decoder) throws {
@@ -446,6 +447,7 @@ struct StatsConfig: Codable {
         showRAM = try c.decodeIfPresent(Bool.self, forKey: .showRAM) ?? d.showRAM
         showDisk = try c.decodeIfPresent(Bool.self, forKey: .showDisk) ?? d.showDisk
         showBattery = try c.decodeIfPresent(Bool.self, forKey: .showBattery) ?? d.showBattery
+        showFan = try c.decodeIfPresent(Bool.self, forKey: .showFan) ?? d.showFan
         colorful = try c.decodeIfPresent(Bool.self, forKey: .colorful) ?? d.colorful
     }
 }

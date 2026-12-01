@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.4",
+    "date": "2026-12",
+    "summary": "Die Systemwerte zeigen jetzt auch den Lüfter.",
+    "items": [
+      { "type": "neu", "text": "Lüfterdrehzahl in der Menüleiste („FAN“), im Klick-Menü mit Spanne. Auf Macs ohne Lüfter bleibt sie ausgeblendet; abschaltbar unter Einstellungen → Systemwerte." }
+    ]
+  },
+  {
     "version": "1.3",
     "date": "2026-12",
     "summary": "Dateien aus der Ablage lassen sich wieder in jede App ziehen.",

@@ -743,6 +743,7 @@ struct SystemSettingsView: View {
                     Toggle("Arbeitsspeicher (RAM)", isOn: $store.config.stats.showRAM)
                     Toggle("Freier Festplattenspeicher", isOn: $store.config.stats.showDisk)
                     Toggle("Akku mit Füllanzeige", isOn: $store.config.stats.showBattery)
+                    Toggle("Lüfterdrehzahl (nur Macs mit Lüfter)", isOn: $store.config.stats.showFan)
                     Toggle("Farbig (sonst schwarz/weiß wie die Menüleiste)", isOn: $store.config.stats.colorful)
                     Text("Tipp: Das Apple-Batteriesymbol blendest du unter Systemeinstellungen → Kontrollzentrum → Batterie aus.")
                         .font(.caption)

@@ -16,7 +16,7 @@ private enum Segment {
 }
 
 
-/// Systemwerte oben in der Menüleiste: CPU · GPU · RAM · freier Speicher · Akku
+/// Systemwerte oben in der Menüleiste: CPU · GPU · RAM · freier Speicher · Akku · Lüfter
 @MainActor
 final class MenuBarStats: NSObject, NSMenuDelegate {
     private let store: DockStore
@@ -31,7 +31,7 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
     /// Ein-/Ausblenden passend zu den Einstellungen
     func sync() {
         let cfg = store.config.stats
-        let anything = cfg.showCPU || cfg.showGPU || cfg.showRAM || cfg.showDisk || cfg.showBattery
+        let anything = cfg.showCPU || cfg.showGPU || cfg.showRAM || cfg.showDisk || cfg.showBattery || cfg.showFan
         if store.config.modules.system && cfg.menuBar && anything {
             if item == nil {
                 let it = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -64,6 +64,7 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         if cfg.showRAM { segments.append(.meter("RAM", s.ram)) }
         if cfg.showDisk { segments.append(.text("SSD", Self.shortBytes(s.diskFree))) }
         if cfg.showBattery, let level = s.battery { segments.append(.battery(level, s.charging)) }
+        if cfg.showFan, let rpm = s.fans.map(\.rpm).max() { segments.append(.text("FAN", Self.shortRPM(rpm))) }
         button.image = Self.image(for: segments, colorful: cfg.colorful)
         button.imagePosition = .imageOnly
     }
@@ -135,10 +136,21 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]).draw(at: point)
     }
 
+    /// Drehzahl für die Menüleiste: „2480“, ab 10 000 „10k“; ein stehender Lüfter zeigt „aus“
+    nonisolated static func shortRPM(_ rpm: Double) -> String {
+        if rpm < 1 { return "aus" }
+        if rpm >= 10_000 { return "\(Int((rpm / 1000).rounded()))k" }
+        return "\(Int((rpm / 10).rounded()) * 10)"
+    }
+
     nonisolated private static func shortBytes(_ v: Double) -> String {
         let gb = v / 1_000_000_000
         if gb >= 1000 { return String(format: "%.1fT", gb / 1000) }
         return "\(Int(gb.rounded()))G"
+    }
+
+    nonisolated private static func rpmText(_ rpm: Double) -> String {
+        Int((rpm / 10).rounded() * 10).formatted(.number.locale(Locale(identifier: "de_DE")))
     }
 
     // MARK: Menü beim Klick
@@ -157,6 +169,11 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         info("Festplatte: \(SystemStats.bytes(s.diskFree)) frei von \(SystemStats.bytes(s.diskTotal))")
         if let b = s.battery {
             info("Akku: \(SystemStats.percent(b))" + (s.charging ? " · lädt" : (s.onAC ? " · am Netzteil" : "")))
+        }
+        for (i, fan) in s.fans.enumerated() {
+            let name = s.fans.count > 1 ? "Lüfter \(i + 1)" : "Lüfter"
+            info("\(name): " + (fan.rpm < 1 ? "steht" : "\(Self.rpmText(fan.rpm)) U/min")
+                 + " (\(Self.rpmText(fan.min))–\(Self.rpmText(fan.max)))")
         }
         menu.addItem(.separator())
 
@@ -179,6 +196,7 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         toggle("RAM anzeigen", cfg.showRAM, "ram")
         toggle("Freien Speicher anzeigen", cfg.showDisk, "disk")
         toggle("Akku anzeigen", cfg.showBattery, "battery")
+        if !s.fans.isEmpty { toggle("Lüfter anzeigen", cfg.showFan, "fan") }
         menu.addItem(.separator())
         toggle("Farbig", cfg.colorful, "colorful")
         menu.addItem(.separator())
@@ -194,6 +212,7 @@ final class MenuBarStats: NSObject, NSMenuDelegate {
         case "ram": cfg.showRAM.toggle()
         case "disk": cfg.showDisk.toggle()
         case "battery": cfg.showBattery.toggle()
+        case "fan": cfg.showFan.toggle()
         case "colorful": cfg.colorful.toggle()
         case "menubar":
             cfg.menuBar = false

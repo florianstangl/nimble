@@ -123,7 +123,7 @@ enum GuideContent {
             ]),
         GuideSection(
             id: "systemwerte", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
-            intro: "Kleine Anzeige in der Menüleiste: CPU, GPU, Arbeitsspeicher, freier Festplattenspeicher und Akku – jeweils einzeln ein- und ausschaltbar unter Einstellungen → Systemwerte.",
+            intro: "Kleine Anzeige in der Menüleiste: CPU, GPU, Arbeitsspeicher, freier Festplattenspeicher, Akku und Lüfterdrehzahl – jeweils einzeln ein- und ausschaltbar unter Einstellungen → Systemwerte.",
             points: []),
         GuideSection(
             id: "freigaben", title: "Freigaben und Datenschutz", symbol: "lock.shield",
