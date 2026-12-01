@@ -121,6 +121,10 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.6
+
+- [x] **Apps aus dem Dock beenden** (v1.6): Rechtsklick → Ausblenden/Beenden, ⌥ Sofort beenden, sonst Öffnen – wie im macOS-Dock.
+
 ## Nimble 1.5
 
 - [x] **Modul Bildschirmaufnahme** (v1.5): Bereich/Fenster/Bildschirm, Mikrofon + Systemton (gemischt und getrennt), leuchtender Rahmen, Steuerleiste mit Pegeln, Pause, Höchstdauer, Wachhalten, Absturzschutz, Zeiger-Punkt und Klick-Wellen, Schneiden und Lautstärke je Quelle; nach der Aufnahme Fenster mit Export (MP4/MOV mit Auflösung und Qualität, nur Ton M4A/WAV), Höchstdauer frei in Minuten.

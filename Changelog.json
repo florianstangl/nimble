@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.6",
+    "date": "2026-12",
+    "summary": "Apps lassen sich direkt aus deinen Docks beenden.",
+    "items": [
+      { "type": "neu", "text": "Rechtsklick auf eine laufende App im Dock: „Ausblenden“ oder „Beenden“ wie im macOS-Dock – mit gedrückter ⌥-Taste „Sofort beenden“ für hängende Apps. Läuft sie nicht, steht dort „Öffnen“." }
+    ]
+  },
+  {
     "version": "1.5",
     "date": "2026-12",
     "summary": "Neues Modul Bildschirmaufnahme: Videos mit Ton aufnehmen und schneiden.",

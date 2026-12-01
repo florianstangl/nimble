@@ -1007,6 +1007,8 @@ final class DockController: NSObject {
     private func itemMenu(dockID: UUID, item: DockItem) -> NSMenu {
         let menu = NSMenu()
         let ref = ItemRef(dockID: dockID, itemID: item.id)
+        // Apps: oben Öffnen bzw. Ausblenden/Beenden – beim Öffnen des Menüs passend zum Zustand eingesetzt
+        if item.isApp { AppMenuSection.attach(to: menu, appURL: item.url) }
 
         func add(_ title: String, _ action: Selector) {
             let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")

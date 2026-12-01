@@ -69,6 +69,8 @@ nicht wieder in Nimble einbauen.
 - `SettingsView.swift` – Einstellungen: „Alle Docks“ (gemeinsames Design) + pro Dock eine Wahl der
   Dock-Art (`DockKind` in `Models.swift`); es erscheinen nur die Optionen, die zur Art passen.
 - `DockViews.swift` – DockPanel, Container, IconView (Symbol), Trenner
+- `AppMenuSection.swift` – oberer Teil im Rechtsklick-Menü von App-Symbolen (Öffnen bzw. Ausblenden/Beenden, ⌥ Sofort
+  beenden); wird bei jedem Öffnen neu gebaut, weil `itemMenu` nur beim Aufbau des Docks entsteht
 - `DockFan.swift` – FanView: Stapel, Reihe, Kreis, Magnet-Effekt (Rahmen werden selbst gesetzt)
 - `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel). Links die
   Pinnwand in Seiten (`ClipItem.page`, Namen in `pageNames`), Textbausteine werden im Fenster angelegt und bearbeitet
