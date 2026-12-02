@@ -3,10 +3,11 @@
 # Macht dasselbe wie .github/workflows/build.yml: bauen, mit „Nimble Signatur“ signieren, DMG erzeugen,
 # prüfen und als Release v<Version> mit Nimble_v<Version>.dmg + Nimble.dmg veröffentlichen.
 #
-#   bash release-lokal.sh ~/Pfad/zu/Nimble-Signatur.p12
+#   bash release-lokal.sh                      Zertifikat „Nimble Signatur“ aus dem Schlüsselbund (Normalfall)
+#   bash release-lokal.sh ~/…/Nimble-Signatur.p12   Zertifikat aus der Datei (Passwort wird abgefragt)
 #
-# Das Passwort des Zertifikats fragt das Skript selbst ab (wird nicht angezeigt und nirgends gespeichert).
-# Vor dem Hochladen wird noch einmal gefragt.
+# Bequem über die App „Release“ (Vibe-Coding/Release-Werkzeug), die auch das Zertifikat einmalig in den
+# Schlüsselbund aufnimmt. Das Passwort wird nie angezeigt oder gespeichert. Vor dem Hochladen wird gefragt.
 # Probelauf ohne Zertifikat und ohne Hochladen (nur zum Testen des Skripts): NIMBLE_PROBE=1 bash release-lokal.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -43,7 +44,13 @@ if [ "$PROBE" != 1 ]; then
   if "$GH" release view "v$V" -R "$REPO" >/dev/null 2>&1; then
     fail "Release v$V gibt es schon – nichts zu tun."
   fi
-  [ -n "$P12" ] && [ -f "$P12" ] || fail "Bitte den Pfad zur .p12-Datei angeben: bash release-lokal.sh ~/…/Nimble-Signatur.p12"
+  if [ -n "$P12" ]; then
+    [ -f "$P12" ] || fail "Zertifikatsdatei nicht gefunden: $P12"
+  else
+    # Ohne Datei: Zertifikat aus dem Schlüsselbund – schon vor dem Bauen prüfen
+    IDENT=$(security find-identity -p codesigning | awk '/"Nimble Signatur"/ {print $2; exit}')
+    [ -n "$IDENT" ] || fail "Zertifikat „Nimble Signatur“ ist nicht im Schlüsselbund. In der App „Release“ → „Zertifikat einrichten“ (einmalig) oder die .p12 angeben: bash release-lokal.sh ~/…/Nimble-Signatur.p12"
+  fi
 fi
 
 # ── Bauen ────────────────────────────────────────────────────
@@ -62,6 +69,11 @@ iconutil -c icns Icon/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 if [ "$PROBE" = 1 ]; then
   echo "⚠️  Probelauf: nur ad hoc signiert"
   codesign --force --deep --sign - "$APP"
+elif [ -z "$P12" ]; then
+  echo "✍️  Signiere mit Nimble Signatur (Schlüsselbund – macOS fragt evtl. einmal: „Immer erlauben“)"
+  codesign --force --deep --sign "$IDENT" "$APP"
+  codesign -v -R="identifier \"de.florian.nimble\" and certificate root = H\"$CERT_HASH\"" "$APP" \
+    || fail "Signatur passt nicht zu Nimble – Updates würden abgelehnt."
 else
   read -r -s -p "🔑 Passwort für das Zertifikat: " CERT_PW; echo
   KC="$PWD/build/nimble-release.keychain-db"
@@ -167,4 +179,12 @@ read -r -p "🚀 Release v$V jetzt auf GitHub veröffentlichen? (j/n) " OK
 [ "$OK" = "j" ] || { echo "Abgebrochen – nichts hochgeladen. DMG liegt unter $OUT"; exit 0; }
 "$GH" release create "v$V" "$OUT" Fertig/Nimble.dmg -R "$REPO" --title "Nimble $V" --target "$TARGET" \
   --notes-file build/notes.md
+# Hochgeladene Dateien gegenprüfen (gleiche Größe wie geprüfte DMG) und Kopie im Nimble-Ordner ablegen
+SIZE=$(stat -f%z "$OUT")
+for name in "Nimble_v$V.dmg" Nimble.dmg; do
+  UP=$("$GH" release view "v$V" -R "$REPO" --json assets -q ".assets[] | select(.name==\"$name\") | .size")
+  [ "$UP" = "$SIZE" ] || fail "$name auf GitHub hat $UP Byte statt $SIZE – bitte das Release prüfen."
+done
+cp "$OUT" "../Nimble_v$V.dmg"
 echo "✅ Veröffentlicht: https://github.com/$REPO/releases/tag/v$V"
+echo "   Kopie: $(cd .. && pwd)/Nimble_v$V.dmg"
