@@ -36,9 +36,14 @@ Fenster und klickt „macOS-Dock aufteilen“ per Mausereignis (`win.sendEvent`)
 
 ## Bildschirmaufnahme prüfen
 
-Eine echte ScreenCaptureKit-Aufnahme geht im Prüfprogramm nicht (keine Freigabe „Bildschirmaufnahme“) –
-die echte Aufnahme prüft nur die signierte Testfassung (`gh workflow run build.yml --ref nimble`).
-Prüfbar ohne Freigabe:
+**Echte Aufnahme zuerst:** `CGPreflightScreenCaptureAccess()` im Prüfprogramm abfragen – ist sie `true` (war
+sie hier), den ganzen Ablauf durchspielen: `config.recorder` mit `folder` = Scratchpad, `openEditor = false`,
+`countdown = false`, `microphone = false` (sonst fragt macOS den Besitzer nach dem Mikrofon), `lastArea` setzen,
+`ScreenRecorder.shared.toggle()`, ↩ per `NSApp.postEvent` an das `SelectionWindow`, einige Sekunden warten,
+`ScreenRecorder.shared.stop()`, bis `state == .idle` warten, dann Spuren/Länge der mp4 messen und die Datei löschen
+(sie zeigt den echten Bildschirm). `RecordingFiles.leftovers()` muss danach leer sein. Mikrofon prüft nur die
+signierte Fassung beim Besitzer.
+Zusätzlich (auch ohne Freigabe):
 - **Aufnahme-Kern:** `RecordingEngine(filter: nil, …)`, `prepareWriter()`, dann künstliche Bilder/Töne mit
   `engine.onQueue { engine.ingest(video:at:) / ingest(audio:mic:) }` in Rechneruhr-Zeit (`CMClockGetHostTimeClock`).
   Ton **lückenlos** wie ein echter Strom erzeugen (Stücke à 1024 Samples, nicht verschachteltes Float32 per

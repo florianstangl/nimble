@@ -171,8 +171,12 @@ final class ScreenRecorder {
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             // Nur Rahmen, Steuerleiste und rotes Symbol auslassen – Docks und andere Nimble-Fenster bleiben im Video
+            // `windowNumber` ist Int; ungültige Werte überspringen (−1, beim Menüleisten-Symbol 2^32) –
+            // `CGWindowID(_:)` würde dabei abstürzen
             let ownIDs = Set([frame?.windowNumber, pill?.windowNumber, statusItem?.button?.window?.windowNumber]
-                .compactMap { $0 }.map { CGWindowID($0) })
+                .compactMap { $0.flatMap { CGWindowID(exactly: $0) } })
+            // Das Menüleisten-Symbol zeichnet macOS selbst (kein eigenes Fenster in `content.windows`) – es bleibt
+            // bei Aufnahmen mit Menüleiste sichtbar, wie bei anderen Aufnahme-Apps auch
             let hidden = content.windows.filter { ownIDs.contains($0.windowID) }
             guard let display = content.displays.first(where: { $0.displayID == choice.displayID }) ?? content.displays.first else {
                 throw RecorderError.message("Kein Bildschirm gefunden.")
