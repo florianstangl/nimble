@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import ScreenCaptureKit
 import SwiftUI
 
@@ -76,8 +77,13 @@ final class RecordSelection {
     private var candidates: [(rect: CGRect, id: CGWindowID)] = []
     private var finished = false
     private var keyMonitor: Any?
+    private var toolbarMoved: NSObjectProtocol?
 
-    private(set) var choice: RecordChoice? { didSet { model.hasChoice = choice != nil; redraw() } }
+    private(set) var choice: RecordChoice? {
+        didSet { model.hasChoice = choice != nil; moveToolbarOutOfChoice(); redraw() }
+    }
+    /// Wo die Leiste gerade steht – liegt sie über der Markierung, bekommt sie einen dunklen Rand
+    var toolbarFrame: CGRect? { toolbar?.frame }
     private(set) var hover: CGRect? { didSet { if oldValue != hover { redraw() } } }
     var dragRect: CGRect? { didSet { redraw() } }
     var color: NSColor { RecorderColors.frame(store.config.recorder.frameColor) }
@@ -147,6 +153,35 @@ final class RecordSelection {
         panel.sharingType = .none
         panel.orderFrontRegardless()
         toolbar = panel
+        toolbarMoved = NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.redraw() }
+        }
+        moveToolbarOutOfChoice()
+    }
+
+    /// Die Leiste soll nicht in der Markierung liegen (sieht sonst aus, als gehöre sie zur Aufnahme):
+    /// darüber oder darunter – passt das nicht (ganzer Bildschirm), bleibt sie oben auf demselben Bildschirm
+    /// und bekommt einen dunklen Rand. Wegziehen kann man sie jederzeit selbst.
+    private func moveToolbarOutOfChoice() {
+        guard let toolbar, let rect = choice?.rect else { return }
+        let size = toolbar.frame.size
+        guard toolbar.frame.insetBy(dx: -8, dy: -8).intersects(rect) else { return }
+        let screen = NSScreen.screens.max { $0.frame.intersection(rect).area < $1.frame.intersection(rect).area } ?? NSScreen.screens[0]
+        let vf = screen.visibleFrame
+        let x = min(max(rect.midX - size.width / 2, vf.minX + 8), vf.maxX - size.width - 8)
+        var target: NSPoint?
+        if rect.maxY + 16 + size.height <= vf.maxY - 8 {
+            target = NSPoint(x: x, y: rect.maxY + 16)
+        } else if rect.minY - 16 - size.height >= vf.minY + 8 {
+            target = NSPoint(x: x, y: rect.minY - 16 - size.height)
+        } else {
+            target = NSPoint(x: x, y: vf.maxY - size.height - 44)
+        }
+        guard let target, target != toolbar.frame.origin else { return }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            toolbar.animator().setFrame(NSRect(origin: target, size: size), display: true)
+        }
     }
 
     private func modeChanged() {
@@ -216,6 +251,8 @@ final class RecordSelection {
         finished = true
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
+        if let toolbarMoved { NotificationCenter.default.removeObserver(toolbarMoved) }
+        toolbarMoved = nil
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
         toolbar?.orderOut(nil)
@@ -283,7 +320,15 @@ final class SelectionView: NSView {
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: selection?.mode == .area ? .crosshair : .pointingHand)
+        MainActor.assumeIsolated {
+            guard let selection, let window else { return }
+            addCursorRect(bounds, cursor: selection.mode == .area ? .crosshair : .pointingHand)
+            // Vorhandenen Bereich greifen und verschieben
+            if selection.mode == .area, let r = selection.choice?.rect {
+                let local = r.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY).intersection(bounds)
+                if !local.isNull { addCursorRect(local, cursor: .openHand) }
+            }
+        }
     }
 
     private func global(_ event: NSEvent) -> CGPoint {
@@ -314,6 +359,7 @@ final class SelectionView: NSView {
         guard let selection else { return }
         let p = global(event)
         if let m = moveFrom {
+            NSCursor.closedHand.set()
             selection.dragRect = m.rect.offsetBy(dx: p.x - m.point.x, dy: p.y - m.point.y)
         } else if let a = dragStart {
             selection.dragRect = CGRect(x: min(a.x, p.x), y: min(a.y, p.y), width: abs(p.x - a.x), height: abs(p.y - a.y))
@@ -325,6 +371,7 @@ final class SelectionView: NSView {
         selection?.dragRect = nil
         dragStart = nil
         moveFrom = nil
+        window?.invalidateCursorRects(for: self)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -378,6 +425,12 @@ final class SelectionView: NSView {
             NSColor.black.withAlphaComponent(0.7).setFill()
             NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
             label.draw(at: NSPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attrs)
+        }
+        // Leiste liegt in der Markierung (z. B. ganzer Bildschirm): dunkler Rand drumherum zeigt,
+        // dass sie nicht mit aufgenommen wird
+        if let m = marked, let bar = selection.toolbarFrame, bar.intersects(m) {
+            NSColor.black.withAlphaComponent(0.55).setFill()
+            NSBezierPath(roundedRect: local(bar.insetBy(dx: -10, dy: -10)), xRadius: 18, yRadius: 18).fill()
         }
     }
 }
@@ -440,10 +493,11 @@ struct SelectionToolbar: View {
             Text(model.hint + " · esc bricht ab")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .allowsHitTesting(false)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial).overlay(WindowDragArea()))
         .environment(\.colorScheme, .dark)
     }
 }
@@ -591,7 +645,7 @@ struct RecordingPillView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial).overlay(WindowDragArea()))
         .environment(\.colorScheme, .dark)
     }
 
@@ -602,12 +656,15 @@ struct RecordingPillView: View {
                 .frame(width: 10, height: 10)
                 .opacity(model.paused || !model.blink ? 1 : 0.3)
                 .animation(.easeInOut(duration: 0.4), value: model.blink)
+                .allowsHitTesting(false)
             Text(model.paused ? "Pause \(model.time)" : model.time)
                 .monospacedDigit()
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
                 .fixedSize()
                 .frame(minWidth: 58, alignment: .leading)
+                .padding(.trailing, 6)   // Luft zur Mikrofon-Anzeige, auch bei „Pause 1:02:03“
+                .allowsHitTesting(false) // hier greifen verschiebt die Leiste
             source(on: model.micOn, icon: "mic.fill", off: "mic.slash", level: model.micLevel,
                    help: model.micOn ? "Mikrofon: \(model.micName)" : "Mikrofon aus")
             source(on: model.systemOn, icon: "speaker.wave.2.fill", off: "speaker.slash", level: model.systemLevel,
@@ -661,12 +718,26 @@ struct RecordingPillView: View {
     }
 }
 
+/// Fläche hinter Leisten: mit gedrückter Maustaste verschiebt sie das ganze Fenster (Knöpfe davor bleiben klickbar).
+/// `isMovableByWindowBackground` allein reicht nicht – SwiftUI-Inhalte nehmen den Mausklick selbst an.
+struct WindowDragArea: NSViewRepresentable {
+    final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    }
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ nsView: DragView, context: Context) {}
+}
+
 /// Kleines Fenster für die Steuerleiste: nicht im Video, auf allen Spaces, mit der Maus verschiebbar
 @MainActor
 final class RecordingPill {
     let model = RecordingPillModel()
     private let panel: NSPanel
     private var closeTask: Task<Void, Never>?
+    private var changes: AnyCancellable?
 
     init() {
         let host = NSHostingView(rootView: RecordingPillView(model: model))
@@ -682,6 +753,11 @@ final class RecordingPill {
         panel.sharingType = .none
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        // Inhalt wächst (z. B. „Pause 12:34“, Stunden, Hinweis) → Fenster sofort mitwachsen lassen,
+        // sonst wird die Zeit abgeschnitten und überlappt die Mikrofon-Anzeige
+        changes = model.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.layout() } }
+        }
     }
 
     /// Unter den Bereich, sonst darüber, sonst innen unten – immer ganz auf dem Bildschirm
@@ -703,6 +779,7 @@ final class RecordingPill {
         guard let host = panel.contentView else { return }
         let size = host.fittingSize
         let old = panel.frame
+        guard size != old.size else { return }
         let origin = old.width > 0 && panel.isVisible ? NSPoint(x: old.midX - size.width / 2, y: old.minY) : old.origin
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
     }

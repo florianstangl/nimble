@@ -107,7 +107,7 @@ nicht wieder in Nimble einbauen.
 - Modul Bildschirmaufnahme (ab macOS 15, `modules.recorder`, anfangs aus; `RecorderConfig`):
   `ScreenRecorder` (Ablauf: Freigaben → `RecordSelection` → Countdown → `RecordingEngine` → `RecordingFiles.finish`,
   Pause, Höchstdauer, Wachhalten per IOPMAssertion, Wiederherstellen beim Start), `RecorderUI` (Auswahl, leuchtender
-  `RecordingFrame`, `RecordingPill`), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
+  `RecordingFrame`, `RecordingPill`; Leisten sind über `WindowDragArea` hinter dem Inhalt verschiebbar – `isMovableByWindowBackground` allein greift bei SwiftUI nicht; die Auswahl-Leiste rückt aus der Markierung, `RecordingPill` passt seine Größe bei jeder Modelländerung an), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
   Systemton + Mikrofon getrennt; Zeiger-Punkt und Klick-Wellen werden live per Core Image eingezeichnet, bei stehendem
   Bild wird das letzte Bild wiederholt), `RecordingFiles` (Fertigstellen: Bild umverpacken, Ton gemischt + getrennte
   Spuren ausgeschaltet), `VideoEditor` (Schneiden, Lautstärke je Quelle, rechte Spalte `ExportSidebar`),

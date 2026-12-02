@@ -121,6 +121,13 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.7
+
+- [x] **Markierung in der Zeitleiste verschieben** (v1.7): in die Markierung greifen und ziehen (Länge bleibt, endet am Videoanfang/-ende); Klick ohne Ziehen springt nur. Zeiger zeigt Hand bzw. Pfeile an den Rändern.
+- [x] **Auswahl-Leiste außerhalb der Markierung** (v1.7): rückt über/unter den markierten Bereich; passt nichts (ganzer Bildschirm), bekommt sie einen dunklen Rand. Mit der Maus verschiebbar. Hand-Zeiger über einem markierten Bereich.
+- [x] **Steuerleiste verschiebbar, Zeit überlappt nicht mehr** (v1.7): Leiste wächst mit dem Inhalt („Pause 1:02:03“), Greiffläche hinter Punkt und Zeit.
+- [x] Fenster-Aufnahme folgt dem Fenster – war schon so, mit echtem Test (Fenster verschoben während der Aufnahme) bestätigt.
+
 ## Nimble 1.6
 
 - [x] **Apps aus dem Dock beenden** (v1.6): Rechtsklick → Ausblenden/Beenden, ⌥ Sofort beenden, sonst Öffnen – wie im macOS-Dock.
@@ -139,6 +146,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Automatisches Heranzoomen bei Klicks
 - [ ] MP3-Export (braucht einen eigenen Encoder, macOS bringt keinen mit)
 - [ ] Reine Tonaufnahme ohne Bild (kleinere Zwischendatei)
+- [ ] Ton im Editor getrennt vom Bild bearbeiten (z. B. Ton an einer Stelle schneiden oder stumm schalten, Bild behalten)
 
 ## Nimble 1.4
 

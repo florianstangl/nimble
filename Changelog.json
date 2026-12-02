@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.7",
+    "date": "2026-12",
+    "summary": "Feinschliff an der Bildschirmaufnahme: Markierungen und Leisten lassen sich jetzt einfach mit der Maus verschieben.",
+    "items": [
+      { "type": "neu", "text": "Bearbeiten: Eine Markierung in der Zeitleiste greifst du in der Mitte und schiebst sie an eine andere Stelle – kein neues Aufziehen nötig." },
+      { "type": "neu", "text": "Die Steuerleiste während der Aufnahme lässt sich mit gedrückter Maustaste beiseiteschieben, damit sie nichts verdeckt." },
+      { "type": "besser", "text": "Die Leiste zum Auswählen rückt aus dem markierten Bereich heraus und lässt sich verschieben. Bei ganzem Bildschirm hebt ein dunkler Rand sie ab – sie ist nie im Video." },
+      { "type": "behoben", "text": "Steuerleiste: Bei längerer Laufzeit oder Pause überlappte die Zeit die Mikrofon-Anzeige." }
+    ]
+  },
+  {
     "version": "1.6",
     "date": "2026-12",
     "summary": "Apps lassen sich direkt aus deinen Docks beenden, und die Bildschirmaufnahme startet wieder.",

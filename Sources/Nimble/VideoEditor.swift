@@ -650,15 +650,21 @@ struct PlayerView: NSViewRepresentable {
 struct TimelineRepresentable: NSViewRepresentable {
     @ObservedObject var model: VideoEditModel
     func makeNSView(context: Context) -> TimelineView { TimelineView(model: model) }
-    func updateNSView(_ nsView: TimelineView, context: Context) { nsView.needsDisplay = true }
+    func updateNSView(_ nsView: TimelineView, context: Context) {
+        nsView.needsDisplay = true
+        nsView.window?.invalidateCursorRects(for: nsView)   // Zeiger passt sich der Markierung an
+    }
 }
 
 /// Zeitleiste: Vorschaubilder, herausgeschnittene Stellen (rot), Markierung (gelb), Abspielkopf.
-/// Klicken springt, Ziehen markiert, Ziehen am Rand der Markierung ändert sie.
+/// Klicken springt, Ziehen markiert, Ziehen am Rand der Markierung ändert sie, Ziehen in der Markierung verschiebt sie.
 final class TimelineView: NSView {
     private let model: VideoEditModel
     private var dragStart: Double?
     private var dragEdge: Bool? // true = Ende, false = Anfang
+    /// Verschieben: Startpunkt (x in Punkten, Zeit) und Markierung beim Greifen
+    private var moveFrom: (x: CGFloat, t: Double, sel: ClosedRange<Double>)?
+    private var moved = false
 
     init(model: VideoEditModel) {
         self.model = model
@@ -752,6 +758,7 @@ final class TimelineView: NSView {
             if let sel = model.selection {
                 if abs(x(sel.lowerBound) - p.x) < 6 { dragEdge = false; return }
                 if abs(x(sel.upperBound) - p.x) < 6 { dragEdge = true; return }
+                if sel.contains(t) { moveFrom = (p.x, t, sel); moved = false; return }
             }
             dragStart = t
             model.selection = nil
@@ -761,8 +768,18 @@ final class TimelineView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         MainActor.assumeIsolated {
-            let t = time(convert(event.locationInWindow, from: nil).x)
-            if let edge = dragEdge, let sel = model.selection {
+            let p = convert(event.locationInWindow, from: nil)
+            let t = time(p.x)
+            if let m = moveFrom {
+                // Erst ab ein paar Punkten Weg verschieben – ein Klick mit leichtem Zittern springt nur
+                guard moved || abs(p.x - m.x) >= 3 else { return }
+                moved = true
+                NSCursor.closedHand.set()
+                let length = m.sel.upperBound - m.sel.lowerBound
+                let start = min(max(m.sel.lowerBound + t - m.t, 0), max(model.duration - length, 0))
+                model.selection = start...(start + length)
+                model.seek(to: start)
+            } else if let edge = dragEdge, let sel = model.selection {
                 model.selection = edge ? sel.lowerBound...max(t, sel.lowerBound + 0.05) : min(t, sel.upperBound - 0.05)...sel.upperBound
                 model.seek(to: t)
             } else if let start = dragStart {
@@ -774,11 +791,35 @@ final class TimelineView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         MainActor.assumeIsolated {
+            // Klick in die Markierung ohne Ziehen: dorthin springen, Markierung bleibt
+            if moveFrom != nil, !moved { model.seek(to: time(convert(event.locationInWindow, from: nil).x)) }
             if let sel = model.selection, sel.upperBound - sel.lowerBound < 0.05 { model.selection = nil }
             dragStart = nil
             dragEdge = nil
+            moveFrom = nil
+            moved = false
+            window?.invalidateCursorRects(for: self)
         }
     }
 
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .iBeam) }
+    /// Zeiger: Hand in der Markierung (verschieben), Pfeile an ihren Rändern, sonst Textzeiger
+    override func resetCursorRects() {
+        MainActor.assumeIsolated {
+            guard let sel = model.selection else { addCursorRect(bounds, cursor: .iBeam); return }
+            // Bereiche dürfen sich nicht überlappen (sonst ist offen, welcher Zeiger gilt)
+            let a = x(sel.lowerBound), b = x(sel.upperBound)
+            func band(_ from: CGFloat, _ to: CGFloat) -> NSRect {
+                NSRect(x: from, y: bounds.minY, width: max(0, to - from), height: bounds.height)
+            }
+            addCursorRect(band(bounds.minX, a - 6), cursor: .iBeam)
+            addCursorRect(band(b + 6, bounds.maxX), cursor: .iBeam)
+            if b - a > 12 {
+                addCursorRect(band(a + 6, b - 6), cursor: .openHand)
+                addCursorRect(band(a - 6, a + 6), cursor: .resizeLeftRight)
+                addCursorRect(band(b - 6, b + 6), cursor: .resizeLeftRight)
+            } else {
+                addCursorRect(band(a - 6, b + 6), cursor: .resizeLeftRight)
+            }
+        }
+    }
 }
