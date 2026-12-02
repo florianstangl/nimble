@@ -29,13 +29,16 @@ e = next(e for e in json.load(open("Changelog.json")) if e["version"] == v)
 assert e["items"] and all(i["type"] in ("neu", "besser", "behoben") and i["text"] for i in e["items"])
 PY
 
-git fetch -q origin main
+git fetch -q origin main || [ "$PROBE" = 1 ] || fail "GitHub nicht erreichbar."
 TARGET=$(git rev-parse origin/main)
-# Gebaut wird genau der veröffentlichte Stand: Quellcode muss mit main übereinstimmen
-git diff --quiet "$TARGET" -- Sources Package.swift Info.plist Changelog.json Installer Icon \
-  || fail "Der Quellcode hier weicht von main ab. Erst nach main pushen (oder auf main wechseln)."
-[ "$(git -C . show "$TARGET:Info.plist" | plutil -extract CFBundleShortVersionString raw -)" = "$V" ] \
-  || fail "Auf main steht eine andere Version als $V."
+# Gebaut wird genau der veröffentlichte Stand: Quellcode muss mit main übereinstimmen.
+# Im Probelauf wird nichts veröffentlicht – dort genügt ein Hinweis, gebaut wird der Stand hier.
+if ! git diff --quiet "$TARGET" -- Sources Package.swift Info.plist Changelog.json Installer Icon; then
+  [ "$PROBE" = 1 ] || fail "Der Quellcode hier weicht von main ab. Erst nach main pushen (oder auf main wechseln)."
+  echo "ℹ️  Probelauf: Stand hier ist noch nicht auf main – gebaut wird der Stand hier."
+elif [ "$(git -C . show "$TARGET:Info.plist" | plutil -extract CFBundleShortVersionString raw -)" != "$V" ]; then
+  fail "Auf main steht eine andere Version als $V."
+fi
 
 GH=$(command -v gh || echo "$HOME/.local/bin/gh")
 [ -x "$GH" ] || fail "GitHub-Programm „gh“ fehlt (brew install gh, dann gh auth login)."
