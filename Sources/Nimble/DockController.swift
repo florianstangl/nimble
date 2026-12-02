@@ -970,6 +970,7 @@ final class DockController: NSObject {
             let menu = FolderMenuProvider.shared.makeMenu(for: item.url)
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
         } else if item.isApp {
+            sender.flashClick()
             // Läuft die App noch nicht fertig, pulsiert ihr Symbol bis zum Start (ein zweiter Klick ändert daran nichts)
             let path = item.url.standardizedFileURL.path
             let ready = NSWorkspace.shared.runningApplications.contains {
@@ -982,6 +983,7 @@ final class DockController: NSObject {
                 Task { @MainActor [weak self] in self?.endLaunch(path) }
             }
         } else {
+            sender.flashClick()
             NSWorkspace.shared.open(item.url)
         }
         if let panel, panel.isPopup { hidePopup(panel.dockID) }

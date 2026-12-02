@@ -124,7 +124,7 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 ## Nimble 1.6
 
 - [x] **Apps aus dem Dock beenden** (v1.6): Rechtsklick → Ausblenden/Beenden, ⌥ Sofort beenden, sonst Öffnen – wie im macOS-Dock.
-- [x] **Startende Apps pulsieren** (v1.6): Symbol atmet ruhig, bis die App fertig gestartet ist (erst ab 0,4 s, höchstens 30 s).
+- [x] **Klick-Rückmeldung und startende Apps** (v1.6): kurzes Aufflackern bei jedem Klick; Symbol atmet ruhig, bis die App fertig gestartet ist (erst ab 0,4 s, höchstens 30 s).
 - [x] **Absturz beim Start der Bildschirmaufnahme behoben** (v1.6).
 
 ## Nimble 1.5

@@ -69,7 +69,7 @@ nicht wieder in Nimble einbauen.
 - `SettingsView.swift` – Einstellungen: „Alle Docks“ (gemeinsames Design) + pro Dock eine Wahl der
   Dock-Art (`DockKind` in `Models.swift`); es erscheinen nur die Optionen, die zur Art passen.
 - `DockViews.swift` – DockPanel, Container, IconView (Symbol), Trenner
-- Startende Apps: `DockController.launching` (Pfad → Klickzeit) + `IconView.isLaunching` (Deckkraft-Puls per
+- Klick auf Symbol (nicht Ordner/Stapel): `IconView.flashClick()` (0,3 s Aufflackern). Startende Apps: `DockController.launching` (Pfad → Klickzeit) + `IconView.isLaunching` (Deckkraft-Puls per
   `CABasicAnimation`). Erst ab `launchPulseDelay` (0,4 s), Ende bei `isFinishedLaunching`, Fehler oder nach 30 s.
 - `AppMenuSection.swift` – oberer Teil im Rechtsklick-Menü von App-Symbolen (Öffnen bzw. Ausblenden/Beenden, ⌥ Sofort
   beenden); wird bei jedem Öffnen neu gebaut, weil `itemMenu` nur beim Aufbau des Docks entsteht

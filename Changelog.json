@@ -5,7 +5,7 @@
     "summary": "Apps lassen sich direkt aus deinen Docks beenden, und die Bildschirmaufnahme startet wieder.",
     "items": [
       { "type": "neu", "text": "Rechtsklick auf eine laufende App im Dock: „Ausblenden“ oder „Beenden“ wie im macOS-Dock – mit gedrückter ⌥-Taste „Sofort beenden“ für hängende Apps. Läuft sie nicht, steht dort „Öffnen“." },
-      { "type": "neu", "text": "Braucht eine App länger zum Starten, pulsiert ihr Symbol im Dock ruhig, bis sie bereit ist – kein doppeltes Klicken mehr." },
+      { "type": "neu", "text": "Klick auf ein Symbol im Dock: Es flackert kurz auf, damit du siehst, dass der Klick angekommen ist. Braucht eine App länger zum Starten, pulsiert ihr Symbol ruhig, bis sie bereit ist – kein doppeltes Klicken mehr." },
       { "type": "behoben", "text": "Bildschirmaufnahme: Nimble stürzte beim Start der Aufnahme ab, direkt nach der Frage nach dem Mikrofon." }
     ]
   },

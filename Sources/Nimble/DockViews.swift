@@ -363,6 +363,17 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
 
     var isRunning = false { didSet { needsDisplay = true } }
 
+    /// Kurzes Aufflackern beim Klick – Rückmeldung „Klick ist angekommen“, auch bei schnell startenden Apps
+    func flashClick() {
+        wantsLayer = true
+        let flash = CAKeyframeAnimation(keyPath: "opacity")
+        flash.values = [1, 0.45, 1]
+        flash.keyTimes = [0, 0.35, 1]
+        flash.duration = 0.3
+        flash.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        layer?.add(flash, forKey: "click")
+    }
+
     /// App startet gerade: Symbol „atmet“ ruhig (Deckkraft), bis sie bereit ist – zeigt, dass der Klick angekommen ist
     var isLaunching = false {
         didSet {
