@@ -38,6 +38,9 @@ nicht wieder in Nimble einbauen.
   `UpdateCheck` nimmt bevorzugt die Datei mit Versionsnummer.
 - Branches: `main` ist Standard-Branch und immer der veröffentlichte Stand. Gearbeitet wird auf `nimble`;
   Release = Version + `Changelog.json` erhöhen, dann `git push origin nimble:main` (nur nach ausdrücklichem „Release“).
+- Notweg, wenn Actions keinen Mac-Rechner bekommt („not acquired by Runner“): `bash release-lokal.sh <pfad.p12>` macht
+  dasselbe wie der Workflow auf dem eigenen Mac (Passwort fragt das Skript, eigener Schlüsselbund, prüft DMG + Signatur,
+  fragt vor dem Hochladen). Nur vom Besitzer auszuführen. Probelauf ohne Zertifikat/Upload: `NIMBLE_PROBE=1`.
 - Testfassung ohne Release: `gh workflow run build.yml --ref <branch>` → DMG als Artefakt am Lauf.
   Für Tests auf dem eigenen Mac immer diese signierte DMG nehmen. `build.sh` signiert anders und
   setzt die Freigabe „Bedienungshilfen“ zurück.
