@@ -29,6 +29,9 @@ final class DockController: NSObject {
     }
     private var collapseTasks: [UUID: Task<Void, Never>] = [:]
     private var hotKeySignature = ""
+    /// Apps, die nach einem Klick gerade starten (Pfad → Klickzeit); ihr Symbol pulsiert, bis die App bereit ist
+    private var launching: [String: Date] = [:]
+    private var launchTimer: Timer?
 
     var openSettings: (@MainActor () -> Void)?
     /// Nach jeder Synchronisierung (für Menüleisten-Werte, Kachel, Zähler)
@@ -712,7 +715,45 @@ final class DockController: NSObject {
     // MARK: Laufende Apps markieren
 
     @objc private func appsChanged(_ note: Notification) {
+        updateLaunching()   // ruft refreshRunning auf
+    }
+
+    // MARK: Startende Apps
+
+    /// Ab dieser Wartezeit pulsiert das Symbol – schnelle Starts bleiben ohne Animation
+    private static let launchPulseDelay: TimeInterval = 0.4
+    /// Spätestens dann hört das Pulsieren auf (App hängt oder meldet sich nie fertig)
+    private static let launchTimeout: TimeInterval = 30
+
+    private func beginLaunch(_ path: String) {
+        launching[path] = Date()
+        updateLaunching()
+    }
+
+    private func endLaunch(_ path: String) {
+        launching[path] = nil
+        updateLaunching()
+    }
+
+    /// Fertig gestartete oder zu lange startende Apps austragen, Symbole auffrischen, Prüfung weiterlaufen lassen
+    private func updateLaunching() {
+        if !launching.isEmpty {
+            let ready = Set(NSWorkspace.shared.runningApplications.filter(\.isFinishedLaunching)
+                .compactMap { $0.bundleURL?.standardizedFileURL.path })
+            let now = Date()
+            launching = launching.filter { !ready.contains($0.key) && now.timeIntervalSince($0.value) < Self.launchTimeout }
+        }
         refreshRunning()
+        if launching.isEmpty {
+            launchTimer?.invalidate()
+            launchTimer = nil
+        } else if launchTimer == nil {
+            // Erster Takt genau zur Pulsier-Schwelle, danach alle 0,25 s
+            launchTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateLaunching() }
+            }
+            launchTimer?.fireDate = Date().addingTimeInterval(Self.launchPulseDelay)
+        }
     }
 
     @objc private func screensChanged(_ note: Notification) {
@@ -728,12 +769,15 @@ final class DockController: NSObject {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap {
             $0.bundleURL?.standardizedFileURL.path
         })
+        let now = Date()
         for (id, panel) in panels {
             guard let root = panel.contentView as? DockContainerView else { continue }
             var anyBadge = false
             for icon in root.iconViews {
                 guard let item = icon.item, item.isApp else { continue }
-                icon.isRunning = running.contains(item.url.standardizedFileURL.path)
+                let path = item.url.standardizedFileURL.path
+                icon.isRunning = running.contains(path)
+                icon.isLaunching = launching[path].map { now.timeIntervalSince($0) >= Self.launchPulseDelay - 0.05 } ?? false
                 icon.badge = store.config.showBadges ? BadgeMonitor.shared.badge(forAppPath: item.path) : nil
                 if icon.badge != nil { anyBadge = true }
             }
@@ -926,8 +970,17 @@ final class DockController: NSObject {
             let menu = FolderMenuProvider.shared.makeMenu(for: item.url)
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
         } else if item.isApp {
+            // Läuft die App noch nicht fertig, pulsiert ihr Symbol bis zum Start (ein zweiter Klick ändert daran nichts)
+            let path = item.url.standardizedFileURL.path
+            let ready = NSWorkspace.shared.runningApplications.contains {
+                $0.isFinishedLaunching && $0.bundleURL?.standardizedFileURL.path == path
+            }
+            if !ready && launching[path] == nil { beginLaunch(path) }
             NSWorkspace.shared.openApplication(at: item.url,
-                                               configuration: NSWorkspace.OpenConfiguration()) { _, _ in }
+                                               configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                guard error != nil else { return }
+                Task { @MainActor [weak self] in self?.endLaunch(path) }
+            }
         } else {
             NSWorkspace.shared.open(item.url)
         }

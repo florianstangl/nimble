@@ -363,6 +363,35 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
 
     var isRunning = false { didSet { needsDisplay = true } }
 
+    /// App startet gerade: Symbol „atmet“ ruhig (Deckkraft), bis sie bereit ist – zeigt, dass der Klick angekommen ist
+    var isLaunching = false {
+        didSet {
+            guard isLaunching != oldValue else { return }
+            wantsLayer = true
+            guard let layer else { return }
+            if isLaunching {
+                let pulse = CABasicAnimation(keyPath: "opacity")
+                pulse.fromValue = 1
+                pulse.toValue = 0.4
+                pulse.duration = 0.75
+                pulse.autoreverses = true
+                pulse.repeatCount = .infinity
+                pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                layer.add(pulse, forKey: "launch")
+            } else {
+                // Weich zurück auf volle Deckkraft statt zu springen
+                let current = layer.presentation()?.opacity ?? 1
+                layer.removeAnimation(forKey: "launch")
+                let back = CABasicAnimation(keyPath: "opacity")
+                back.fromValue = current
+                back.toValue = 1
+                back.duration = 0.25
+                back.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.add(back, forKey: "launchEnd")
+            }
+        }
+    }
+
     /// Neigung in Grad (für den Stapel) – animierbar
     @objc dynamic var tilt: CGFloat = 0 { didSet { needsDisplay = true } }
 
