@@ -122,6 +122,12 @@ nicht wieder in Nimble einbauen.
   Ton laufen auseinander). Aus der Aufnahme nur die eigenen Rahmen-/Leisten-/Symbolfenster ausnehmen (`excludingWindows`),
   nicht ganz Nimble – Docks sollen im Video bleiben. Getrennte Spuren erkennt der Editor an „ausgeschaltet“ + Kanalzahl
   (1 = Mikrofon), nicht an Metadaten (MP4 verwirft QuickTime-Kommentare).
+  Tonpegel: `AudioLevels` (eigenes ObservableObject, zehnmal pro Sekunde – nicht ins Leisten-Modell, sonst wird die
+  Leiste ständig neu vermessen), `LevelWave` (dB-Skala −50…0). `MicMonitor` hört in der Auswahl mit (nichts wird
+  gespeichert) und gibt das Mikrofon in `close()` synchron frei, bevor die Aufnahme es öffnet. Prüfprogramme öffnen
+  das echte Mikrofon nie (Mikrofon aus, Pegel künstlich). Gesicherte/exportierte Videos melden sich per
+  `.nimbleVideoSaved`; `ClipboardStore.addVideo` legt nur ein Vorschaubild ab (`kind: .video`, `text` = Pfad) –
+  Entfernen aus dem Verlauf löscht nie die Videodatei. `ClipboardStore(folder:)` für Prüfprogramme.
   (`Fans.swift`: SMC nur lesend, Prozent = Lage zwischen kleinster und größter Drehzahl, `KeyData` mit ausdrücklichen Füllbytes = 80 Byte, sonst liefert jeder Schlüssel nichts)
 - `ModulesView.swift` – Reiter „Allgemein“ und die Einrichtung beim ersten Start (`SetupView`: Willkommen, Module,
   Zwischenablage, Docks, Berechtigungen, Fertig; überspringbar, `AppConfig.setupDone`)

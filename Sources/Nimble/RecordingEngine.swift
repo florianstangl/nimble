@@ -304,7 +304,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     }
 
     private func append(audio sample: CMSampleBuffer, to input: AVAssetWriterInput?, mic: Bool) {
-        let peak = Self.peak(sample)
+        let peak = AudioPeak.of(sample)
         lock.withLock {
             if mic { _levels.mic = max(_levels.mic, peak) } else { _levels.system = max(_levels.system, peak) }
         }
@@ -413,26 +413,5 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: count,
                                               sampleTimingArray: &timing, sampleBufferOut: &out)
         return out
-    }
-
-    /// Lauteste Stelle eines Ton-Stücks (Float-PCM, wie ScreenCaptureKit es liefert)
-    private static func peak(_ sample: CMSampleBuffer) -> Float {
-        guard let format = sample.formatDescription,
-              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
-              asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0, asbd.mBitsPerChannel == 32 else { return 0 }
-        var peak: Float = 0
-        try? sample.withAudioBufferList { list, _ in
-            for buffer in list {
-                guard let data = buffer.mData else { continue }
-                let n = Int(buffer.mDataByteSize) / 4
-                let values = data.bindMemory(to: Float.self, capacity: n)
-                var i = 0
-                while i < n {
-                    peak = max(peak, abs(values[i]))
-                    i += 4
-                }
-            }
-        }
-        return min(peak, 1)
     }
 }

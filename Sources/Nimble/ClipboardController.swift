@@ -56,6 +56,14 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     init(dockStore: DockStore) {
         self.dockStore = dockStore
         super.init()
+        // Gesicherte Aufnahmen und exportierte Videos landen im Verlauf bei den Bildern
+        NotificationCenter.default.addObserver(forName: .nimbleVideoSaved, object: nil, queue: .main) { [weak self] note in
+            guard let url = note.object as? URL else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.enabled else { return }
+                Task { await self.store.addVideo(url) }
+            }
+        }
     }
 
     // MARK: Ein/aus
@@ -774,7 +782,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             prev.activate()
         }
         guard let item else { return }
-        write(item)
+        guard write(item) else { NSSound.beep(); return }
         store.bump(item.id)
         if cfg.pasteDirectly && AXIsProcessTrusted() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
@@ -783,10 +791,16 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         }
     }
 
-    private func write(_ item: ClipItem) {
+    /// false, wenn nichts geschrieben wurde (Video nicht mehr da) – dann auch nicht einfügen
+    @discardableResult
+    private func write(_ item: ClipItem) -> Bool {
+        if item.kind == .video && !FileManager.default.fileExists(atPath: item.text) { return false }
         let pb = NSPasteboard.general
         pb.clearContents()
         switch item.kind {
+        case .video:
+            // als Datei, wie im Finder kopiert – Mail, Chats und Finder fügen das Video ein
+            pb.writeObjects([item.videoURL as NSURL])
         case .text:
             pb.setString(item.text, forType: .string)
         case .image:
@@ -799,6 +813,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         }
         ignoreChangeCount = pb.changeCount
         lastChangeCount = pb.changeCount
+        return true
     }
 
     nonisolated static func postKey(_ code: CGKeyCode, flags: CGEventFlags = []) {

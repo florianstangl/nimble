@@ -121,6 +121,14 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.8
+
+- [x] **Bereich vor der Aufnahme anpassen** (v1.8): Griffe an Ecken und Kantenmitten, passende Pfeil-Zeiger; innen greifen verschiebt. Mauszeiger-Bereiche überlappen sich nicht mehr (vorher evtl. Fadenkreuz statt Hand).
+- [x] **Mikrofon vorher wählen und hören** (v1.8): Menü in der Auswahl-Leiste (Ohne / Standard / jedes Gerät), Welle zeigt live den Pegel; nicht freigegeben → Hinweis. Mithören endet, bevor die Aufnahme startet.
+- [x] **Tonwelle in der Steuerleiste** (v1.8): 18 Balken, zehnmal pro Sekunde, grau bei Pause.
+- [x] **Videos im Zwischenablage-Verlauf** (v1.8): gesicherte Aufnahmen und exportierte Videos in der Spalte „Bilder & Videos“ mit Vorschaubild und Länge; einfügen = Datei, herausziehen, abspielen, im Finder zeigen, bearbeiten. Nicht anheftbar; Entfernen löscht nie das Video.
+- [ ] Mit echtem Mikrofon prüfen: Welle in der Auswahl-Leiste, danach Aufnahme mit Ton.
+
 ## Nimble 1.7
 
 - [x] **Markierung in der Zeitleiste verschieben** (v1.7): in die Markierung greifen und ziehen (Länge bleibt, endet am Videoanfang/-ende); Klick ohne Ziehen springt nur. Zeiger zeigt Hand bzw. Pfeile an den Rändern.

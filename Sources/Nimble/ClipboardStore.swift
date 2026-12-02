@@ -1,10 +1,18 @@
 import AppKit
+import AVFoundation
 import CryptoKit
 
 // MARK: - Daten
 
+extension Notification.Name {
+    /// Eine Aufnahme wurde gesichert oder ein Video exportiert (object: URL der Datei)
+    static let nimbleVideoSaved = Notification.Name("NimbleVideoSaved")
+}
+
 enum ClipKind: String, Codable {
     case text, image
+    /// Aufnahme aus Nimble: `text` = Pfad der Videodatei, `imageFile` = Vorschaubild
+    case video
 }
 
 /// Ein Eintrag der Zwischenablage. Angeheftete Einträge sind zugleich die Textbausteine
@@ -16,6 +24,7 @@ struct ClipItem: Codable, Identifiable, Equatable {
     var imageFile: String?          // Dateiname in Application Support/Nimble/clips
     var imageHash: String?
     var imageSize: String?          // z. B. „1280 × 720“
+    var videoDuration: Double?      // Sekunden (nur Videos)
     var date = Date()
     var sourceApp: String?
     var title: String = ""
@@ -24,7 +33,7 @@ struct ClipItem: Codable, Identifiable, Equatable {
     var page: Int = 0
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, text, imageFile, imageHash, imageSize, date, sourceApp, title, abbreviation, page
+        case id, kind, text, imageFile, imageHash, imageSize, videoDuration, date, sourceApp, title, abbreviation, page
     }
 
     init(kind: ClipKind = .text, text: String = "") {
@@ -40,6 +49,7 @@ struct ClipItem: Codable, Identifiable, Equatable {
         imageFile = try c.decodeIfPresent(String.self, forKey: .imageFile)
         imageHash = try c.decodeIfPresent(String.self, forKey: .imageHash)
         imageSize = try c.decodeIfPresent(String.self, forKey: .imageSize)
+        videoDuration = try c.decodeIfPresent(Double.self, forKey: .videoDuration)
         date = try c.decodeIfPresent(Date.self, forKey: .date) ?? Date()
         sourceApp = try c.decodeIfPresent(String.self, forKey: .sourceApp)
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
@@ -50,10 +60,21 @@ struct ClipItem: Codable, Identifiable, Equatable {
     /// Einzeilige Vorschau für Listen
     var preview: String {
         if kind == .image { return "Bild" + (imageSize.map { "  \($0)" } ?? "") }
+        if kind == .video { return "Video  " + videoURL.deletingPathExtension().lastPathComponent }
         if !title.isEmpty { return title }
         let collapsed = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ⏎ ")
         return String(collapsed.prefix(160))
+    }
+
+    /// Bilder und Videos zeigen ein Vorschaubild
+    var hasPicture: Bool { kind == .image || kind == .video }
+    var videoURL: URL { URL(fileURLWithPath: text) }
+    /// „0:42“ bzw. „1:02:03“
+    var durationText: String? {
+        guard let d = videoDuration, d.isFinite else { return nil }
+        let t = Int(d.rounded())
+        return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
 
     /// Kürzel immer klein und mit # vorne
@@ -105,7 +126,14 @@ final class ClipboardStore: ObservableObject {
     private var saveTask: Task<Void, Never>?
     private var imageCache: [String: NSImage] = [:]
 
-    private var fileURL: URL { AppPaths.file("clipboard.json") }
+    /// Für Prüfprogramme: eigener Ordner statt „Application Support/Nimble“
+    private let folder: URL?
+    private var fileURL: URL { folder?.appendingPathComponent("clipboard.json") ?? AppPaths.file("clipboard.json") }
+    private var clipsFolder: URL { folder ?? AppPaths.clips }
+
+    init(folder: URL? = nil) {
+        self.folder = folder
+    }
 
     func loadIfNeeded() {
         guard !loaded else { return }
@@ -190,12 +218,53 @@ final class ClipboardStore: ObservableObject {
         }
         let name = UUID().uuidString + ".png"
         do {
-            try png.write(to: AppPaths.clips.appendingPathComponent(name), options: .atomic)
+            try png.write(to: clipsFolder.appendingPathComponent(name), options: .atomic)
         } catch { return }
         var item = ClipItem(kind: .image)
         item.imageFile = name
         item.imageHash = hash
         item.imageSize = "\(Int(pixelSize.width)) × \(Int(pixelSize.height))"
+        item.sourceApp = source
+        history.insert(item, at: 0)
+        trim()
+    }
+
+    /// Gesicherte Aufnahme in den Verlauf (bei Bildern): Vorschaubild aus der Mitte, Länge und Größe.
+    /// Die Videodatei selbst bleibt, wo sie ist – Entfernen aus dem Verlauf löscht sie nie.
+    func addVideo(_ url: URL, source: String? = "Nimble") async {
+        let path = url.standardizedFileURL.path
+        if let i = history.firstIndex(where: { $0.kind == .video && $0.text == path }) {
+            var item = history.remove(at: i)
+            item.date = Date()
+            history.insert(item, at: 0)
+            return
+        }
+        let asset = AVURLAsset(url: url)
+        let duration = (try? await asset.load(.duration)).map(CMTimeGetSeconds) ?? 0
+        var pixel: CGSize?
+        if let track = try? await asset.loadTracks(withMediaType: .video).first,
+           let natural = try? await track.load(.naturalSize), let transform = try? await track.load(.preferredTransform) {
+            let r = CGRect(origin: .zero, size: natural).applying(transform)
+            pixel = CGSize(width: abs(r.width), height: abs(r.height))
+        }
+        guard let pixel else { return }   // kein Bild (z. B. nur Ton) → nicht in den Verlauf
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 640, height: 640)
+        let at = CMTime(seconds: duration > 1 ? min(duration / 2, 2) : 0, preferredTimescale: 600)
+        guard let cg = try? await generator.image(at: at).image,
+              let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
+        let name = UUID().uuidString + ".png"
+        guard (try? png.write(to: clipsFolder.appendingPathComponent(name), options: .atomic)) != nil else { return }
+        // Während des Ladens schon von anderer Stelle eingetragen?
+        guard !history.contains(where: { $0.kind == .video && $0.text == path }) else {
+            try? FileManager.default.removeItem(at: clipsFolder.appendingPathComponent(name))
+            return
+        }
+        var item = ClipItem(kind: .video, text: path)
+        item.imageFile = name
+        item.imageSize = "\(Int(pixel.width)) × \(Int(pixel.height))"
+        item.videoDuration = duration
         item.sourceApp = source
         history.insert(item, at: 0)
         trim()
@@ -226,7 +295,8 @@ final class ClipboardStore: ObservableObject {
 
     @discardableResult
     func pin(_ id: UUID, page: Int) -> Bool {
-        guard !isPinned(id), let i = history.firstIndex(where: { $0.id == id }),
+        // Videos nicht anheften: die Datei liegt im Aufnahmeordner und kann verschwinden
+        guard !isPinned(id), let i = history.firstIndex(where: { $0.id == id }), history[i].kind != .video,
               let p = pageWithSpace(preferring: page) else { return false }
         var item = history.remove(at: i)
         item.page = p
@@ -267,7 +337,7 @@ final class ClipboardStore: ObservableObject {
         let textLimit = textDays * 86_400, imageLimit = imageHours * 3_600
         let old = history.filter { item in
             let age = now.timeIntervalSince(item.date)
-            return item.kind == .image ? age > imageLimit : age > textLimit
+            return item.hasPicture ? age > imageLimit : age > textLimit
         }
         guard !old.isEmpty else { return }
         let ids = Set(old.map(\.id))
@@ -364,7 +434,7 @@ final class ClipboardStore: ObservableObject {
         let stillUsed = (pinned + history).contains { $0.imageFile == file }
         guard !stillUsed else { return }
         imageCache[file] = nil
-        try? FileManager.default.removeItem(at: AppPaths.clips.appendingPathComponent(file))
+        try? FileManager.default.removeItem(at: clipsFolder.appendingPathComponent(file))
     }
 
     // MARK: Bilder
@@ -372,14 +442,14 @@ final class ClipboardStore: ObservableObject {
     func image(for item: ClipItem) -> NSImage? {
         guard let file = item.imageFile else { return nil }
         if let cached = imageCache[file] { return cached }
-        let image = NSImage(contentsOf: AppPaths.clips.appendingPathComponent(file))
+        let image = NSImage(contentsOf: clipsFolder.appendingPathComponent(file))
         if let image { imageCache[file] = image }
         return image
     }
 
     func imageData(for item: ClipItem) -> Data? {
         guard let file = item.imageFile else { return nil }
-        return try? Data(contentsOf: AppPaths.clips.appendingPathComponent(file))
+        return try? Data(contentsOf: clipsFolder.appendingPathComponent(file))
     }
 
     // MARK: Kürzel

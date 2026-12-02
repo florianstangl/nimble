@@ -261,6 +261,7 @@ final class VideoEditModel: ObservableObject {
                 exportProgress = nil
                 exported.append(target)
                 message = nil
+                if options.format.isVideo { NotificationCenter.default.post(name: .nimbleVideoSaved, object: target) }
             } catch {
                 exportProgress = nil
                 try? FileManager.default.removeItem(at: target)
@@ -314,6 +315,7 @@ final class VideoEditModel: ObservableObject {
         let target = RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder), date: recordedAt)
         do {
             try FileManager.default.moveItem(at: url, to: target)
+            NotificationCenter.default.post(name: .nimbleVideoSaved, object: target)
             return target
         } catch {
             message = "Sichern fehlgeschlagen: \(error.localizedDescription)"

@@ -56,12 +56,13 @@ enum GuideContent {
             ]),
         GuideSection(
             id: "zwischenablage", title: "Zwischenablage", symbol: "doc.on.clipboard",
-            intro: "Alles, was du kopierst, landet im Verlauf. Das Fenster zeigt vier Spalten: Pinnwand, Texte, Bilder und Kürzel.",
+            intro: "Alles, was du kopierst, landet im Verlauf. Das Fenster zeigt vier Spalten: Pinnwand, Texte, Bilder & Videos und Kürzel.",
             points: [
                 ("Öffnen", "Mit dem Kürzel (Standard ⌃⌥V) oder durch kurzes Antippen von STRG. Ein Klick in eine andere App schließt das Fenster wieder."),
                 ("Suchen und einfügen", "Einfach lostippen sucht. ↑↓ wählt, ← → wechselt die Spalte, ↩ fügt ein, ⌘1 … ⌘0 fügt einen Platz der Pinnwand ein, esc schließt."),
                 ("Text umwandeln", "Rechtsklick auf einen Text → „Text umwandeln“: Zeilenumbrüche entfernen, Leerzeichen bereinigen, GROSS/klein, Satzanfang groß, Tracking aus Links entfernen. Das Ergebnis steht danach oben und ist kopiert."),
                 ("Bilder", "Leertaste zeigt eine große Vorschau. Rechtsklick → Bearbeiten, „Text erkennen und kopieren“ (offline) oder „In die Ablage legen“."),
+                ("Videos", "Gesicherte Aufnahmen und exportierte Videos erscheinen bei den Bildern. Einfügen legt die Videodatei ein (z. B. in Mail oder einen Chat), herausziehen geht auch. Rechtsklick → Abspielen, Im Finder zeigen, Bearbeiten. Entfernen nimmt nur den Eintrag weg, das Video bleibt."),
                 ("Einstellungen", "Das kleine Zahnrad unten rechts im Fenster führt direkt zu den Einstellungen der Zwischenablage, z. B. Schriftgröße, Verlauf und „Nie aufzeichnen“ für Passwort-Apps."),
             ]),
         GuideSection(
@@ -131,9 +132,9 @@ enum GuideContent {
             id: "aufnahme", title: "Bildschirmaufnahme", symbol: "record.circle",
             intro: "Bereich, Fenster oder ganzen Bildschirm als Video aufnehmen – mit deiner Stimme und dem Ton des Macs (z. B. andere im Meeting). Einschalten unter Einstellungen → Allgemein → Module, starten mit ⌃⌥R oder über das Menü. Ab macOS 15.",
             points: [
-                ("Auswählen", "Oben erscheint eine Leiste: Bereich aufziehen, Fenster anklicken oder Bildschirm anklicken. Einen markierten Bereich greifst du mit gedrückter Maustaste und verschiebst ihn, oder du ziehst ihn neu auf. Mikrofon und Systemton schaltest du dort ein und aus. Die Leiste rückt aus der Markierung heraus und lässt sich am Rand verschieben; sie ist nie im Video. ↩ startet, esc bricht ab."),
+                ("Auswählen", "Oben erscheint eine Leiste: Bereich aufziehen, Fenster anklicken oder Bildschirm anklicken. Einen markierten Bereich greifst du innen und verschiebst ihn; an den Griffen an Ecken und Kanten ziehst du ihn größer oder kleiner. Daneben aufziehen = neuer Bereich. Im Mikrofon-Menü wählst du das Mikrofon (oder keins) – die Welle daneben zeigt sofort, ob Ton ankommt. Systemton schaltest du dort ein und aus. Die Leiste rückt aus der Markierung heraus und lässt sich am Rand verschieben; sie ist nie im Video. ↩ startet, esc bricht ab."),
                 ("Leuchtender Rahmen", "Während der Aufnahme leuchtet ein Rahmen um genau den Teil, der aufgenommen wird (neongrün oder gold). Bei Pause wird er orange. Rahmen und Steuerleiste sind selbst nicht im Video. Bei einem Fenster wandert der Rahmen mit, wenn du das Fenster verschiebst – aufgenommen wird immer das ganze Fenster."),
-                ("Steuerleiste", "Zeigt die Laufzeit und mit kleinen Pegeln, ob Mikrofon und Systemton gerade Ton liefern. Pause und Stopp dort, im roten Symbol in der Menüleiste oder mit dem Kürzel. Mit gedrückter Maustaste schiebst du die Leiste beiseite, falls sie etwas verdeckt."),
+                ("Steuerleiste", "Zeigt die Laufzeit und als kleine Tonwelle, ob Mikrofon und Systemton gerade Ton liefern. Pause und Stopp dort, im roten Symbol in der Menüleiste oder mit dem Kürzel. Mit gedrückter Maustaste schiebst du die Leiste beiseite, falls sie etwas verdeckt."),
                 ("Zeiger und Klicks", "Für Hilfevideos: Zeiger als farbiger Punkt und Wellen bei jedem Klick (Einstellungen → Aufnahme). Beides wird gleich beim Aufnehmen eingezeichnet."),
                 ("Wach bleiben und Höchstdauer", "Der Mac schläft während der Aufnahme nicht ein. Nach der Höchstdauer (frei einstellbar, Standard 60 Minuten) wird automatisch gesichert – eine Minute vorher kommt ein Hinweis."),
                 ("Sicher gegen Abbrüche", "Nimble schreibt alle 2 Sekunden einen Zwischenstand. Stürzt etwas ab oder geht der Strom aus, stellt Nimble die Aufnahme beim nächsten Start wieder her."),

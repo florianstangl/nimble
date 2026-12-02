@@ -48,18 +48,37 @@ final class SelectionModel: ObservableObject {
     @Published var microphone: Bool
     @Published var systemAudio: Bool
     @Published var microphoneID: String?
+    /// Mikrofon ist in den Systemeinstellungen nicht freigegeben
+    @Published var micDenied = false
     let devices = Microphones.all
+    /// Mithören vor der Aufnahme: zeigt, ob das gewählte Mikrofon Ton liefert
+    let preview = AudioLevels()
 
     init(cfg: RecorderConfig) {
         mode = cfg.mode
         microphone = cfg.microphone
         systemAudio = cfg.systemAudio
-        microphoneID = cfg.microphoneID
+        // Gemerktes Mikrofon ist nicht angeschlossen → Standard
+        microphoneID = devices.contains { $0.id == cfg.microphoneID } ? cfg.microphoneID : nil
+    }
+
+    /// Ein Wert für die Mikrofon-Auswahl: "off", "default" oder die Kennung des Geräts
+    var micChoice: String {
+        get { microphone ? (microphoneID ?? "default") : "off" }
+        set {
+            microphone = newValue != "off"
+            microphoneID = (newValue == "off" || newValue == "default") ? nil : newValue
+        }
+    }
+
+    var micLabel: String {
+        guard microphone else { return "Ohne Mikrofon" }
+        return Microphones.name(for: microphoneID)
     }
 
     var hint: String {
         switch mode {
-        case .area: return hasChoice ? "Bereich verschieben oder neu aufziehen · ↩ aufnehmen" : "Bereich mit der Maus aufziehen"
+        case .area: return hasChoice ? "Innen greifen = verschieben · an Ecken und Kanten = Größe ändern · ↩ aufnehmen" : "Bereich mit der Maus aufziehen"
         case .window: return hasChoice ? "↩ aufnehmen · anderes Fenster anklicken" : "Fenster anklicken"
         case .screen: return hasChoice ? "↩ aufnehmen" : "Bildschirm anklicken"
         }
@@ -78,6 +97,8 @@ final class RecordSelection {
     private var finished = false
     private var keyMonitor: Any?
     private var toolbarMoved: NSObjectProtocol?
+    private let monitor = MicMonitor()
+    private var monitorTimer: Timer?
 
     private(set) var choice: RecordChoice? {
         didSet { model.hasChoice = choice != nil; moveToolbarOutOfChoice(); redraw() }
@@ -104,6 +125,7 @@ final class RecordSelection {
         }
         restoreLastArea()
         showToolbar()
+        updateMonitor()
         // ↩ und esc gelten, egal ob gerade die Leiste oder die Fläche den Tastaturfokus hat
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated { () -> NSEvent? in
@@ -135,7 +157,7 @@ final class RecordSelection {
         let screen = NSScreen.underMouse ?? NSScreen.screens[0]
         let view = SelectionToolbar(model: model,
                                     onMode: { [weak self] in self?.modeChanged() },
-                                    onAudio: { [weak self] in self?.saveAudio() },
+                                    onAudio: { [weak self] in self?.audioChanged() },
                                     onRecord: { [weak self] in self?.confirm() },
                                     onCancel: { [weak self] in self?.cancel() })
         let host = NSHostingView(rootView: view)
@@ -198,6 +220,51 @@ final class RecordSelection {
         store.config.recorder.microphoneID = model.microphoneID
     }
 
+    private func audioChanged() {
+        saveAudio()
+        updateMonitor()
+        DispatchQueue.main.async { [weak self] in self?.fitToolbar() }
+    }
+
+    /// Mikrofon an → mithören und als Welle zeigen; aus → Mikrofon sofort freigeben
+    private func updateMonitor() {
+        monitorTimer?.invalidate()
+        monitorTimer = nil
+        monitor.stop()
+        model.preview.reset()
+        model.micDenied = false
+        guard model.microphone, !finished else { return }
+        switch MicMonitor.access({ [weak self] ok in
+            guard let self, !self.finished else { return }
+            if ok { self.updateMonitor() } else { self.model.micDenied = true; self.fitToolbar() }
+        }) {
+        case .denied:
+            model.micDenied = true
+            return
+        case .asking:
+            return
+        case .granted:
+            break
+        }
+        guard monitor.start(deviceID: model.microphoneID) else { return }
+        monitorTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.model.preview.push(mic: self.monitor.take(), system: 0)
+            }
+        }
+    }
+
+    /// Leiste an geänderten Inhalt anpassen (z. B. Mikrofonname, Hinweis), Mitte beibehalten
+    private func fitToolbar() {
+        guard let toolbar, let host = toolbar.contentView else { return }
+        let size = host.fittingSize
+        let old = toolbar.frame
+        guard size != old.size else { return }
+        toolbar.setFrame(NSRect(x: old.midX - size.width / 2, y: old.maxY - size.height, width: size.width, height: size.height), display: true)
+        moveToolbarOutOfChoice()
+    }
+
     // MARK: Maus
 
     func updateHover(at p: CGPoint) {
@@ -249,6 +316,9 @@ final class RecordSelection {
 
     private func close() {
         finished = true
+        monitorTimer?.invalidate()
+        monitorTimer = nil
+        monitor.stop()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         if let toolbarMoved { NotificationCenter.default.removeObserver(toolbarMoved) }
@@ -303,6 +373,16 @@ final class SelectionView: NSView {
     private weak var selection: RecordSelection?
     private var dragStart: CGPoint?
     private var moveFrom: (point: CGPoint, rect: CGRect)?
+    private var resizeFrom: (edges: Edges, rect: CGRect)?
+
+    /// Welche Kanten eines markierten Bereichs gerade gezogen werden (Ecke = zwei Kanten)
+    struct Edges: OptionSet, Hashable {
+        let rawValue: Int
+        static let left = Edges(rawValue: 1), right = Edges(rawValue: 2), bottom = Edges(rawValue: 4), top = Edges(rawValue: 8)
+    }
+    /// So weit neben der Kante greift man sie noch (Punkte)
+    static let grip: CGFloat = 8
+    static let minSide: CGFloat = 16
 
     init(selection: RecordSelection) {
         self.selection = selection
@@ -319,14 +399,72 @@ final class SelectionView: NSView {
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
     }
 
+    /// Kanten, die bei Punkt `p` gegriffen werden – leer, wenn `p` nicht nah an einer Kante liegt
+    static func edges(at p: CGPoint, of r: CGRect) -> Edges {
+        let g = grip
+        guard r.insetBy(dx: -g, dy: -g).contains(p) else { return [] }
+        var e: Edges = []
+        if abs(p.x - r.minX) <= g { e.insert(.left) } else if abs(p.x - r.maxX) <= g { e.insert(.right) }
+        if abs(p.y - r.minY) <= g { e.insert(.bottom) } else if abs(p.y - r.maxY) <= g { e.insert(.top) }
+        return e
+    }
+
+    /// Bereich, wenn `edges` von `r` aus nach `p` gezogen werden – nie kleiner als 16 × 16
+    static func resized(_ r: CGRect, edges: Edges, to p: CGPoint) -> CGRect {
+        var minX = r.minX, maxX = r.maxX, minY = r.minY, maxY = r.maxY
+        if edges.contains(.left) { minX = min(p.x, maxX - minSide) }
+        if edges.contains(.right) { maxX = max(p.x, minX + minSide) }
+        if edges.contains(.bottom) { minY = min(p.y, maxY - minSide) }
+        if edges.contains(.top) { maxY = max(p.y, minY + minSide) }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    static func cursor(for e: Edges) -> NSCursor {
+        if e == [.left] || e == [.right] { return .resizeLeftRight }
+        if e == [.top] || e == [.bottom] { return .resizeUpDown }
+        if #available(macOS 15.0, *) {
+            let pos: NSCursor.FrameResizePosition
+            switch e {
+            case [.left, .top]: pos = .topLeft
+            case [.right, .top]: pos = .topRight
+            case [.left, .bottom]: pos = .bottomLeft
+            default: pos = .bottomRight
+            }
+            return .frameResize(position: pos, directions: .all)
+        }
+        return .crosshair
+    }
+
+    /// Mauszeiger-Bereiche dürfen sich nicht überlappen (sonst entscheidet macOS zufällig):
+    /// innen Hand zum Verschieben, an Kanten und Ecken Pfeile zum Größe-Ändern, außen Fadenkreuz
     override func resetCursorRects() {
         MainActor.assumeIsolated {
             guard let selection, let window else { return }
-            addCursorRect(bounds, cursor: selection.mode == .area ? .crosshair : .pointingHand)
-            // Vorhandenen Bereich greifen und verschieben
-            if selection.mode == .area, let r = selection.choice?.rect {
-                let local = r.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY).intersection(bounds)
-                if !local.isNull { addCursorRect(local, cursor: .openHand) }
+            guard selection.mode == .area, let r = selection.choice?.rect else {
+                addCursorRect(bounds, cursor: selection.mode == .area ? .crosshair : .pointingHand)
+                return
+            }
+            let local = r.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+            let g = Self.grip
+            let outer = local.insetBy(dx: -g, dy: -g)
+            // außen: vier Streifen um den Griff-Rand herum
+            for strip in [CGRect(x: bounds.minX, y: bounds.minY, width: max(0, outer.minX - bounds.minX), height: bounds.height),
+                          CGRect(x: outer.maxX, y: bounds.minY, width: max(0, bounds.maxX - outer.maxX), height: bounds.height),
+                          CGRect(x: outer.minX, y: bounds.minY, width: outer.width, height: max(0, outer.minY - bounds.minY)),
+                          CGRect(x: outer.minX, y: outer.maxY, width: outer.width, height: max(0, bounds.maxY - outer.maxY))] {
+                let s = strip.intersection(bounds)
+                if !s.isNull, s.width > 0, s.height > 0 { addCursorRect(s, cursor: .crosshair) }
+            }
+            let xs = [outer.minX, local.minX + g, local.maxX - g, outer.maxX]
+            let ys = [outer.minY, local.minY + g, local.maxY - g, outer.maxY]
+            let cols: [Edges] = [.left, [], .right], rows: [Edges] = [.bottom, [], .top]
+            for i in 0..<3 {
+                for j in 0..<3 {
+                    let cell = CGRect(x: xs[i], y: ys[j], width: xs[i + 1] - xs[i], height: ys[j + 1] - ys[j]).intersection(bounds)
+                    guard !cell.isNull, cell.width > 0, cell.height > 0 else { continue }
+                    let e = cols[i].union(rows[j])
+                    addCursorRect(cell, cursor: e.isEmpty ? .openHand : Self.cursor(for: e))
+                }
             }
         }
     }
@@ -344,11 +482,18 @@ final class SelectionView: NSView {
         guard let selection else { return }
         let p = global(event)
         if selection.mode == .area {
-            if let c = selection.choice, c.mode == .area, c.rect.contains(p) {
-                moveFrom = (p, c.rect)
-            } else {
-                dragStart = p
+            if let c = selection.choice, c.mode == .area {
+                let e = Self.edges(at: p, of: c.rect)
+                if !e.isEmpty {
+                    resizeFrom = (e, c.rect)
+                    return
+                }
+                if c.rect.contains(p) {
+                    moveFrom = (p, c.rect)
+                    return
+                }
             }
+            dragStart = p
         } else {
             selection.click(at: p)
             if event.clickCount == 2 { selection.confirm() }
@@ -358,7 +503,10 @@ final class SelectionView: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let selection else { return }
         let p = global(event)
-        if let m = moveFrom {
+        if let r = resizeFrom {
+            Self.cursor(for: r.edges).set()
+            selection.dragRect = Self.resized(r.rect, edges: r.edges, to: p)
+        } else if let m = moveFrom {
             NSCursor.closedHand.set()
             selection.dragRect = m.rect.offsetBy(dx: p.x - m.point.x, dy: p.y - m.point.y)
         } else if let a = dragStart {
@@ -371,6 +519,7 @@ final class SelectionView: NSView {
         selection?.dragRect = nil
         dragStart = nil
         moveFrom = nil
+        resizeFrom = nil
         window?.invalidateCursorRects(for: self)
     }
 
@@ -426,6 +575,21 @@ final class SelectionView: NSView {
             NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
             label.draw(at: NSPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attrs)
         }
+        // Griffe an Ecken und Kantenmitten: hier zieht man den Bereich größer oder kleiner
+        if selection.mode == .area, let m = marked, selection.dragRect == nil || resizeFrom != nil {
+            let r = local(m)
+            let pts = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+                       CGPoint(x: r.minX, y: r.midY), CGPoint(x: r.maxX, y: r.midY),
+                       CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.midX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY)]
+            for pt in pts {
+                let h = NSBezierPath(roundedRect: NSRect(x: pt.x - 4.5, y: pt.y - 4.5, width: 9, height: 9), xRadius: 2, yRadius: 2)
+                NSColor.white.setFill()
+                h.fill()
+                selection.color.setStroke()
+                h.lineWidth = 1.5
+                h.stroke()
+            }
+        }
         // Leiste liegt in der Markierung (z. B. ganzer Bildschirm): dunkler Rand drumherum zeigt,
         // dass sie nicht mit aufgenommen wird
         if let m = marked, let bar = selection.toolbarFrame, bar.intersects(m) {
@@ -433,6 +597,12 @@ final class SelectionView: NSView {
             NSBezierPath(roundedRect: local(bar.insetBy(dx: -10, dy: -10)), xRadius: 18, yRadius: 18).fill()
         }
     }
+}
+
+/// Welle des Mikrofons vor der Aufnahme
+struct PreviewWave: View {
+    @ObservedObject var levels: AudioLevels
+    var body: some View { LevelWave(values: levels.mic).allowsHitTesting(false) }
 }
 
 struct SelectionToolbar: View {
@@ -457,20 +627,31 @@ struct SelectionToolbar: View {
 
                 Divider().frame(height: 20)
 
-                Toggle(isOn: $model.microphone) {
-                    Image(systemName: model.microphone ? "mic.fill" : "mic.slash")
-                }
-                .toggleStyle(.button)
-                .help(model.microphone ? "Mikrofon: \(Microphones.name(for: model.microphoneID))" : "Mikrofon aus")
-                .onChange(of: model.microphone) { _, _ in onAudio() }
-                if model.microphone && model.devices.count > 1 {
-                    Picker("", selection: $model.microphoneID) {
-                        Text("Standard").tag(String?.none)
-                        ForEach(model.devices) { Text($0.name).tag(String?.some($0.id)) }
+                Menu {
+                    Picker("Mikrofon", selection: $model.micChoice) {
+                        Text("Ohne Mikrofon").tag("off")
+                        Divider()
+                        Text("Standard von macOS (\(Microphones.name(for: nil)))").tag("default")
+                        ForEach(model.devices) { Text($0.name).tag($0.id) }
                     }
+                    .pickerStyle(.inline)
                     .labelsHidden()
-                    .frame(maxWidth: 170)
-                    .onChange(of: model.microphoneID) { _, _ in onAudio() }
+                } label: {
+                    Label(model.micLabel, systemImage: model.microphone ? "mic.fill" : "mic.slash")
+                }
+                .menuStyle(.button)
+                .fixedSize()
+                .help("Mikrofon wählen – die Welle daneben zeigt, ob Ton ankommt")
+                .onChange(of: model.micChoice) { _, _ in onAudio() }
+                if model.microphone {
+                    if model.micDenied {
+                        Text("nicht freigegeben")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .help("Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon → Nimble einschalten")
+                    } else {
+                        PreviewWave(levels: model.preview)
+                    }
                 }
                 Toggle(isOn: $model.systemAudio) {
                     Image(systemName: model.systemAudio ? "speaker.wave.2.fill" : "speaker.slash")
@@ -590,8 +771,8 @@ final class RecordingPillModel: ObservableObject {
     @Published var micOn = false
     @Published var micName = ""
     @Published var systemOn = false
-    @Published var micLevel: Float = 0
-    @Published var systemLevel: Float = 0
+    /// Pegel als Welle – eigenes Objekt, ändert sich zehnmal pro Sekunde
+    let levels = AudioLevels()
     @Published var note: String?
     @Published var blink = false        // vom Zeitgeber umgeschaltet (kein @State – Makro fehlt)
     var onPause: () -> Void = {}
@@ -665,10 +846,10 @@ struct RecordingPillView: View {
                 .frame(minWidth: 58, alignment: .leading)
                 .padding(.trailing, 6)   // Luft zur Mikrofon-Anzeige, auch bei „Pause 1:02:03“
                 .allowsHitTesting(false) // hier greifen verschiebt die Leiste
-            source(on: model.micOn, icon: "mic.fill", off: "mic.slash", level: model.micLevel,
-                   help: model.micOn ? "Mikrofon: \(model.micName)" : "Mikrofon aus")
-            source(on: model.systemOn, icon: "speaker.wave.2.fill", off: "speaker.slash", level: model.systemLevel,
-                   help: model.systemOn ? "Systemton wird aufgenommen" : "Systemton aus")
+            SourceLevel(levels: model.levels, mic: true, on: model.micOn, paused: model.paused,
+                        help: model.micOn ? "Mikrofon: \(model.micName)" : "Mikrofon aus")
+            SourceLevel(levels: model.levels, mic: false, on: model.systemOn, paused: model.paused,
+                        help: model.systemOn ? "Systemton wird aufgenommen" : "Systemton aus")
             Button { model.onPause() } label: {
                 Image(systemName: model.paused ? "play.fill" : "pause.fill")
             }
@@ -678,25 +859,6 @@ struct RecordingPillView: View {
             }
             .help("Aufnahme beenden und sichern")
         }
-    }
-
-    private func source(on: Bool, icon: String, off: String, level: Float, help: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: on ? icon : off)
-                .foregroundStyle(on ? .primary : .tertiary)
-                .frame(width: 16)
-            if on {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.15))
-                        Capsule().fill(level > 0.9 ? Color.red : Color.green)
-                            .frame(width: max(2, g.size.width * CGFloat(min(1, sqrt(level)))))
-                    }
-                }
-                .frame(width: 34, height: 5)
-            }
-        }
-        .help(help)
     }
 
     private func saved(_ url: URL) -> some View {
@@ -715,6 +877,26 @@ struct RecordingPillView: View {
             Button("Im Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Button { model.onClose() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
         }
+    }
+}
+
+/// Symbol der Tonquelle mit kleiner Welle daneben – zeigt während der Aufnahme, dass Ton ankommt
+struct SourceLevel: View {
+    @ObservedObject var levels: AudioLevels
+    let mic: Bool
+    let on: Bool
+    let paused: Bool
+    let help: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: on ? (mic ? "mic.fill" : "speaker.wave.2.fill") : (mic ? "mic.slash" : "speaker.slash"))
+                .foregroundStyle(on ? .primary : .tertiary)
+                .frame(width: 16)
+            if on { LevelWave(values: mic ? levels.mic : levels.system, active: !paused) }
+        }
+        .allowsHitTesting(false)   // hier greifen verschiebt die Leiste
+        .help(help)
     }
 }
 

@@ -154,7 +154,12 @@ final class ClipPanelModel: ObservableObject {
         func matches(_ item: ClipItem) -> Bool {
             if q.isEmpty { return true }
             if q.hasPrefix("#") { return !item.abbreviation.isEmpty && item.abbreviation.hasPrefix(q.lowercased()) }
-            let hay = item.kind == .image ? "bild \(item.imageSize ?? "") \(item.sourceApp ?? "")" : item.text
+            let hay: String
+            switch item.kind {
+            case .image: hay = "bild \(item.imageSize ?? "") \(item.sourceApp ?? "")"
+            case .video: hay = "video aufnahme \(item.videoURL.lastPathComponent) \(item.imageSize ?? "")"
+            case .text: hay = item.text
+            }
             return hay.range(of: q, options: opts) != nil
                 || item.title.range(of: q, options: opts) != nil
                 || item.abbreviation.range(of: q, options: opts) != nil
@@ -168,7 +173,7 @@ final class ClipPanelModel: ObservableObject {
             pinnedRows = store.pinned.filter { $0.page < pageCount && matches($0) }.map { ClipRow(item: $0, shortcut: nil) }
         }
         textRows = store.history.filter { $0.kind == .text && matches($0) }.prefix(300).map { ClipRow(item: $0, shortcut: nil) }
-        imageRows = store.history.filter { $0.kind == .image && matches($0) }.prefix(100).map { ClipRow(item: $0, shortcut: nil) }
+        imageRows = store.history.filter { $0.hasPicture && matches($0) }.prefix(100).map { ClipRow(item: $0, shortcut: nil) }
         for c in ClipColumn.allCases {
             selections[c.rawValue] = min(selections[c.rawValue], max(0, rows(c).count - 1))
         }
@@ -370,7 +375,7 @@ final class ClipPanelModel: ObservableObject {
 
     func togglePreview() {
         if previewID != nil { previewID = nil; return }
-        guard let item = selectedItem, item.kind == .image else { NSSound.beep(); return }
+        guard let item = selectedItem, item.hasPicture else { NSSound.beep(); return }
         previewID = item.id
     }
 
@@ -380,6 +385,24 @@ final class ClipPanelModel: ObservableObject {
             selections[ClipColumn.images.rawValue] = i
         }
         previewID = item.id
+    }
+
+    func playVideo(_ item: ClipItem) {
+        guard FileManager.default.fileExists(atPath: item.text) else { flash("Das Video ist nicht mehr da"); return }
+        onCloseWindow?()
+        NSWorkspace.shared.open(item.videoURL)
+    }
+
+    func revealVideo(_ item: ClipItem) {
+        guard FileManager.default.fileExists(atPath: item.text) else { flash("Das Video ist nicht mehr da"); return }
+        onCloseWindow?()
+        NSWorkspace.shared.activateFileViewerSelecting([item.videoURL])
+    }
+
+    func editVideo(_ item: ClipItem) {
+        guard FileManager.default.fileExists(atPath: item.text) else { flash("Das Video ist nicht mehr da"); return }
+        onCloseWindow?()
+        VideoEditorWindow.open(item.videoURL)
     }
 
     func openInPreviewApp(_ item: ClipItem) {
@@ -526,8 +549,8 @@ struct ClipListView: View {
                                    empty: model.query.isEmpty ? "Noch nichts kopiert." : "Keine Treffer.")
                                 .frame(maxWidth: .infinity)
                             ColumnResizer(onChange: { model.resizeRight(by: $0, total: total) }, onEnd: { model.endResize() })
-                            column(.images, title: "Bilder", symbol: "photo",
-                                   empty: model.query.isEmpty ? "Keine Bilder." : "Keine Treffer.")
+                            column(.images, title: "Bilder & Videos", symbol: "photo.on.rectangle",
+                                   empty: model.query.isEmpty ? "Keine Bilder oder Videos." : "Keine Treffer.")
                                 .frame(width: right)
                         }
                         ColumnResizer(onChange: { model.resizeShortcuts(by: $0, total: total) }, onEnd: { model.endResize() })
@@ -703,7 +726,10 @@ struct ClipListView: View {
                 model.selections[c.rawValue] = index
             }
             .contextMenu { rowMenu(row.item, column: c) }
-        if c == .pinned && model.query.isEmpty {
+        if row.item.kind == .video {
+            // Video aus der Liste ziehen = Datei (z. B. in Mail, Chat oder Finder)
+            base.onDrag { NSItemProvider(contentsOf: row.item.videoURL) ?? NSItemProvider() }
+        } else if c == .pinned && model.query.isEmpty {
             base
                 .onDrag {
                     model.draggingID = row.id
@@ -719,6 +745,12 @@ struct ClipListView: View {
 
     @ViewBuilder
     private func rowMenu(_ item: ClipItem, column c: ClipColumn) -> some View {
+        if item.kind == .video {
+            Button("Abspielen") { model.playVideo(item) }
+            Button("Im Finder zeigen") { model.revealVideo(item) }
+            Button("Bearbeiten …") { model.editVideo(item) }
+            Divider()
+        }
         if item.kind == .image {
             Button("Vorschau (Leertaste)") { model.showPreview(item) }
             Button("In „Vorschau“ öffnen") { model.openInPreviewApp(item) }
@@ -737,8 +769,10 @@ struct ClipListView: View {
                 }
             }
         }
-        Button(store.isPinned(item.id) ? "Von der Pinnwand nehmen" : "An die Pinnwand heften") {
-            model.togglePin(item)
+        if item.kind != .video {
+            Button(store.isPinned(item.id) ? "Von der Pinnwand nehmen" : "An die Pinnwand heften") {
+                model.togglePin(item)
+            }
         }
         Divider()
         Button("Entfernen") {
@@ -893,7 +927,11 @@ struct ClipRowView: View {
 
     private var meta: String {
         var parts: [String] = []
-        if row.item.kind == .image, let size = row.item.imageSize { parts.append(size) }
+        if row.item.kind == .video {
+            parts.append(FileManager.default.fileExists(atPath: row.item.text) ? "Video" : "Video nicht mehr da")
+            if let d = row.item.durationText { parts.append(d) }
+        }
+        if row.item.hasPicture, let size = row.item.imageSize { parts.append(size) }
         if let app = row.item.sourceApp { parts.append(app) }
         parts.append(Self.relative.localizedString(for: row.item.date, relativeTo: Date()))
         return parts.joined(separator: " · ")
@@ -901,7 +939,7 @@ struct ClipRowView: View {
 
     var body: some View {
         Group {
-            if row.item.kind == .image {
+            if row.item.hasPicture {
                 imageRow
             } else {
                 textRow
@@ -925,7 +963,7 @@ struct ClipRowView: View {
             if row.item.kind == .text {
                 smallButton("pencil", help: "Bearbeiten (⌘E)") { model.edit(row.item) }
             }
-            if column != .pinned {
+            if column != .pinned && row.item.kind != .video {
                 smallButton(store.isPinned(row.item.id) ? "pin.slash" : "pin",
                             help: "An die Pinnwand heften (⌘P)") { model.togglePin(row.item) }
             }
@@ -997,6 +1035,15 @@ struct ClipRowView: View {
                     .frame(maxWidth: .infinity, maxHeight: 110)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                     .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .overlay {
+                        if row.item.kind == .video {
+                            Image(systemName: "play.circle.fill")
+                                .font(.system(size: 26))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .black.opacity(0.45))
+                                .shadow(radius: 3)
+                        }
+                    }
             }
             HStack {
                 Text(meta).clipFont(10.5).lineLimit(1).foregroundStyle(secondary)

@@ -29,6 +29,7 @@ final class ScreenRecorder {
     private var statusItem: NSStatusItem?
     private var ticker: Timer?
     private var windowTracker: Timer?
+    private var levelTimer: Timer?
     private var clickMonitors: [Any] = []
     private var awake: IOPMAssertionID = 0
     private var choice: RecordChoice?
@@ -272,6 +273,17 @@ final class ScreenRecorder {
             if let g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: handler) { clickMonitors.append(g) }
             if let l = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { handler($0); return $0 }) { clickMonitors.append(l) }
         }
+        pill.model.levels.reset()
+        if microphone || systemAudio {
+            // Tonwelle in der Leiste: zehnmal pro Sekunde den höchsten Pegel seitdem
+            levelTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.state == .recording, #available(macOS 15.0, *), let engine = self.engine else { return }
+                    let l = engine.takeLevels()
+                    self.pill?.model.levels.push(mic: l.mic, system: l.system)
+                }
+            }
+        }
         ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -294,11 +306,6 @@ final class ScreenRecorder {
         let time = RecordingFiles.clock(elapsed)
         pill.model.time = time
         pill.model.blink.toggle()
-        if #available(macOS 15.0, *), let engine {
-            let l = engine.takeLevels()
-            pill.model.micLevel = l.mic
-            pill.model.systemLevel = l.system
-        }
         statusItem?.button?.attributedTitle = Self.statusTitle(time, paused: isPaused)
 
         if cfg.maxMinutes > 0 {
@@ -389,6 +396,8 @@ final class ScreenRecorder {
         stopReason = reason
         ticker?.invalidate()
         ticker = nil
+        levelTimer?.invalidate()
+        levelTimer = nil
         windowTracker?.invalidate()
         windowTracker = nil
         clickMonitors.forEach(NSEvent.removeMonitor)
@@ -445,6 +454,7 @@ final class ScreenRecorder {
                 VideoEditorWindow.open(url, isDraft: true)
             } else {
                 pill.set(.saved(url))
+                NotificationCenter.default.post(name: .nimbleVideoSaved, object: url)
             }
         case .failure(let text):
             pill.set(.failed(text))
