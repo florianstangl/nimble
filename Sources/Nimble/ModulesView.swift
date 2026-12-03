@@ -16,7 +16,7 @@ enum ModuleCatalog {
         ModuleInfo(id: "docks", title: "Docks", symbol: "dock.rectangle",
                    text: "Zusätzliche Docks für Arbeit, KI oder Admin – als feste Leiste, zum Aufklappen oder per Kürzel direkt an der Maus, als Reihe oder Kreis."),
         ModuleInfo(id: "clipboard", title: "Zwischenablage", symbol: "doc.on.clipboard",
-                   text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder STRG antippen."),
+                   text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder X doppelt tippen."),
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
                    text: "CPU, GPU, RAM, freier Festplattenspeicher, Akku und Lüfter oben in der Menüleiste."),
         ModuleInfo(id: "recorder", title: "Bildschirmaufnahme", symbol: "record.circle",
@@ -316,7 +316,7 @@ struct SetupView: View {
             card {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack { Text("Zwischenablage öffnen"); Spacer(); HotKeyRecorder(combo: cfg.hotKey, controller: controller) }
-                    Toggle("Auch durch kurzes Antippen von ⌃ (ctrl)", isOn: cfg.controlTap)
+                    DoubleTapPicker(key: cfg.doubleTapKey)
                     Toggle("Ausgewählten Eintrag direkt einfügen", isOn: cfg.pasteDirectly)
                     Toggle("#Kürzel in jeder App sofort ersetzen", isOn: cfg.expandAbbreviations)
                 }

@@ -127,7 +127,9 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Mikrofon vorher wählen und hören** (v1.8): Menü in der Auswahl-Leiste (Ohne / Standard / jedes Gerät), Welle zeigt live den Pegel; nicht freigegeben → Hinweis. Mithören endet, bevor die Aufnahme startet.
 - [x] **Tonwelle in der Steuerleiste** (v1.8): 18 Balken, zehnmal pro Sekunde, grau bei Pause.
 - [x] **Videos im Zwischenablage-Verlauf** (v1.8): gesicherte Aufnahmen und exportierte Videos in der Spalte „Bilder & Videos“ mit Vorschaubild und Länge; einfügen = Datei, herausziehen, abspielen, im Finder zeigen, bearbeiten. Nicht anheftbar; Entfernen löscht nie das Video.
+- [x] **Zwischenablage per Doppeltipp** (v1.8): ersetzt „STRG antippen“, das bei STRG-Kombinationen fälschlich auslöste. Wählbar X, Q, Y, J, V, K oder aus; zweimal innerhalb 0,3 s, keine andere Taste, kein Klick, nicht gehalten. Im Textfeld (laut Bedienungshilfen) werden die beiden Buchstaben per ⌫ gelöscht, sonst nicht. Wer STRG antippen an hatte, bekommt X X.
 - [ ] Mit echtem Mikrofon prüfen: Welle in der Auswahl-Leiste, danach Aufnahme mit Ton.
+- [ ] Doppeltipp in echten Apps prüfen (Notizen, Browser, Mail mit ausgewählter Nachricht – dort darf nichts gelöscht werden).
 
 ## Nimble 1.7
 

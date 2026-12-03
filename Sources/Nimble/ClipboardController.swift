@@ -19,13 +19,10 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     private var keyMonitor: Any?
     private var previousApp: NSRunningApplication?
 
-    // STRG-Antippen und Kürzel-Erweiterung
+    // Doppeltipp und Kürzel-Erweiterung
     private var globalKeyMonitor: Any?
-    private var globalFlagsMonitor: Any?
-    private var localFlagsMonitor: Any?
     private var globalMouseMonitor: Any?
-    private var ctrlDownAt: Date?
-    private var ctrlDirty = false
+    private var doubleTap = DoubleTapDetector()
     private var typed = ""
     private var hotKeySignature = ""
     private var jumpSignature = ""
@@ -255,8 +252,8 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     }
 
     private func updateMonitors() {
-        let wantKeys = enabled && (cfg.controlTap || cfg.expandAbbreviations)
-        let wantFlags = enabled && cfg.controlTap
+        let wantTap = enabled && cfg.doubleTapKey != nil
+        let wantKeys = wantTap || (enabled && cfg.expandAbbreviations)
 
         if wantKeys, globalKeyMonitor == nil {
             globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -268,24 +265,15 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             typed = ""
         }
 
-        if wantFlags, globalFlagsMonitor == nil {
-            globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-                MainActor.assumeIsolated { self?.flagsChanged(event) }
+        // Ein Klick zwischen den beiden Tipps zählt nicht als Doppeltipp
+        if wantTap, globalMouseMonitor == nil {
+            globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+                MainActor.assumeIsolated { self?.doubleTap.reset() }
             }
-            localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-                MainActor.assumeIsolated { self?.flagsChanged(event) }
-                return event
-            }
-            globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { [weak self] _ in
-                MainActor.assumeIsolated { self?.ctrlDirty = true }
-            }
-        } else if !wantFlags {
-            for m in [globalFlagsMonitor, localFlagsMonitor, globalMouseMonitor].compactMap({ $0 }) {
-                NSEvent.removeMonitor(m)
-            }
-            globalFlagsMonitor = nil
-            localFlagsMonitor = nil
+        } else if !wantTap, let m = globalMouseMonitor {
+            NSEvent.removeMonitor(m)
             globalMouseMonitor = nil
+            doubleTap.reset()
         }
     }
 
@@ -632,7 +620,6 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated { () -> NSEvent? in
                 guard let self, let panel = self.panel, event.window === panel else { return event }
-                self.ctrlDirty = true
                 return self.handleKey(event) ? nil : event
             }
         }
@@ -826,28 +813,32 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         up?.post(tap: .cghidEventTap)
     }
 
-    // MARK: STRG antippen
+    // MARK: Taste doppelt tippen
 
-    private func flagsChanged(_ event: NSEvent) {
-        let f = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            .subtracting([.capsLock, .numericPad, .function])
-        if f == .control {
-            ctrlDownAt = Date()
-            ctrlDirty = false
-        } else if f.isEmpty {
-            if let t = ctrlDownAt, !ctrlDirty, Date().timeIntervalSince(t) < 0.35 {
-                toggle()
+    /// true, wenn der Tastendruck ein Doppeltipp war (dann öffnet sich das Fenster)
+    private func checkDoubleTap(_ event: NSEvent) -> Bool {
+        guard let target = cfg.doubleTapKey,
+              doubleTap.key(event.charactersIgnoringModifiers, keyCode: event.keyCode, flags: event.modifierFlags,
+                            isRepeat: event.isARepeat, at: event.timestamp, target: target) else { return false }
+        typed = ""
+        // Die beiden getippten Buchstaben wieder löschen – nur in Textfeldern, sonst könnte ⌫ etwas anderes löschen
+        if DoubleTapDetector.focusIsText() {
+            ClipboardController.postKey(51)
+            ClipboardController.postKey(51)
+            // erst danach öffnen, damit ⌫ noch in der App ankommt und nicht im Suchfeld
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                MainActor.assumeIsolated { self?.toggle() }
             }
-            ctrlDownAt = nil
         } else {
-            ctrlDownAt = nil
+            toggle()
         }
+        return true
     }
 
     // MARK: #Kürzel in jeder App
 
     private func globalKeyDown(_ event: NSEvent) {
-        ctrlDirty = true
+        if checkDoubleTap(event) { return }
         guard cfg.expandAbbreviations else { return }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags.contains(.command) || flags.contains(.control) {

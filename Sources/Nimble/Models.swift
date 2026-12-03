@@ -652,7 +652,7 @@ struct ScreenshotConfig: Codable, Equatable {
 
 struct ClipboardConfig: Codable {
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, keyLabel: "V")
-    var controlTap: Bool = true            // STRG kurz antippen öffnet das Fenster
+    var doubleTapKey: String? = "x"        // Taste zweimal kurz tippen öffnet das Fenster (nil = aus)
     var pasteDirectly: Bool = true         // ausgewählten Eintrag gleich einfügen (sonst nur kopieren)
     var historyLimit: Double = 200
     var keepImages: Bool = true
@@ -675,7 +675,7 @@ struct ClipboardConfig: Codable {
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY, fontScale, shelf, screenshot, finderCut }
+    enum CodingKeys: String, CodingKey { case hotKey, doubleTapKey, controlTap, pasteDirectly, historyLimit, keepImages, expandAbbreviations, textRetentionDays, imageRetentionHours, excludedApps, pinPages, appJumps, shortcutTile, tileX, tileY, fontScale, shelf, screenshot, finderCut }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -685,7 +685,15 @@ struct ClipboardConfig: Codable {
         } else {
             hotKey = d.hotKey
         }
-        controlTap = try c.decodeIfPresent(Bool.self, forKey: .controlTap) ?? d.controlTap
+        if c.contains(.doubleTapKey) {
+            doubleTapKey = try c.decodeIfPresent(String.self, forKey: .doubleTapKey)
+                .flatMap { DoubleTapDetector.choices.contains($0) ? $0 : d.doubleTapKey }
+        } else if let old = try c.decodeIfPresent(Bool.self, forKey: .controlTap) {
+            // bis 1.7: STRG antippen – wer das an hatte, bekommt den Doppeltipp
+            doubleTapKey = old ? d.doubleTapKey : nil
+        } else {
+            doubleTapKey = d.doubleTapKey
+        }
         pasteDirectly = try c.decodeIfPresent(Bool.self, forKey: .pasteDirectly) ?? d.pasteDirectly
         historyLimit = try c.decodeIfPresent(Double.self, forKey: .historyLimit) ?? d.historyLimit
         keepImages = try c.decodeIfPresent(Bool.self, forKey: .keepImages) ?? d.keepImages
@@ -707,7 +715,7 @@ struct ClipboardConfig: Codable {
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(hotKey, forKey: .hotKey)          // nil bewusst speichern
-        try c.encode(controlTap, forKey: .controlTap)
+        try c.encode(doubleTapKey, forKey: .doubleTapKey)   // nil bewusst speichern (aus)
         try c.encode(pasteDirectly, forKey: .pasteDirectly)
         try c.encode(historyLimit, forKey: .historyLimit)
         try c.encode(keepImages, forKey: .keepImages)

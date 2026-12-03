@@ -207,7 +207,7 @@ struct ShortcutSheetView: View {
         var list: [(String, String)] = []
         if config.modules.clipboard {
             if let key = config.clipboard.hotKey { list.append(("Zwischenablage", key.display)) }
-            if config.clipboard.controlTap { list.append(("Zwischenablage ", "⌃ antippen")) }
+            if let k = config.clipboard.doubleTapKey { list.append(("Zwischenablage ", "\(k.uppercased()) \(k.uppercased()) (doppelt tippen)")) }
         }
         if config.modules.docks {
             if let key = config.toggleAllHotKey { list.append(("Alle Docks ein/aus", key.display)) }

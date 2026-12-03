@@ -51,6 +51,7 @@ struct ClipboardSettingsView: View {
 
     private var needsAccess: [String] {
         var list: [String] = []
+        if store.config.clipboard.doubleTapKey != nil { list.append("Doppeltipp") }
         if store.config.clipboard.pasteDirectly { list.append("direkt einfügen") }
         if store.config.clipboard.expandAbbreviations { list.append("#Kürzel ersetzen") }
         if store.config.clipboard.appJumps.contains(where: { $0.hotKey?.mouseButton != nil }) { list.append("Kürzel mit Maustaste") }
@@ -61,9 +62,11 @@ struct ClipboardSettingsView: View {
         Form {
             AccessibilityBanner(features: needsAccess, permission: permission)
 
-            Section("Öffnen") {
+            Section {
                 LabeledContent("Kürzel") { HotKeyRecorder(combo: cfg.hotKey, controller: controller) }
-                Toggle("Auch durch kurzes Antippen von ⌃ (ctrl)", isOn: cfg.controlTap)
+                DoubleTapPicker(key: cfg.doubleTapKey)
+            } header: { Text("Öffnen") } footer: {
+                Hint("Doppeltipp: die Taste zweimal schnell hintereinander. Steht der Cursor in einem Textfeld, werden die beiden Buchstaben wieder gelöscht. Braucht „Bedienungshilfen“.")
             }
 
             Section {
