@@ -24,16 +24,20 @@ struct RecorderSettingsView: View {
             }
 
             Section {
-                Toggle("Mikrofon (deine Stimme)", isOn: cfg.microphone)
-                if store.config.recorder.microphone {
-                    Picker("Mikrofon", selection: cfg.microphoneID) {
-                        Text("Standard von macOS").tag(String?.none)
-                        ForEach(Microphones.all) { Text($0.name).tag(String?.some($0.id)) }
-                    }
+                Picker("Mikrofon (deine Stimme)", selection: Binding(
+                    get: { store.config.recorder.microphone ? (store.config.recorder.microphoneID ?? "default") : "off" },
+                    set: { v in
+                        store.config.recorder.microphone = v != "off"
+                        store.config.recorder.microphoneID = (v == "off" || v == "default") ? nil : v
+                    })) {
+                    Text("Aus").tag("off")
+                    Divider()
+                    Text("Standard von macOS").tag("default")
+                    ForEach(Microphones.all) { Text($0.name).tag($0.id) }
                 }
                 Toggle("Systemton (Ton des Macs, z. B. andere im Meeting)", isOn: cfg.systemAudio)
             } header: { Text("Ton") } footer: {
-                Hint("Der Systemton wird direkt abgegriffen – auch mit Kopfhörern hört man die anderen. Die Datei bekommt eine gemischte Tonspur und beide Quellen zusätzlich getrennt. Bitte nur aufzeichnen, wenn alle einverstanden sind.")
+                Hint("Bitte nur aufzeichnen, wenn alle einverstanden sind.", more: "Der Systemton wird direkt abgegriffen – auch mit Kopfhörern hört man die anderen. Die Datei bekommt eine gemischte Tonspur und beide Quellen zusätzlich getrennt, damit du sie beim Bearbeiten einzeln lauter oder leiser stellen kannst.")
             }
 
             Section {
@@ -80,7 +84,7 @@ struct RecorderSettingsView: View {
                 }
                 Toggle("Nach der Aufnahme das Fenster zum Bearbeiten und Exportieren öffnen", isOn: cfg.openEditor)
             } header: { Text("Während und nach der Aufnahme") } footer: {
-                Hint("Eine Minute vor der Höchstdauer kommt ein Hinweis, dann wird automatisch gesichert. Aufgenommen wird in hoher Qualität (etwa 2–4 GB je Stunde); Format, Auflösung und Qualität wählst du danach beim Exportieren – oder nur den Ton. Ohne das Fenster wird die Aufnahme gleich in Originalqualität gesichert, praktisch für lange Meetings. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
+                Hint("Aufgenommen wird in hoher Qualität, das Format wählst du beim Exportieren.", more: "Eine Minute vor der Höchstdauer kommt ein Hinweis, dann wird automatisch gesichert. Die Aufnahme braucht etwa 2–4 GB je Stunde; Format, Auflösung und Qualität wählst du danach beim Exportieren – oder nur den Ton. Ohne das Fenster wird die Aufnahme gleich in Originalqualität gesichert, praktisch für lange Meetings. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
             }
 
             Section {

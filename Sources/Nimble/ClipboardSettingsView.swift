@@ -8,11 +8,46 @@ import UniformTypeIdentifiers
 struct Hint: View {
     let text: String
     var color: Color = .secondary
-    init(_ text: String, color: Color = .secondary) { self.text = text; self.color = color }
+    /// Weitere Erklärung hinter einem kleinen „?“ – der Hinweis selbst bleibt ein Satz
+    var more: String?
+    init(_ text: String, color: Color = .secondary, more: String? = nil) { self.text = text; self.color = color; self.more = more }
     var body: some View {
-        Text(text).font(.caption).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(text).font(.caption).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
+                // Abschnitts-Fußzeilen sind auf macOS rechtsbündig – ohne das springt die zweite Zeile nach rechts
+                .multilineTextAlignment(.leading)
+            if let more { MoreButton(text: more) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+/// Kleines „?“, das beim Klick die ausführliche Erklärung zeigt
+struct MoreButton: View {
+    let text: String
+    @StateObject private var open = Flag()
+
+    var body: some View {
+        Button { open.on.toggle() } label: {
+            Image(systemName: "questionmark.circle").font(.caption)
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .help("Mehr dazu")
+        .popover(isPresented: $open.on, arrowEdge: .bottom) {
+            Text(text)
+                .font(.callout)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 300, alignment: .leading)
+                .padding(14)
+        }
+    }
+}
+
+/// Ein-/Aus-Zustand für Ansichten (statt @State, siehe Hinweis in SettingsView.swift)
+final class Flag: ObservableObject {
+    @Published var on = false
 }
 
 /// Ein Hinweis oben im Reiter, wenn eine gewählte Funktion „Bedienungshilfen“ braucht – statt an jeder Stelle
@@ -66,7 +101,7 @@ struct ClipboardSettingsView: View {
                 LabeledContent("Kürzel") { HotKeyRecorder(combo: cfg.hotKey, controller: controller) }
                 DoubleTapPicker(key: cfg.doubleTapKey)
             } header: { Text("Öffnen") } footer: {
-                Hint("Doppeltipp: die Taste zweimal schnell hintereinander, allein (Strg + C zählt nicht). Bei einem Buchstaben werden die beiden Zeichen in einem Textfeld wieder gelöscht. Braucht „Bedienungshilfen“.")
+                Hint("Doppeltipp: die Taste zweimal schnell hintereinander, allein.", more: "Strg + C oder andere Tastenkombinationen zählen nicht. Bei einem Buchstaben werden die beiden getippten Zeichen in einem Textfeld wieder gelöscht. Der Doppeltipp braucht die Berechtigung „Bedienungshilfen“.")
             }
 
             Section {
@@ -91,7 +126,7 @@ struct ClipboardSettingsView: View {
                     Button("Pins importieren …") { PinTransfer.import() }
                 }
             } header: { Text("Pinnwand") } footer: {
-                Hint("Jede Seite hat 10 Plätze (⌘1 … ⌘0). Pins und #Kürzel legst du direkt im Fenster an. Export und Import enthalten nur die Pins – zum Sichern oder Teilen, nie den Verlauf.")
+                Hint("Jede Seite hat 10 Plätze (⌘1 … ⌘0).", more: "Pins und #Kürzel legst du direkt im Fenster der Zwischenablage an. Export und Import enthalten nur die Pins – zum Sichern oder Teilen, nie den Verlauf.")
             }
 
             Section {
@@ -110,7 +145,7 @@ struct ClipboardSettingsView: View {
                     if alert.runModal() == .alertFirstButtonReturn { clips.clearHistory() }
                 }
             } header: { Text("Verlauf") } footer: {
-                Hint("Ältere Einträge löscht Nimble automatisch, Pins bleiben immer. Passwörter (als „vertraulich“ markiert) und Dateien werden nie gespeichert. Alles bleibt auf deinem Mac.")
+                Hint("Ältere Einträge löscht Nimble automatisch, Pins bleiben immer.", more: "Passwörter (von Apps als „vertraulich“ markiert) und Dateien werden nie gespeichert. Alles bleibt auf deinem Mac, nichts geht ins Netz.")
             }
 
             Section {
@@ -138,7 +173,7 @@ struct ClipboardSettingsView: View {
             }
 
             Section("Darstellung") {
-                SliderRow(title: "Schriftgröße", value: cfg.fontScale, range: 0.8...1.6, step: 0.05, percent: true)
+                SliderRow(title: "Schriftgröße", value: cfg.fontScale, range: 0.8...1.6, percent: true)
             }
         }
         .formStyle(.grouped)
@@ -181,7 +216,7 @@ struct ShelfSettingsView: View {
                     Label("Jetzt öffnen", systemImage: "tray.and.arrow.down")
                 }
             } header: { Text("Öffnen") } footer: {
-                Hint("Dateien ziehen und kurz die Maus schütteln – die Ablage nimmt sie auf, bis du sie an ihr Ziel ziehst. Der Punkt zeigt, dass etwas darin liegt.")
+                Hint("Dateien ziehen und kurz die Maus schütteln – schon öffnet sich die Ablage.", more: "Die Ablage hält die Dateien, bis du sie an ihr Ziel ziehst. Der orange Punkt am Nimble-Zeichen zeigt, dass etwas darin liegt.")
             }
 
             Section {
@@ -194,7 +229,7 @@ struct ShelfSettingsView: View {
                 Toggle("Nach dem Ablegen schließen", isOn: shelf.closeAfterDrop)
                 Toggle("Beim Schließen leeren", isOn: shelf.clearOnClose)
             } header: { Text("Herausziehen") } footer: {
-                Hint("Gilt für Ordner im Finder, auf dem Schreibtisch und in Docks; andere Apps (Mail, Browser) bekommen die Datei wie gewohnt. Ohne „Abgelegte … nehmen“ kannst du eine Datei an mehrere Ziele ziehen.")
+                Hint("Gilt für Ordner im Finder, auf dem Schreibtisch und in Docks.", more: "Andere Apps (Mail, Browser) bekommen die Datei wie gewohnt. Ohne „Abgelegte … nehmen“ kannst du eine Datei an mehrere Ziele ziehen.")
             }
 
             Section {

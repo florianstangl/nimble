@@ -88,9 +88,7 @@ struct ModulesSettingsView: View {
             } header: {
                 Text("Module")
             } footer: {
-                Text("Ausgeschaltete Module laufen gar nicht – kein Fenster, kein Kürzel, keine Rechenzeit. Deine Einstellungen bleiben erhalten.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Hint("Ausgeschaltete Module laufen gar nicht – kein Fenster, kein Kürzel, keine Rechenzeit.")
             }
 
             if store.config.modules.docks {
@@ -118,9 +116,7 @@ struct ModulesSettingsView: View {
             } header: {
                 Text("Sichern & Übertragen")
             } footer: {
-                Text("Speichert Docks mit Position und Design, Kürzel, Module und Textbausteine in einer Datei – für einen neuen Mac oder eine Neuinstallation. Der Verlauf der Zwischenablage bleibt privat und wird nicht gesichert.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Hint("Alle Einstellungen in einer Datei – für einen neuen Mac.", more: "Gesichert werden Docks mit Position und Design, Kürzel, Module und Textbausteine. Der Verlauf der Zwischenablage bleibt privat und wird nicht gesichert.")
             }
 
             Section {
@@ -128,9 +124,7 @@ struct ModulesSettingsView: View {
             } header: {
                 Text("Zurücksetzen")
             } footer: {
-                Text("Entfernt alle Docks und setzt Design, Kürzel und Module auf Anfang. Textbausteine und Verlauf bleiben.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Hint("Entfernt alle Docks und setzt Design, Kürzel und Module auf Anfang. Textbausteine und Verlauf bleiben.")
             }
         }
         .formStyle(.grouped)
@@ -164,16 +158,19 @@ struct DockSplitCard: View {
                         }
                     }
                 }
-                Text("Nimble verteilt die Apps aus deinem macOS-Dock auf Docks nach Themen – Browser, Kommunikation, Arbeit, KI, Medien, System. Jedes Thema wird eine Leiste am Bildschirmrand, wie dein gewohntes Dock. Ob ein Dock lieber als Knopf, Kreis oder per Kürzel an der Maus erscheint, stellst du danach unter Einstellungen → Docks ein. Dein macOS-Dock bleibt unverändert, die Docks sind nur eine Kopie.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("Nimble verteilt die Apps aus deinem macOS-Dock auf Docks nach Themen. Dein macOS-Dock bleibt unverändert.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    MoreButton(text: "Themen sind Browser, Kommunikation, Arbeit, KI, Medien und System. Jedes Thema wird eine Leiste am Bildschirmrand, wie dein gewohntes Dock. Ob ein Dock lieber als Knopf, Kreis oder per Kürzel an der Maus erscheint, stellst du danach unter Einstellungen → Docks ein. Die Docks sind nur eine Kopie – dein macOS-Dock bleibt, wie es ist.")
+                }
             } else {
                 Label("\(split.count) Docks angelegt: \(split.map(\.name).joined(separator: ", "))",
                       systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 if inSetup && store.config.docksLocked {
-                    Label("Die Docks sind gesperrt, damit beim Ausprobieren nichts verrutscht oder verloren geht. Ein Klick öffnet die App, ganze Docks lassen sich trotzdem verschieben. Entsperren: Nimble in der Menüleiste → „Docks sperren“.",
+                    Label("Die Docks sind gesperrt: Ein Klick öffnet die App, Ziehen verschiebt das ganze Dock. Zum Umordnen per Rechtsklick „Symbole anordnen“ wählen.",
                           systemImage: "lock.fill")
                         .font(.callout)
                         .foregroundStyle(.secondary)

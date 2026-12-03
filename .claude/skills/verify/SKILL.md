@@ -51,7 +51,8 @@ Zusätzlich (auch ohne Freigabe):
   gebaute Puffer mit anderer Form lassen den Writer mit -16122 scheitern und täuschen einen Fehler im Kern vor.
   Danach `RecordingFiles.finish` und Spuren/Längen prüfen (Bild ≈ Ton, Pause herausgerechnet).
 - **Auswahl/Rahmen/Leiste:** `RecordSelection` zeigen, Maus per `win.sendEvent(NSEvent.mouseEvent …)`, Tasten per
-  `NSApp.postEvent` (lokale Monitore sehen nur Ereignisse aus der Schlange). Objekte mit `[weak self]` im
+  `NSApp.postEvent` (lokale Monitore sehen nur Ereignisse aus der Schlange). Danach den Block verlassen und per
+  `asyncAfter` weitermachen – ein `RunLoop.main.run(until:)` im selben Block stellt die Taste nicht zu. Objekte mit `[weak self]` im
   Prüfprogramm global festhalten, sonst sind sie weg, bevor das Ereignis ankommt.
 - **Editor/Export:** `VideoEditorWindow.open(kopie, isDraft: true)` mit einer fertigen Test-mp4 und
   `config.recorder.folder` auf einen Scratchpad-Ordner (sonst landen Exporte auf dem Schreibtisch).

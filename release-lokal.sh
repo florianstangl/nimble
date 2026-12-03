@@ -180,6 +180,18 @@ cp "$OUT" Fertig/Nimble.dmg
 
 read -r -p "🚀 Release v$V jetzt auf GitHub veröffentlichen? (j/n) " OK
 [ "$OK" = "j" ] || { echo "Abgebrochen – nichts hochgeladen. DMG liegt unter $OUT"; exit 0; }
+# Echtheit prüfbar machen: Prüfsumme und (mit eigenem API-Schlüssel) Virenscan bei VirusTotal
+SHA=$(shasum -a 256 "$OUT" | cut -d' ' -f1)
+VT=$(bash "$(dirname "$0")/virustotal.sh" "$OUT")
+{
+  echo
+  echo "**Echtheit prüfen**"
+  echo "- SHA-256 von \`Nimble_v$V.dmg\`: \`$SHA\` – vergleichen mit \`shasum -a 256 Nimble_v$V.dmg\`"
+  if [ -n "$VT" ]; then echo "- Virenscan: [Bericht bei VirusTotal]($VT)"
+  else echo "- Virenscan: Prüfsumme bei [VirusTotal](https://www.virustotal.com) suchen oder die DMG dort selbst prüfen lassen"; fi
+  echo "- Was Nimble tut und nicht tut: [SECURITY.md](https://github.com/$REPO/blob/main/SECURITY.md)"
+} >> build/notes.md
+[ -n "$VT" ] && echo "🛡  VirusTotal: $VT" || echo "ℹ️  Kein VirusTotal-Schlüssel – nur die Prüfsumme steht in den Notizen."
 "$GH" release create "v$V" "$OUT" Fertig/Nimble.dmg -R "$REPO" --title "Nimble $V" --target "$TARGET" \
   --notes-file build/notes.md
 # Hochgeladene Dateien gegenprüfen (gleiche Größe wie geprüfte DMG) und Kopie im Nimble-Ordner ablegen

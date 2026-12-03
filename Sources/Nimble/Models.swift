@@ -736,7 +736,7 @@ struct ClipboardConfig: Codable {
 }
 
 struct AppConfig: Codable {
-    var version: Int = 3
+    var version: Int = 4
     var docks: [DockConfig] = []
     var toggleAllHotKey: HotKeyCombo? = HotKeyCombo.toggleAllDefault
     var globalStyle = DockStyle()
@@ -746,15 +746,20 @@ struct AppConfig: Codable {
     var modules = ModulesConfig()
     var setupDone = false
     var clipboard = ClipboardConfig()
-    /// Docks gesperrt: Symbole lassen sich nicht ziehen, entfernen oder hinzufügen; Ordner nehmen weiter Dateien auf
-    var docksLocked = false
+    /// Docks gesperrt (Standard): Ziehen bewegt das ganze Dock; Symbole lassen sich nicht ziehen, entfernen oder
+    /// hinzufügen; Ordner nehmen weiter Dateien auf. Zum Umordnen kurz entsperren („Symbole anordnen“).
+    var docksLocked = true
     var recorder = RecorderConfig()
+    /// Lage, Sichtbarkeit und Ebene der Docks je Bildschirm-Aufbau (Schlüssel: `ScreenSetup.key`)
+    var screenLayouts: [String: ScreenLayout] = [:]
+    /// Beim An- und Abstecken von Bildschirmen die passende Anordnung laden
+    var layoutPerScreen = true
 
     init(docks: [DockConfig] = []) {
         self.docks = docks
     }
 
-    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked, recorder }
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked, recorder, screenLayouts, layoutPerScreen }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -767,8 +772,10 @@ struct AppConfig: Codable {
         modules = try c.decodeIfPresent(ModulesConfig.self, forKey: .modules) ?? ModulesConfig()
         setupDone = try c.decodeIfPresent(Bool.self, forKey: .setupDone) ?? false
         clipboard = try c.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? ClipboardConfig()
-        docksLocked = try c.decodeIfPresent(Bool.self, forKey: .docksLocked) ?? false
+        docksLocked = try c.decodeIfPresent(Bool.self, forKey: .docksLocked) ?? true
         recorder = (try? c.decodeIfPresent(RecorderConfig.self, forKey: .recorder)) ?? RecorderConfig()
+        screenLayouts = (try? c.decodeIfPresent([String: ScreenLayout].self, forKey: .screenLayouts)) ?? [:]
+        layoutPerScreen = try c.decodeIfPresent(Bool.self, forKey: .layoutPerScreen) ?? true
         if c.contains(.toggleAllHotKey) {
             toggleAllHotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .toggleAllHotKey)
         } else {
@@ -791,5 +798,32 @@ struct AppConfig: Codable {
         try c.encode(docksLocked, forKey: .docksLocked)
         try c.encode(clipboard, forKey: .clipboard)
         try c.encode(recorder, forKey: .recorder)
+        try c.encode(screenLayouts, forKey: .screenLayouts)
+        try c.encode(layoutPerScreen, forKey: .layoutPerScreen)
     }
+}
+
+// MARK: - Anordnung je Bildschirm-Aufbau
+
+/// Wo ein festes Dock in einem Bildschirm-Aufbau liegt
+struct DockPlacement: Codable, Equatable {
+    var originX: Double?
+    var originY: Double?
+    var visible: Bool
+    var level: DockLevel
+}
+
+/// Ein Bildschirm des Aufbaus (sichtbarer Bereich), damit sich Lagen auf einen anderen Aufbau übertragen lassen
+struct ScreenArea: Codable, Equatable {
+    var key: String
+    var x: Double, y: Double, width: Double, height: Double
+    var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+}
+
+/// Anordnung aller festen Docks für einen Bildschirm-Aufbau, z. B. „Nur Laptop“ oder „Laptop + LG UltraWide“
+struct ScreenLayout: Codable, Equatable {
+    var name: String
+    var screens: [ScreenArea]
+    /// Dock-ID (uuidString) → Lage
+    var docks: [String: DockPlacement]
 }

@@ -64,10 +64,22 @@ Jede Version ist mit dem Zertifikat „Nimble Signatur“ signiert. Nimble insta
 
 | Berechtigung | Wofür |
 |---|---|
-| **Bedienungshilfen** | Direktes Einfügen, #Kürzel, ⌘X im Finder, Hinweis-Punkte in Docks, Kürzel mit Maustasten |
-| **Bildschirmaufnahme** | Nur für Bildschirmfotos aus Nimble heraus |
+| **Bedienungshilfen** | Direktes Einfügen, #Kürzel, Doppeltipp, ⌘X im Finder, Hinweis-Punkte in Docks, Kürzel mit Maustasten |
+| **Bildschirmaufnahme** | Bildschirmfotos und Videos – nur, wenn du sie startest |
+| **Mikrofon** | Nur für Aufnahmen mit deiner Stimme |
 
-Beides ist freiwillig – ohne die Freigabe fehlen nur die jeweiligen Funktionen.
+Alles ist freiwillig – ohne die Freigabe fehlen nur die jeweiligen Funktionen.
+
+## Sicherheit
+
+Ein offizielles Zertifikat „virenfrei“ gibt es für Mac-Apps nicht. Deshalb lässt sich bei Nimble alles selbst nachprüfen:
+
+- **Was Nimble nicht tut:** keine Daten ins Netz, kein Konto, kein Tracking, kein nachgeladener Code. Die einzige Verbindung ist die abschaltbare Update-Suche bei GitHub.
+- **Echtheit:** Jede Version ist signiert. Die Release-Notizen nennen die SHA-256-Prüfsumme der DMG und verlinken den Virenscan bei VirusTotal.
+- **Selbst beobachten:** Mit einer Firewall wie [LuLu](https://objective-see.org/products/lulu.html) siehst du jede Verbindung.
+- **Lücke gefunden?** Bitte vertraulich melden – wie, steht in der [Sicherheits-Seite](SECURITY.md).
+
+Alle Details, Prüfbefehle und warum Nimble nicht bei Apple registriert ist: [SECURITY.md](SECURITY.md).
 
 ## Zwischenablage – Tasten im Suchfenster
 

@@ -18,6 +18,9 @@ nicht wieder in Nimble einbauen.
   Klick auf die Versionsnummer öffnet „Was ist neu“. Im Menüleisten-Menü steht bewusst keine Version.
 - Einzige Netzverbindung: `UpdateCheck` fragt höchstens einmal am Tag die öffentliche GitHub-API nach dem neuesten
   Release (abschaltbar, `updateCheckAuto` in UserDefaults; ohne Netz passiert nichts). Keine Nutzerdaten in der Anfrage.
+- Sicherheit: `SECURITY.md` (was Nimble tut/nicht tut, Prüfbefehle, vertraulich melden). Beim Release kommen
+  SHA-256 und – mit eigenem API-Schlüssel – ein VirusTotal-Link in die Notizen (`virustotal.sh`). Kommt ein neuer
+  Netzzugriff dazu, SECURITY.md und README anpassen.
 - Kein Apple-Entwicklerkonto (bewusst, zu teuer für ein kostenloses Werkzeug). Freischaltung per
   „Dennoch öffnen“; danach entfernt der `SelfInstaller` den Quarantäne-Vermerk selbst.
 
@@ -103,7 +106,15 @@ nicht wieder in Nimble einbauen.
 - `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
   (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.
 - Ordnersymbole in Docks nehmen Dateien auf (`IconView.folderDrop`), sonst geht ein Drop ans Dock.
-- `AppConfig.docksLocked` sperrt alle Docks (kein Ziehen/Entfernen/Hinzufügen, Ordner nehmen weiter Dateien).
+- `AppConfig.docksLocked` sperrt alle Docks (Standard seit 1.8, Config-Version 4): Ziehen bewegt das Dock, kein
+  Umsortieren/Herausziehen/Entfernen; Hinzufügen (Drop aus dem Finder, Menüs) geht auch gesperrt. „Symbole anordnen“
+  (`DockController.startArranging`) entsperrt vorübergehend, Symbole wackeln (`IconView.isWiggling`), nach
+  `relockAfter` ohne Maus an den Docks wieder gesperrt. Der Schalter in den Einstellungen entsperrt dauerhaft (`stopArranging`).
+- Anordnung je Bildschirm-Aufbau: `AppConfig.screenLayouts` (`ScreenLayout`/`DockPlacement` in Models.swift, Rechnung in
+  `ScreenSetup`, Screens.swift). `DockController.rememberLayout` nach jedem `sync` – nie, solange ein Bildschirmwechsel
+  noch aussteht (sonst landen alte Lagen beim neuen Aufbau). `switchLayoutIfNeeded` in `screensChanged`.
+- Einstellungs-Hinweise: `Hint(kurz, more: ausführlich)` – ein Satz, der Rest hinter „?“ (`MoreButton`). In Form-Fußzeilen
+  immer `Hint` statt `Text` (setzt `.multilineTextAlignment(.leading)`). `SliderRow` ohne `step` (keine Striche).
 - `GuideView.swift` – Anleitung (Reiter „Anleitung“, Kapitel in `GuideContent`, Sprung per `Guide.open("kapitel")`).
   Bei neuen Funktionen die Anleitung mit ergänzen.
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku, Lüfter in der Menüleiste

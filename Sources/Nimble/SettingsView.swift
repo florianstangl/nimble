@@ -184,23 +184,26 @@ struct AllDocksView: View {
                         set: { store.config.toggleAllHotKey = $0 }
                     ), controller: controller)
                 }
-                Toggle("Docks sperren", isOn: $store.config.docksLocked)
-                Text("Gesperrt lassen sich Symbole nicht mehr verschieben, herausziehen, entfernen oder hinzufügen – Ziehen an einem Symbol bewegt einfach das ganze Dock. Ordnersymbole nehmen weiter Dateien auf. Hier in den Einstellungen lässt sich der Inhalt weiter ändern. Auch im Rechtsklick-Menü und in der Menüleiste umschaltbar.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Toggle("Docks sperren", isOn: Binding(
+                    get: { store.config.docksLocked },
+                    set: { on in if on { controller.lockDocks() } else { controller.stopArranging(); store.config.docksLocked = false } }
+                ))
+                Hint("Gesperrt verschiebt Ziehen das ganze Dock. Umordnen: Rechtsklick → „Symbole anordnen“.",
+                     more: "Gesperrt lassen sich Symbole nicht herausziehen, umsortieren oder entfernen – so verrutscht nichts aus Versehen. Neue Apps, Ordner und Links lassen sich trotzdem hinzufügen. „Symbole anordnen“ entsperrt die Docks kurz: Die Symbole wackeln leicht, und ist die Maus eine Weile nicht an den Docks, sperrt Nimble sie von selbst wieder. Schaltest du die Sperre hier aus, bleibt sie aus.")
                 BadgeSettings(store: store)
             } header: {
                 Text("Für alle Docks")
             }
 
+            ScreenLayoutSection(store: store, controller: controller)
+
             StyleEditor(style: $store.config.globalStyle, kind: nil)
 
             Section {
                 tip("Kürzel", "Ein Druck auf das Kürzel eines Docks blendet es ein, ein Klick daneben wieder aus.")
-                tip("Verschieben", "⌘ gedrückt halten und das Dock ziehen – so klappt beim Greifen nichts auf. Geht auch auf einen zweiten Bildschirm. Ist das macOS-Dock dauerhaft eingeblendet, bleibt sein Bereich frei; ganz an den Rand geht es, wenn du es automatisch ausblenden lässt.")
+                tip("Verschieben", "Gesperrte Docks einfach ziehen – entsperrt mit gedrückter ⌘-Taste. Geht auch auf einen zweiten Bildschirm.")
                 tip("Füllen", "Apps, Ordner oder Dateien aus dem Finder direkt auf ein Dock ziehen.")
-                tip("Ordnen", "Rechtsklick auf ein Symbol: verschieben, Trennstrich einfügen, entfernen.")
+                tip("Ordnen", "Rechtsklick → „Symbole anordnen“, dann Symbole ziehen oder per Rechtsklick entfernen.")
             } header: {
                 Text("Bedienung")
             }
@@ -219,6 +222,46 @@ struct AllDocksView: View {
     }
 }
 
+// MARK: - Anordnung je Bildschirm-Aufbau
+
+struct ScreenLayoutSection: View {
+    @ObservedObject var store: DockStore
+    let controller: DockController
+
+    var body: some View {
+        Section {
+            Toggle("Anordnung je Bildschirm merken", isOn: $store.config.layoutPerScreen)
+            if store.config.layoutPerScreen {
+                ForEach(controller.savedLayouts, id: \.key) { l in
+                    HStack {
+                        Image(systemName: l.name == "Nur Laptop" ? "laptopcomputer" : "display.2")
+                            .foregroundStyle(l.current ? Color.accentColor : .secondary)
+                            .frame(width: 22)
+                        Text(l.name)
+                        if l.current {
+                            Text("gerade aktiv").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if !l.current {
+                            Button("Übernehmen") { controller.applyLayout(key: l.key) }
+                                .controlSize(.small)
+                                .help("Lage, Sichtbarkeit und Ebene dieser Anordnung auf die jetzigen Bildschirme übertragen")
+                            Button { store.config.screenLayouts[l.key] = nil } label: { Image(systemName: "trash") }
+                                .buttonStyle(.borderless)
+                                .help("Diese Anordnung vergessen")
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Bildschirme")
+        } footer: {
+            Hint("Am Laptop andere Docks als am Schreibtisch – Nimble wechselt beim An- und Abstecken von selbst.",
+                 more: "Für jeden Bildschirm-Aufbau merkt sich Nimble, wo jedes feste Dock liegt, ob es eingeblendet ist und ob es vor oder hinter den Fenstern liegt. Steckst du einen Bildschirm zum ersten Mal ab, holt Nimble dessen Docks an dieselbe Stelle des Laptops und legt sie hinter die Fenster. Was du dann änderst, gilt nur für diesen Aufbau. Mit „Übernehmen“ (oder Nimble-Menü → Bildschirm-Profil) holst du eine andere Anordnung auf die jetzigen Bildschirme.")
+        }
+    }
+}
+
 // MARK: - Einstellungen eines Docks
 
 struct DockDetailView: View {
@@ -229,6 +272,9 @@ struct DockDetailView: View {
 
     var body: some View {
         Form {
+            Section {
+                DockPreview(dock: dock, style: store.effectiveStyle(for: dock))
+            }
             general
             kindSection
             arrangement
@@ -239,6 +285,9 @@ struct DockDetailView: View {
             content
         }
         .formStyle(.grouped)
+        // Optionen, die zur Art passen, gleiten weich herein statt zu springen
+        .animation(motion, value: dock.kind)
+        .animation(motion, value: dock.useGlobalStyle)
         .sheet(item: $links.draft) { draft in
             LinkEditorView(draft: draft, store: store) { links.draft = nil }
         }
@@ -269,36 +318,32 @@ struct DockDetailView: View {
         }
     }
 
-    // 2. Eine Wahl statt mehrerer abhängiger Schalter
+    // 2. Eine Wahl statt mehrerer abhängiger Schalter – als Kacheln nebeneinander, spart auf kleinen Bildschirmen Höhe
     private var kindSection: some View {
         Section {
-            ForEach(DockKind.allCases) { kind in
-                Button { dock.kind = kind } label: {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: kind.symbol)
-                            .font(.system(size: 18))
-                            .frame(width: 28)
-                            .foregroundStyle(dock.kind == kind ? Color.accentColor : .secondary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(kind.title).fontWeight(dock.kind == kind ? .semibold : .regular)
-                            Text(kind.summary)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer()
-                        if dock.kind == kind {
-                            Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    ForEach(DockKind.allCases) { kind in
+                        KindTile(kind: kind, selected: dock.kind == kind) {
+                            withAnimation(motion) { dock.kind = kind }
                         }
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                Text(dock.kind.summary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .id(dock.kind)
+                    .transition(.opacity)
             }
+            .padding(.vertical, 2)
         } header: {
             Text("Art des Docks")
         }
     }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82) }
 
     // 3. Nur die Optionen, die zur gewählten Art passen
     @ViewBuilder
@@ -306,10 +351,7 @@ struct DockDetailView: View {
         let kind = dock.kind
         Section {
             if kind.isFoldable {
-                Text("Solange du dieses Dock hier bearbeitest, bleibt es aufgeklappt – so siehst du Größe und Abstände sofort. Auch unter „Alle Docks“ bleibt es offen.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Hint("Beim Bearbeiten bleibt das Dock aufgeklappt.", more: "Solange du dieses Dock hier bearbeitest, bleibt es aufgeklappt – so siehst du Größe und Abstände sofort. Auch unter „Alle Docks“ bleibt es offen.")
                 Picker("Eingeklappt als", selection: $dock.collapse) {
                     Text("Knopf").tag(DockCollapse.icon)
                     Text("Stapel").tag(DockCollapse.stack)
@@ -330,7 +372,7 @@ struct DockDetailView: View {
                     set: { dock.radius = $0 ? 0 : 110 }
                 ))
                 if dock.radius > 0 {
-                    SliderRow(title: "Kreisgröße", value: $dock.radius, range: 30...320, step: 5, unit: "pt")
+                    SliderRow(title: "Kreisgröße", value: $dock.radius, range: 30...320, unit: "pt")
                 }
                 if kind.isPopup {
                     Hint("Der Kreis liegt um die Maus; nah am Bildschirmrand rückt er ganz auf den Bildschirm.")
@@ -355,9 +397,10 @@ struct DockDetailView: View {
             }
             if !kind.isPopup {
                 Picker("Ebene", selection: $dock.level) {
-                    Text("Über allen Fenstern").tag(DockLevel.front)
-                    Text("Auf dem Schreibtisch").tag(DockLevel.desktop)
+                    Text("Vor den Fenstern").tag(DockLevel.front)
+                    Text("Hinter den Fenstern").tag(DockLevel.desktop)
                 }
+                .pickerStyle(.segmented)
                 if NSScreen.screens.count > 1 {
                     Menu("Auf Bildschirm verschieben") {
                         ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { _, screen in
@@ -365,9 +408,8 @@ struct DockDetailView: View {
                         }
                     }
                 }
-                Text("Verschieben: ⌘ gedrückt halten und das Dock an jede Stelle ziehen. Den Bereich eines dauerhaft eingeblendeten macOS-Docks lässt Nimble frei.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Hint("Verschieben: Dock einfach ziehen – entsperrt mit gedrückter ⌘-Taste.",
+                     more: "Den Bereich eines dauerhaft eingeblendeten macOS-Docks lässt Nimble frei; ganz an den Rand geht es, wenn du das macOS-Dock automatisch ausblenden lässt. „Hinter den Fenstern“ geht auch schnell per Rechtsklick aufs Dock.")
             }
         } header: {
             Text(kind.isCircle ? "Kreis" : "Anordnung")
@@ -461,9 +503,7 @@ struct DockDetailView: View {
                     Button("Trennstrich") { dock.items.append(.separator()) }
                 }
             }
-            Text("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen – Links auch aus der Adresszeile des Browsers.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Hint("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen – Links auch aus der Adresszeile des Browsers.")
         } header: {
             Text("Inhalt (\(dock.items.filter { !$0.isSeparator }.count))")
         }
@@ -473,6 +513,133 @@ struct DockDetailView: View {
         let target = index + offset
         guard dock.items.indices.contains(target) else { return }
         dock.items.swapAt(index, target)
+    }
+}
+
+// MARK: - Kachel für die Dock-Art
+
+struct KindTile: View {
+    let kind: DockKind
+    let selected: Bool
+    let action: () -> Void
+    @StateObject private var hover = Flag()
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: kind.symbol)
+                    .font(.system(size: 20, weight: selected ? .semibold : .regular))
+                    .frame(height: 24)
+                    .scaleEffect(hover.on && !selected ? 1.08 : 1)
+                Text(kind.title)
+                    .font(.caption.weight(selected ? .semibold : .regular))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(selected ? Color.accentColor : .primary)
+            .frame(maxWidth: .infinity, minHeight: 66)
+            .padding(.horizontal, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hover.on ? 0.07 : 0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hover.on = inside } }
+        .help(kind.summary)
+    }
+}
+
+// MARK: - Vorschau des Docks oben in den Einstellungen
+
+/// Kleine Bühne mit dem Dock, wie es gerade eingestellt ist – Art, Stil, Größe und Inhalt ändern sie sofort
+struct DockPreview: View {
+    let dock: DockConfig
+    let style: DockStyle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Senkrechte Leiste (fest am Rand) – die Leiste an der Maus ist immer waagerecht
+    private var vertical: Bool { !dock.kind.isCircle && dock.kind != .popupBar && dock.orientation == .vertical }
+    private var items: [DockItem] { Array(dock.items.filter { !$0.isSeparator }.prefix(dock.kind.isCircle ? 8 : vertical ? 3 : 10)) }
+    /// Vorschau etwas kleiner als echt, damit auch große Docks auf die Bühne passen
+    private var icon: CGFloat { CGFloat(min(max(style.iconSize * 0.62, 18), 40)) }
+    private var gap: CGFloat { CGFloat(min(style.spacing, 14)) * 0.7 }
+    private var knob: Color { Color(nsColor: NSColor(hex: dock.symbolHex) ?? .systemBlue) }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color.accentColor.opacity(0.18), Color.purple.opacity(0.10), Color.clear],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            content
+                .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: dock.kind)
+                .animation(reduceMotion ? nil : .snappy, value: style)
+        }
+        .frame(height: dock.kind.isCircle || vertical ? 150 : 96)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .topLeading) {
+            Label(dock.kind.title, systemImage: dock.kind.symbol)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(8)
+        }
+        .listRowInsets(EdgeInsets())
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var content: some View {
+        if items.isEmpty {
+            Text("Noch leer – zieh Apps aus dem Finder auf das Dock.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else if dock.kind.isCircle {
+            ZStack {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                    let a = Double(i) / Double(items.count) * 2 * .pi - .pi / 2
+                    let r = icon * 1.45
+                    iconImage(item).offset(x: CGFloat(cos(a)) * r, y: CGFloat(sin(a)) * r)
+                }
+                Circle().fill(knob).frame(width: icon * 0.8, height: icon * 0.8)
+                    .shadow(color: knob.opacity(0.5), radius: 6)
+            }
+        } else {
+            let layout = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(spacing: gap))
+            layout { ForEach(items) { iconImage($0) } }
+                .padding(CGFloat(min(style.padding, 12)))
+                .background(plate)
+        }
+    }
+
+    private func iconImage(_ item: DockItem) -> some View {
+        Image(nsImage: IconView.icon(for: item))
+            .resizable()
+            .interpolation(.high)
+            .frame(width: icon, height: icon)
+            .transition(.scale.combined(with: .opacity))
+    }
+
+    @ViewBuilder private var plate: some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(min(style.cornerRadius, 22)), style: .continuous)
+        switch style.background {
+        case .liquidGlass:
+            // Glas angedeutet: dünnes Material mit hellem Rand (sichtbar auf jedem Hintergrund)
+            shape.fill(.ultraThinMaterial)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        case .frosted:
+            shape.fill(.regularMaterial)
+        case .dark:
+            shape.fill(Color.black.opacity(0.75 * style.backgroundOpacity))
+        case .solid:
+            shape.fill(Color(nsColor: NSColor(hex: style.tintHex) ?? .white).opacity(style.backgroundOpacity))
+        case .none:
+            Color.clear
+        }
     }
 }
 
@@ -529,29 +696,29 @@ struct StyleEditor: View {
             if style.background == .solid {
                 ColorPicker("Farbe", selection: solidColor, supportsOpacity: false)
             }
-            SliderRow(title: "Größe", value: $style.iconSize, range: 20...160, step: 2, unit: "pt")
+            SliderRow(title: "Größe", value: $style.iconSize, range: 20...160, unit: "pt")
             if magnetApplies {
                 Toggle("Magnet: Symbole wachsen unter der Maus", isOn: Binding(
                     get: { style.magnify > 0 },
                     set: { style.magnify = $0 ? 1.6 : 0 }
                 ))
                 if style.magnify > 0 {
-                    SliderRow(title: "Stärke", value: $style.magnify, range: 1.2...2.2, step: 0.05, unit: "×", decimals: 2)
+                    SliderRow(title: "Stärke", value: $style.magnify, range: 1.2...2.2, unit: "×", decimals: 2)
                 }
             }
             if titleApplies {
                 Toggle(titleLabel, isOn: $style.showTitle)
             }
             DisclosureGroup("Feinjustieren", isExpanded: $fineTune) {
-                SliderRow(title: "Symbole füllen", value: $style.iconZoom, range: 1.0...1.3, step: 0.01, unit: "×", decimals: 2)
-                SliderRow(title: "Innenabstand", value: $style.padding, range: 0...30, step: 1, unit: "pt")
+                SliderRow(title: "Symbole füllen", value: $style.iconZoom, range: 1.0...1.3, unit: "×", decimals: 2)
+                SliderRow(title: "Innenabstand", value: $style.padding, range: 0...30, unit: "pt")
                 if spacingApplies {
-                    SliderRow(title: "Abstand der Symbole", value: $style.spacing, range: 0...30, step: 1, unit: "pt")
+                    SliderRow(title: "Abstand der Symbole", value: $style.spacing, range: 0...30, unit: "pt")
                 }
                 if style.background != .none {
-                    SliderRow(title: "Deckkraft", value: $style.backgroundOpacity, range: 0.1...1.0, step: 0.05, unit: "%", percent: true)
+                    SliderRow(title: "Deckkraft", value: $style.backgroundOpacity, range: 0.1...1.0, unit: "%", percent: true)
                     if cornersApply {
-                        SliderRow(title: kind == .foldCircle ? "Ecken des Stapels" : "Ecken", value: $style.cornerRadius, range: 0...40, step: 1, unit: "pt")
+                        SliderRow(title: kind == .foldCircle ? "Ecken des Stapels" : "Ecken", value: $style.cornerRadius, range: 0...40, unit: "pt")
                     }
                     Toggle("Umrandung", isOn: $style.border)
                     Toggle("Schatten", isOn: $style.shadow)
@@ -561,7 +728,7 @@ struct StyleEditor: View {
             Text(kind == nil ? "Gemeinsames Design" : "Eigenes Design")
         } footer: {
             if kind == nil {
-                Hint("Gilt für jedes Dock ohne eigenes Design. Der Magnet wirkt nur bei Leisten, Ecken nicht bei Kreisen; Kreise an der Maus und Leisten mit Magnet zeigen keinen Namen.")
+                Hint("Gilt für jedes Dock ohne eigenes Design.", more: "Der Magnet wirkt nur bei Leisten, Ecken nicht bei Kreisen; Kreise an der Maus und Leisten mit Magnet zeigen keinen Namen.")
             } else if kind == .bar && style.magnify > 0 {
                 Hint("Mit Magnet zeigt die Leiste keinen Namen.")
             }
@@ -611,7 +778,6 @@ struct SliderRow: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
-    var step: Double = 1
     var unit: String = ""
     var decimals: Int = 0
     var percent: Bool = false
@@ -619,7 +785,10 @@ struct SliderRow: View {
     var body: some View {
         HStack {
             Text(title)
-            Slider(value: $value, in: range, step: step)
+            // Stufenlos: ohne `step` zeichnet macOS keine Striche. Ganze Punkte trotzdem runden,
+            // damit Symbole nicht auf halben Pixeln (unscharf) landen.
+            Slider(value: Binding(get: { value },
+                                  set: { value = decimals == 0 && !percent ? $0.rounded() : $0 }), in: range)
             Text(formatted)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)

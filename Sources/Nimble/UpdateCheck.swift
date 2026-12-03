@@ -251,10 +251,7 @@ struct UpdateSettingsSection: View {
         } header: {
             Text("Updates")
         } footer: {
-            Text("Nimble fragt höchstens einmal am Tag bei GitHub nach, ob es eine neue Version gibt – ohne Daten über dich oder deinen Mac. Installiert wird nur, was die Nimble-Signatur trägt.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Hint("Höchstens einmal am Tag eine Anfrage bei GitHub – ohne Daten über dich.", more: "Das ist die einzige Verbindung ins Netz, die Nimble aufbaut. Installiert wird nur, was die Nimble-Signatur trägt.")
         }
     }
 }

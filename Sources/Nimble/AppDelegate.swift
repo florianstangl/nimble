@@ -130,8 +130,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                       accessibilityDescription: nil)
             }
             if !store.config.docks.isEmpty {
-                let lock = item("Docks sperren", #selector(toggleDockLock(_:)), state: store.config.docksLocked)
-                lock.image = NSImage(systemSymbolName: store.config.docksLocked ? "lock.fill" : "lock.open", accessibilityDescription: nil)
+                let lock = item(controller.lockTitle, #selector(toggleDockLock(_:)))
+                lock.image = NSImage(systemSymbolName: controller.lockSymbol, accessibilityDescription: nil)
+            }
+            // Bildschirm-Profile: je Aufbau (Laptop allein, am Schreibtisch …) eine eigene Anordnung
+            let layouts = controller.savedLayouts
+            if store.config.layoutPerScreen && layouts.count > 1 {
+                let sub = NSMenu()
+                for l in layouts {
+                    let mi = NSMenuItem(title: l.name, action: l.current ? nil : #selector(applyLayout(_:)), keyEquivalent: "")
+                    mi.target = self
+                    mi.representedObject = l.key
+                    mi.state = l.current ? .on : .off
+                    sub.addItem(mi)
+                }
+                sub.addItem(.separator())
+                let note = NSMenuItem(title: "Wechselt beim An- und Abstecken von selbst", action: nil, keyEquivalent: "")
+                note.isEnabled = false
+                sub.addItem(note)
+                let parent = NSMenuItem(title: "Bildschirm-Profil", action: nil, keyEquivalent: "")
+                parent.submenu = sub
+                menu.addItem(parent)
+                parent.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: nil)
             }
             _ = item("Neues Dock …", #selector(newDock(_:)))
         }
@@ -242,7 +262,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleDockLock(_ sender: NSMenuItem) {
-        store.config.docksLocked.toggle()
+        controller.toggleLock(sender)
+    }
+
+    @objc private func applyLayout(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        controller.applyLayout(key: key)
     }
 
     @objc private func newDock(_ sender: NSMenuItem) {

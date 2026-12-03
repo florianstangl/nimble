@@ -28,6 +28,11 @@ final class DockController: NSObject {
         }
     }
     private var collapseTasks: [UUID: Task<Void, Never>] = [:]
+    /// „Symbole anordnen“: vorübergehend entsperrt, sperrt sich nach einer Weile ohne Maus an den Docks wieder
+    private var relockTimer: Timer?
+    private var lastArrangeActivity = Date()
+    /// Bildschirm-Aufbau, dessen Anordnung gerade gilt (`ScreenSetup.key`)
+    private(set) var screenSetup = ScreenSetup.currentKey
     private var hotKeySignature = ""
     /// Apps, die nach einem Klick gerade starten (Pfad → Klickzeit); ihr Symbol pulsiert, bis die App bereit ist
     private var launching: [String: Date] = [:]
@@ -128,6 +133,8 @@ final class DockController: NSObject {
         BadgeMonitor.shared.setEnabled(store.config.showBadges)
         refreshRunning()
         registerHotKeysIfNeeded()
+        applyWiggle()
+        rememberLayout()
         afterSync?()
     }
 
@@ -761,6 +768,7 @@ final class DockController: NSObject {
         ignoreMovesUntil = Date().addingTimeInterval(3)
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
+            self?.switchLayoutIfNeeded()
             self?.sync(forcePosition: true)
         }
     }
@@ -1121,9 +1129,8 @@ final class DockController: NSObject {
             menu.addItem(mi)
         }
         let dock = store.index(of: dockID).map { store.config.docks[$0] }
-        let locked = store.config.docksLocked
 
-        if !locked {
+        // Hinzufügen geht auch gesperrt – die Sperre schützt nur vor Verrutschen und Entfernen
         add("App hinzufügen …", #selector(addViaPanel(_:)))
 
         let folderSub = NSMenu()
@@ -1154,7 +1161,6 @@ final class DockController: NSObject {
         add("Link hinzufügen …", #selector(addLink(_:)))
         if dock?.kind.isCircle != true { add("Trennstrich hinzufügen", #selector(appendSeparator(_:))) }
         menu.addItem(.separator())
-        }
         menu.addItem(lockItem())
         if let dock, !dock.kind.isCircle { add("Ausrichtung wechseln", #selector(toggleOrientation(_:))) }
         menu.addItem(.separator())
@@ -1273,17 +1279,111 @@ final class DockController: NSObject {
         sync()
     }
 
-    /// „Docks sperren“ – gilt für alle Docks
+    /// Gesperrt (Standard): „Symbole anordnen“ entsperrt vorübergehend; entsperrt: „Fertig – Docks sperren“
     private func lockItem() -> NSMenuItem {
-        let mi = NSMenuItem(title: "Docks sperren", action: #selector(toggleLock(_:)), keyEquivalent: "")
+        let mi = NSMenuItem(title: lockTitle, action: #selector(toggleLock(_:)), keyEquivalent: "")
         mi.target = self
-        mi.state = store.config.docksLocked ? .on : .off
-        mi.image = NSImage(systemSymbolName: store.config.docksLocked ? "lock.fill" : "lock.open", accessibilityDescription: nil)
+        mi.image = NSImage(systemSymbolName: lockSymbol, accessibilityDescription: nil)
         return mi
     }
 
+    /// Für Rechtsklick- und Menüleisten-Menü gleich
+    var lockTitle: String { store.config.docksLocked ? "Symbole anordnen" : "Fertig – Docks sperren" }
+    var lockSymbol: String { store.config.docksLocked ? "hand.draw" : "lock.fill" }
+
     @objc func toggleLock(_ sender: Any?) {
-        store.config.docksLocked.toggle()
+        if store.config.docksLocked { startArranging() } else { lockDocks() }
+    }
+
+    // MARK: Symbole anordnen
+
+    /// Entsperrt die Docks zum Umordnen. Die Symbole wackeln leicht; ist die Maus eine Weile nicht an den Docks,
+    /// sperrt Nimble sie von selbst wieder.
+    func startArranging() {
+        lastArrangeActivity = Date()
+        relockTimer?.invalidate()
+        relockTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkRelock() }
+        }
+        store.config.docksLocked = false
+    }
+
+    func lockDocks() {
+        stopArranging()
+        store.config.docksLocked = true
+    }
+
+    /// Dauerhaft entsperrt (Schalter in den Einstellungen) – nicht von selbst wieder sperren
+    func stopArranging() {
+        relockTimer?.invalidate()
+        relockTimer = nil
+        if store.config.docksLocked == false { applyWiggle() }
+    }
+
+    static let relockAfter: TimeInterval = 45
+
+    private func checkRelock() {
+        guard !store.config.docksLocked else { stopArranging(); return }
+        let mouse = NSEvent.mouseLocation
+        if panels.values.contains(where: { $0.isVisible && $0.frame.insetBy(dx: -40, dy: -40).contains(mouse) }) {
+            lastArrangeActivity = Date()
+        } else if Date().timeIntervalSince(lastArrangeActivity) > Self.relockAfter {
+            lockDocks()
+        }
+    }
+
+    private var arranging: Bool { relockTimer != nil && !store.config.docksLocked }
+
+    /// Wackelnde Symbole zeigen: Jetzt lässt sich umordnen (nicht bei „Bewegung reduzieren“)
+    private func applyWiggle() {
+        let on = arranging && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        func walk(_ v: NSView) {
+            if let icon = v as? IconView { icon.isWiggling = on }
+            v.subviews.forEach(walk)
+        }
+        for panel in panels.values { if let root = panel.contentView { walk(root) } }
+    }
+
+    // MARK: Anordnung je Bildschirm-Aufbau
+
+    /// Merkt sich nach jeder Änderung Lage, Sichtbarkeit und Ebene der festen Docks für den aktuellen Aufbau.
+    /// Nicht, solange ein Bildschirmwechsel noch aussteht – sonst landen alte Lagen beim neuen Aufbau.
+    private func rememberLayout() {
+        guard store.config.layoutPerScreen, ScreenSetup.currentKey == screenSetup else { return }
+        let layout = ScreenSetup.layout(for: store.config.docks)
+        if store.config.screenLayouts[screenSetup] != layout { store.config.screenLayouts[screenSetup] = layout }
+    }
+
+    /// Bildschirm an- oder abgesteckt: gespeicherte Anordnung laden; ist der Aufbau neu, die Docks vom
+    /// verschwundenen Bildschirm an dieselbe Stelle des neuen holen – hinter die Fenster, damit sie nichts verdecken
+    private func switchLayoutIfNeeded() {
+        let key = ScreenSetup.currentKey
+        guard key != screenSetup else { return }
+        let previous = store.config.screenLayouts[screenSetup]
+        screenSetup = key
+        guard store.config.layoutPerScreen else { return }
+        var docks = store.config.docks
+        ScreenSetup.apply(saved: store.config.screenLayouts[key], previous: previous, to: &docks, screens: ScreenSetup.areas)
+        ignoreMovesUntil = Date().addingTimeInterval(3)
+        store.config.docks = docks
+    }
+
+    /// Anordnung eines anderen Aufbaus übernehmen (Menü „Bildschirm-Profil“) – Lagen werden auf die
+    /// aktuellen Bildschirme übertragen
+    func applyLayout(key: String) {
+        guard key != screenSetup, let source = store.config.screenLayouts[key] else { return }
+        var docks = store.config.docks
+        ScreenSetup.adopt(source, to: &docks, screens: ScreenSetup.areas, keepLevel: true)
+        ignoreMovesUntil = Date().addingTimeInterval(1)
+        store.config.docks = docks
+        sync(forcePosition: true)
+    }
+
+    /// Gespeicherte Anordnungen: aktuelle zuerst, dann nach Namen
+    var savedLayouts: [(key: String, name: String, current: Bool)] {
+        store.config.screenLayouts
+            .map { (key: $0.key, name: $0.value.name, current: $0.key == screenSetup) }
+            .sorted { $0.current != $1.current ? $0.current : $0.name < $1.name }
     }
 
     @objc private func editLink(_ sender: NSMenuItem) {

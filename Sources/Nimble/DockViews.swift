@@ -273,12 +273,12 @@ final class DockContainerView: NSView {
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        // Gesperrt: nichts einfügen (Ordnersymbole nehmen Dateien selbst an)
-        if DockStore.shared.config.docksLocked {
+        // Gesperrt: nichts umsortieren; Neues aus dem Finder darf weiter hinein (Ordnersymbole nehmen Dateien selbst an)
+        let isInternal = sender.draggingSource is IconView
+        if DockStore.shared.config.docksLocked && isInternal {
             indicator.isHidden = true
             return []
         }
-        let isInternal = sender.draggingSource is IconView
         guard isInternal || !fileURLs(from: sender).isEmpty else { return [] }
         let point = convert(sender.draggingLocation, from: nil)
         showIndicator(at: insertionIndex(at: point), point: point)
@@ -301,7 +301,7 @@ final class DockContainerView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         indicator.isHidden = true
-        if DockStore.shared.config.docksLocked { return false }
+        if DockStore.shared.config.docksLocked && sender.draggingSource is IconView { return false }
         let index = insertionIndex(at: convert(sender.draggingLocation, from: nil))
         if let source = sender.draggingSource as? IconView, let item = source.item {
             source.droppedOnDock = true
@@ -399,6 +399,31 @@ final class IconView: NSView, DockEntryView, NSDraggingSource {
                 back.duration = 0.25
                 back.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 layer.add(back, forKey: "launchEnd")
+            }
+        }
+    }
+
+    /// „Symbole anordnen“: leichtes Wackeln um die Mitte, jedes Symbol etwas versetzt
+    var isWiggling = false {
+        didSet {
+            guard isWiggling != oldValue else { return }
+            wantsLayer = true
+            guard let layer else { return }
+            if isWiggling {
+                let c = CGPoint(x: bounds.midX, y: bounds.midY)
+                func turn(_ deg: CGFloat) -> NSValue {
+                    var t = CATransform3DMakeTranslation(c.x, c.y, 0)
+                    t = CATransform3DRotate(t, deg * .pi / 180, 0, 0, 1)
+                    return NSValue(caTransform3D: CATransform3DTranslate(t, -c.x, -c.y, 0))
+                }
+                let wiggle = CAKeyframeAnimation(keyPath: "transform")
+                wiggle.values = [turn(-2.2), turn(2.2), turn(-2.2)]
+                wiggle.duration = 0.28
+                wiggle.repeatCount = .infinity
+                wiggle.timeOffset = Double.random(in: 0..<0.28)
+                layer.add(wiggle, forKey: "wiggle")
+            } else {
+                layer.removeAnimation(forKey: "wiggle")
             }
         }
     }

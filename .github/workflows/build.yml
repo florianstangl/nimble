@@ -112,6 +112,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          # optional: ohne Secret steht nur die Prüfsumme in den Notizen
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
         run: |
           V=${{ steps.v.outputs.version }}
           FILE="Fertig/Nimble_v$V.dmg"
@@ -154,6 +156,17 @@ jobs:
           Kostenlos und quelloffen (MIT-Lizenz). Alles bleibt auf deinem Mac – ohne Account, ohne Tracking.
           EOF
           sed -i '' 's/^          //' build/notes.md
+          # Echtheit prüfbar machen: Prüfsumme und Virenscan bei VirusTotal
+          SHA=$(shasum -a 256 "$FILE" | cut -d' ' -f1)
+          VT=$(bash virustotal.sh "$FILE")
+          {
+            echo
+            echo "**Echtheit prüfen**"
+            echo "- SHA-256 von \`Nimble_v$V.dmg\`: \`$SHA\` – vergleichen mit \`shasum -a 256 Nimble_v$V.dmg\`"
+            if [ -n "$VT" ]; then echo "- Virenscan: [Bericht bei VirusTotal]($VT)"
+            else echo "- Virenscan: Prüfsumme bei [VirusTotal](https://www.virustotal.com) suchen oder die DMG dort selbst prüfen lassen"; fi
+            echo "- Was Nimble tut und nicht tut: [SECURITY.md](https://github.com/${{ github.repository }}/blob/main/SECURITY.md)"
+          } >> build/notes.md
           # Zusätzlich Nimble.dmg ohne Versionsnummer: fester Direkt-Link für Webseiten
           # (…/releases/latest/download/Nimble.dmg), gleicher Inhalt
           cp "$FILE" Fertig/Nimble.dmg

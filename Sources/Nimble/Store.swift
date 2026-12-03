@@ -25,6 +25,8 @@ final class DockStore: ObservableObject {
            var cfg = try? JSONDecoder().decode(AppConfig.self, from: data) {
             if cfg.version < 2 { migrateToV2(&cfg) }
             if cfg.version < 3 { migrateToV3(&cfg) }
+            // 1.8: Docks sind standardmäßig gesperrt – Ziehen bewegt das Dock, Umordnen per „Symbole anordnen“
+            if cfg.version < 4 { cfg.docksLocked = true; cfg.version = 4 }
             config = cfg
         } else {
             isFirstLaunch = true

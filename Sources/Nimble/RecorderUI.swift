@@ -131,7 +131,7 @@ final class RecordSelection {
             MainActor.assumeIsolated { () -> NSEvent? in
                 guard let self else { return event }
                 switch event.keyCode {
-                case 53: self.cancel(); return nil
+                case 53: self.escape(); return nil
                 case 36, 76: self.confirm(); return nil
                 default: return event
                 }
@@ -308,6 +308,16 @@ final class RecordSelection {
         onDone(choice)
     }
 
+    /// esc: Wird gerade gezogen, nur das Ziehen abbrechen (Bereich bleibt, wo er war) – sonst die Auswahl schließen
+    func escape() {
+        if dragRect != nil {
+            windows.forEach { ($0.contentView as? SelectionView)?.abortDrag() }
+            dragRect = nil
+            return
+        }
+        cancel()
+    }
+
     func cancel() {
         guard !finished else { return }
         close()
@@ -374,6 +384,8 @@ final class SelectionView: NSView {
     private var dragStart: CGPoint?
     private var moveFrom: (point: CGPoint, rect: CGRect)?
     private var resizeFrom: (edges: Edges, rect: CGRect)?
+    /// Maus liegt im markierten Bereich (ohne Kanten) – dann zeigt die Mitte ein ✥ zum Verschieben
+    private var overArea = false { didSet { if overArea != oldValue { needsDisplay = true } } }
 
     /// Welche Kanten eines markierten Bereichs gerade gezogen werden (Ecke = zwei Kanten)
     struct Edges: OptionSet, Hashable {
@@ -396,7 +408,7 @@ final class SelectionView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     /// Kanten, die bei Punkt `p` gegriffen werden – leer, wenn `p` nicht nah an einer Kante liegt
@@ -474,7 +486,34 @@ final class SelectionView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        selection?.updateHover(at: global(event))
+        let p = global(event)
+        selection?.updateHover(at: p)
+        window?.invalidateCursorRects(for: self)
+        // Zeiger selbst setzen: Zeiger-Bereiche gelten nur im aktiven Fenster – nach einem Klick in die Leiste
+        // (oder auf einem zweiten Bildschirm) bliebe sonst der Pfeil, obwohl Ziehen den Bereich verschiebt
+        guard let selection else { return }
+        guard selection.mode == .area else {
+            overArea = false
+            NSCursor.pointingHand.set()
+            return
+        }
+        if let r = selection.choice?.rect {
+            let e = Self.edges(at: p, of: r)
+            overArea = e.isEmpty && r.contains(p)
+            (!e.isEmpty ? Self.cursor(for: e) : overArea ? NSCursor.openHand : NSCursor.crosshair).set()
+        } else {
+            overArea = false
+            NSCursor.crosshair.set()
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) { overArea = false }
+
+    /// esc während des Ziehens: zurück auf den Stand davor
+    func abortDrag() {
+        dragStart = nil
+        moveFrom = nil
+        resizeFrom = nil
         window?.invalidateCursorRects(for: self)
     }
 
@@ -525,7 +564,7 @@ final class SelectionView: NSView {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 53: selection?.cancel()
+        case 53: selection?.escape()
         case 36, 76: selection?.confirm()
         default: super.keyDown(with: event)
         }
@@ -589,6 +628,24 @@ final class SelectionView: NSView {
                 h.lineWidth = 1.5
                 h.stroke()
             }
+        }
+        // ✥ in der Mitte, solange die Maus im Bereich ist: hier greifen und verschieben
+        if selection.mode == .area, overArea, selection.dragRect == nil, let m = selection.choice?.rect,
+           m.width >= 70, m.height >= 70,
+           let symbol = NSImage(systemSymbolName: "arrow.up.and.down.and.arrow.left.and.right", accessibilityDescription: nil)?
+               .withSymbolConfiguration(.init(pointSize: 18, weight: .semibold)) {
+            let r = local(m)
+            let disc = NSRect(x: r.midX - 22, y: r.midY - 22, width: 44, height: 44)
+            NSColor.black.withAlphaComponent(0.55).setFill()
+            NSBezierPath(ovalIn: disc).fill()
+            let tinted = NSImage(size: symbol.size, flipped: false) { rect in
+                symbol.draw(in: rect)
+                NSColor.white.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            tinted.draw(in: NSRect(x: disc.midX - symbol.size.width / 2, y: disc.midY - symbol.size.height / 2,
+                                   width: symbol.size.width, height: symbol.size.height))
         }
         // Leiste liegt in der Markierung (z. B. ganzer Bildschirm): dunkler Rand drumherum zeigt,
         // dass sie nicht mit aufgenommen wird
