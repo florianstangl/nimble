@@ -66,7 +66,7 @@ struct ClipboardSettingsView: View {
                 LabeledContent("Kürzel") { HotKeyRecorder(combo: cfg.hotKey, controller: controller) }
                 DoubleTapPicker(key: cfg.doubleTapKey)
             } header: { Text("Öffnen") } footer: {
-                Hint("Doppeltipp: die Taste zweimal schnell hintereinander. Steht der Cursor in einem Textfeld, werden die beiden Buchstaben wieder gelöscht. Braucht „Bedienungshilfen“.")
+                Hint("Doppeltipp: die Taste zweimal schnell hintereinander, allein (Strg + C zählt nicht). Bei einem Buchstaben werden die beiden Zeichen in einem Textfeld wieder gelöscht. Braucht „Bedienungshilfen“.")
             }
 
             Section {

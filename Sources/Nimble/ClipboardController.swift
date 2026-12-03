@@ -22,6 +22,8 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     // Doppeltipp und Kürzel-Erweiterung
     private var globalKeyMonitor: Any?
     private var globalMouseMonitor: Any?
+    private var globalFlagsMonitor: Any?
+    private var localFlagsMonitor: Any?
     private var doubleTap = DoubleTapDetector()
     private var typed = ""
     private var hotKeySignature = ""
@@ -273,6 +275,23 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         } else if !wantTap, let m = globalMouseMonitor {
             NSEvent.removeMonitor(m)
             globalMouseMonitor = nil
+            doubleTap.reset()
+        }
+
+        // Sondertaste doppelt tippen: auch in Nimbles eigenen Fenstern (dort schließt es die Zwischenablage)
+        let wantFlags = enabled && cfg.doubleTapKey.map(DoubleTapDetector.isModifier) == true
+        if wantFlags, globalFlagsMonitor == nil {
+            globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+                MainActor.assumeIsolated { self?.flagsChanged(event) }
+            }
+            localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+                MainActor.assumeIsolated { self?.flagsChanged(event) }
+                return event
+            }
+        } else if !wantFlags, globalFlagsMonitor != nil {
+            for m in [globalFlagsMonitor, localFlagsMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(m) }
+            globalFlagsMonitor = nil
+            localFlagsMonitor = nil
             doubleTap.reset()
         }
     }
@@ -620,6 +639,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated { () -> NSEvent? in
                 guard let self, let panel = self.panel, event.window === panel else { return event }
+                self.doubleTap.reset()      // Strg + Taste im Fenster ist kein Tipp auf Strg
                 return self.handleKey(event) ? nil : event
             }
         }
@@ -833,6 +853,13 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             toggle()
         }
         return true
+    }
+
+    private func flagsChanged(_ event: NSEvent) {
+        guard let target = cfg.doubleTapKey,
+              doubleTap.flags(event.modifierFlags, at: event.timestamp, target: target) else { return }
+        typed = ""
+        toggle()
     }
 
     // MARK: #Kürzel in jeder App

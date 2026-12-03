@@ -652,7 +652,7 @@ struct ScreenshotConfig: Codable, Equatable {
 
 struct ClipboardConfig: Codable {
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, keyLabel: "V")
-    var doubleTapKey: String? = "x"        // Taste zweimal kurz tippen öffnet das Fenster (nil = aus)
+    var doubleTapKey: String? = "ctrl"     // Taste zweimal kurz tippen öffnet das Fenster (nil = aus)
     var pasteDirectly: Bool = true         // ausgewählten Eintrag gleich einfügen (sonst nur kopieren)
     var historyLimit: Double = 200
     var keepImages: Bool = true
@@ -689,7 +689,7 @@ struct ClipboardConfig: Codable {
             doubleTapKey = try c.decodeIfPresent(String.self, forKey: .doubleTapKey)
                 .flatMap { DoubleTapDetector.choices.contains($0) ? $0 : d.doubleTapKey }
         } else if let old = try c.decodeIfPresent(Bool.self, forKey: .controlTap) {
-            // bis 1.7: STRG antippen – wer das an hatte, bekommt den Doppeltipp
+            // bis 1.7: STRG antippen – wer das an hatte, bekommt Strg doppelt tippen
             doubleTapKey = old ? d.doubleTapKey : nil
         } else {
             doubleTapKey = d.doubleTapKey

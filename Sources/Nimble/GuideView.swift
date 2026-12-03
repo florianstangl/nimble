@@ -58,7 +58,7 @@ enum GuideContent {
             id: "zwischenablage", title: "Zwischenablage", symbol: "doc.on.clipboard",
             intro: "Alles, was du kopierst, landet im Verlauf. Das Fenster zeigt vier Spalten: Pinnwand, Texte, Bilder & Videos und Kürzel.",
             points: [
-                ("Öffnen", "Mit dem Kürzel (Standard ⌃⌥V) oder indem du X zweimal schnell tippst – die Taste ist wählbar (Einstellungen → Zwischenablage). Im Textfeld verschwinden die beiden Buchstaben wieder. Ein Klick in eine andere App schließt das Fenster wieder."),
+                ("Öffnen", "Mit dem Kürzel (Standard ⌃⌥V) oder indem du Strg zweimal schnell tippst. Die Taste ist wählbar (Einstellungen → Zwischenablage): Strg, ⌥, ⇧ oder ein Buchstabe wie X – getippte Buchstaben verschwinden im Textfeld wieder. Ein Klick in eine andere App schließt das Fenster wieder."),
                 ("Suchen und einfügen", "Einfach lostippen sucht. ↑↓ wählt, ← → wechselt die Spalte, ↩ fügt ein, ⌘1 … ⌘0 fügt einen Platz der Pinnwand ein, esc schließt."),
                 ("Text umwandeln", "Rechtsklick auf einen Text → „Text umwandeln“: Zeilenumbrüche entfernen, Leerzeichen bereinigen, GROSS/klein, Satzanfang groß, Tracking aus Links entfernen. Das Ergebnis steht danach oben und ist kopiert."),
                 ("Bilder", "Leertaste zeigt eine große Vorschau. Rechtsklick → Bearbeiten, „Text erkennen und kopieren“ (offline) oder „In die Ablage legen“."),

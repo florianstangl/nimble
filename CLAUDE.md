@@ -128,7 +128,8 @@ nicht wieder in Nimble einbauen.
   das echte Mikrofon nie (Mikrofon aus, Pegel künstlich). Gesicherte/exportierte Videos melden sich per
   `.nimbleVideoSaved`; `ClipboardStore.addVideo` legt nur ein Vorschaubild ab (`kind: .video`, `text` = Pfad) –
   Entfernen aus dem Verlauf löscht nie die Videodatei. `ClipboardStore(folder:)` für Prüfprogramme.
-  Zwischenablage öffnen per Doppeltipp (`DoubleTapDetector`, `ClipboardConfig.doubleTapKey`, nil = aus; ersetzt
+  Zwischenablage öffnen per Doppeltipp (`DoubleTapDetector`, `ClipboardConfig.doubleTapKey`: "ctrl"/"option"/"shift"
+  über flagsChanged oder ein Buchstabe über keyDown, nil = aus; ersetzt
   das alte `controlTap`, das nur noch beim Lesen alter Einstellungen zählt). ⌫ zum Löschen der zwei Buchstaben nur,
   wenn laut Bedienungshilfen ein Textfeld den Fokus hat – sonst könnte ⌫ z. B. eine ausgewählte Mail löschen.
   (`Fans.swift`: SMC nur lesend, Prozent = Lage zwischen kleinster und größter Drehzahl, `KeyData` mit ausdrücklichen Füllbytes = 80 Byte, sonst liefert jeder Schlüssel nichts)
