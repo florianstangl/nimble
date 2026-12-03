@@ -123,6 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !store.config.docks.isEmpty {
                 _ = item("Alle Docks ein/aus", #selector(toggleAll(_:)), combo: store.config.toggleAllHotKey)
             }
+            if store.config.docks.contains(where: { $0.mode == .pinned }) {
+                let front = controller.anyPinnedDockInFront
+                let level = item(front ? "Alle Docks in den Hintergrund" : "Alle Docks in den Vordergrund", #selector(toggleAllLevels(_:)))
+                level.image = NSImage(systemSymbolName: front ? "square.3.layers.3d.bottom.filled" : "square.3.layers.3d.top.filled",
+                                      accessibilityDescription: nil)
+            }
             if !store.config.docks.isEmpty {
                 let lock = item("Docks sperren", #selector(toggleDockLock(_:)), state: store.config.docksLocked)
                 lock.image = NSImage(systemSymbolName: store.config.docksLocked ? "lock.fill" : "lock.open", accessibilityDescription: nil)
@@ -229,6 +235,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleAll(_ sender: NSMenuItem) {
         controller.toggleAll(temporary: false)
+    }
+
+    @objc private func toggleAllLevels(_ sender: NSMenuItem) {
+        controller.setAllPinnedLevels(controller.anyPinnedDockInFront ? .desktop : .front)
     }
 
     @objc private func toggleDockLock(_ sender: NSMenuItem) {

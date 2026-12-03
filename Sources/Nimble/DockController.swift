@@ -1101,6 +1101,7 @@ final class DockController: NSObject {
             add(item.isSeparator ? "Trennstrich entfernen" : "Aus Dock entfernen", #selector(removeItem(_:)))
         }
         menu.addItem(.separator())
+        if let level = levelItem(dockID: dockID) { menu.addItem(level) }
         menu.addItem(lockItem())
         let settings = NSMenuItem(title: "Dock-Einstellungen …", action: #selector(showSettingsForItem(_:)), keyEquivalent: "")
         settings.target = self
@@ -1156,8 +1157,8 @@ final class DockController: NSObject {
         }
         menu.addItem(lockItem())
         if let dock, !dock.kind.isCircle { add("Ausrichtung wechseln", #selector(toggleOrientation(_:))) }
-        if dock?.mode != .popup { add("Über allen Fenstern", #selector(toggleLevel(_:)), state: dock?.level == .front) }
         menu.addItem(.separator())
+        if let level = levelItem(dockID: dockID) { menu.addItem(level) }
         add("Dock ausblenden", #selector(hideDock(_:)))
         add("Einstellungen …", #selector(showSettings(_:)))
         menu.addItem(Guide.menuItem("docks"))
@@ -1229,9 +1230,36 @@ final class DockController: NSObject {
         store.config.docks[i].orientation = store.config.docks[i].orientation == .horizontal ? .vertical : .horizontal
     }
 
+    /// „Dock in den Hintergrund“ bzw. „… in den Vordergrund“ – je nachdem, wo das Dock gerade liegt.
+    /// Pop-up-Docks liegen immer vorn und bekommen keinen Eintrag.
+    private func levelItem(dockID: UUID) -> NSMenuItem? {
+        guard let dock = store.index(of: dockID).map({ store.config.docks[$0] }), dock.mode != .popup else { return nil }
+        let front = dock.level == .front
+        let mi = NSMenuItem(title: front ? "Dock in den Hintergrund" : "Dock in den Vordergrund",
+                            action: #selector(toggleLevel(_:)), keyEquivalent: "")
+        mi.target = self
+        mi.representedObject = dockID
+        mi.image = NSImage(systemSymbolName: front ? "square.3.layers.3d.bottom.filled" : "square.3.layers.3d.top.filled",
+                           accessibilityDescription: nil)
+        return mi
+    }
+
     @objc private func toggleLevel(_ sender: NSMenuItem) {
-        guard let i = dockIndex(sender) else { return }
+        guard let id = sender.representedObject as? UUID ?? (sender.representedObject as? ItemRef)?.dockID,
+              let i = store.index(of: id) else { return }
         store.config.docks[i].level = store.config.docks[i].level == .front ? .desktop : .front
+    }
+
+    /// Liegt mindestens ein festes Dock vor den Fenstern? (für „Alle Docks in den Hintergrund“ im Nimble-Menü)
+    var anyPinnedDockInFront: Bool {
+        store.config.docks.contains { $0.mode == .pinned && $0.level == .front }
+    }
+
+    /// Alle festen Docks in den Hintergrund bzw. alle wieder nach vorn
+    func setAllPinnedLevels(_ level: DockLevel) {
+        var docks = store.config.docks
+        for i in docks.indices where docks[i].mode == .pinned { docks[i].level = level }
+        store.config.docks = docks
     }
 
     @objc private func hideDock(_ sender: NSMenuItem) {

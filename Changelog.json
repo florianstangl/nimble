@@ -2,11 +2,12 @@
   {
     "version": "1.8",
     "date": "2026-12",
-    "summary": "Bildschirmaufnahme: Bereich genau anpassen, Mikrofon vorher wählen und hören, dass Ton ankommt – und fertige Videos stehen in der Zwischenablage. Die Zwischenablage öffnest du jetzt mit einem Doppeltipp.",
+    "summary": "Bildschirmaufnahme: Bereich genau anpassen, Mikrofon vorher wählen und hören, dass Ton ankommt – und fertige Videos stehen in der Zwischenablage. Die Zwischenablage öffnest du jetzt mit einem Doppeltipp, und Docks schickst du per Rechtsklick in den Hintergrund.",
     "items": [
       { "type": "neu", "text": "Den grünen Bereich vor der Aufnahme an Ecken und Kanten größer oder kleiner ziehen und innen greifen zum Verschieben – kein neues Aufziehen nötig, wenn er nicht ganz passt." },
       { "type": "neu", "text": "Mikrofon schon vor der Aufnahme auswählen: Eine kleine Welle daneben zeigt sofort, ob es Ton liefert." },
       { "type": "neu", "text": "Gesicherte Aufnahmen und exportierte Videos stehen im Zwischenablage-Verlauf bei den Bildern: einfügen, herausziehen, abspielen oder bearbeiten." },
+      { "type": "neu", "text": "Rechtsklick auf ein Dock oder Symbol → „Dock in den Hintergrund“ legt es hinter die Fenster, „Dock in den Vordergrund“ holt es zurück. Im Nimble-Menü geht das für alle Docks auf einmal – ideal unterwegs auf dem kleinen Bildschirm." },
       { "type": "besser", "text": "Zwischenablage öffnen: statt STRG einmal antippen jetzt zweimal schnell tippen. Wählbar sind Strg, ⌥, ⇧ oder ein Buchstabe wie X (Einstellungen → Zwischenablage). STRG-Kombinationen öffnen das Fenster nicht mehr aus Versehen; getippte Buchstaben verschwinden im Textfeld wieder." },
       { "type": "besser", "text": "Die Steuerleiste zeigt Mikrofon und Systemton als bewegte Tonwelle – so siehst du während der Aufnahme, dass Ton ankommt." }
     ]
