@@ -58,3 +58,9 @@ Zusätzlich (auch ohne Freigabe):
   `config.recorder.folder` auf einen Scratchpad-Ordner (sonst landen Exporte auf dem Schreibtisch).
   `model.markStart/markEnd/removeSelection`, `model.options = ExportOptions(…)`, `model.export()`, warten bis
   `exportProgress == nil`, dann Dauer/Spuren/Bildgröße der Datei messen. `performClose` → Vorlage muss weg sein.
+- **Neuer Editor (Zeitleiste):** Testvideo mit `RecordingEngine` erzeugen (Systemton 2ch, Mikrofon 1ch, wechselnde Farben),
+  dann `VideoEditorWindow.open(kopie, isDraft: true)`. Schnitte per Taste „s“ (`NSApp.postEvent`, Schritte per `asyncAfter`),
+  Klicks per `win.sendEvent` in den `TimelineView` (Spurhöhen aus `TimelineMetrics`). Prüfen: `m.timeline.segments(lane:)`,
+  `m.state.muted`, Länge der Vorschau, exportierte Datei (Länge, RMS des Tons in Zeitfenstern – still = 0).
+  `cacheDisplay` zeichnet die Zeitleiste richtig, SwiftUI-Teile aber hell auf Weiß; `ImageRenderer` zeigt die Anordnung,
+  AppKit-Knöpfe nur als Platzhalter. Glas (`glassEffect`) ist in beiden unsichtbar.

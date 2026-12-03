@@ -1,0 +1,363 @@
+import AppKit
+import AVKit
+import SwiftUI
+
+// MARK: - Editor-Fenster (Ansicht)
+
+struct VideoEditorView: View {
+    @ObservedObject var model: VideoEditModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                PlayerView(player: model.player)
+                    .background(Color.black)
+                    .frame(minHeight: 220)
+                TransportBar(model: model)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                Divider()
+                EditToolbar(model: model)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
+                HStack(spacing: 0) {
+                    LaneHeaders(model: model)
+                        .frame(width: 140)
+                    TimelineRepresentable(model: model)
+                }
+                .frame(height: TimelineMetrics.height(audioLanes: model.sources.count))
+                .padding(.leading, 10)
+                .padding(.bottom, 12)
+            }
+            Divider()
+            ExportSidebar(model: model)
+                .frame(width: 270)
+        }
+        .overlay(alignment: .top) {
+            if let message = model.message {
+                HStack(spacing: 8) {
+                    Text(message)
+                    Button { model.message = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .padding(.top, 10)
+            }
+        }
+        .overlay {
+            if let p = model.exportProgress {
+                VStack(spacing: 10) {
+                    Text("Wird exportiert …").font(.headline)
+                    ProgressView(value: p).frame(width: 260)
+                    Text("\(Int(p * 100)) %").monospacedDigit().foregroundStyle(.secondary)
+                }
+                .padding(22)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
+    }
+}
+
+extension View {
+    /// Knöpfe im Editor: Glas ab macOS 26, sonst umrandet
+    @ViewBuilder func editorButton(prominent: Bool = false) -> some View {
+        if #available(macOS 26.0, *) {
+            if prominent { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
+        } else {
+            if prominent { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+        }
+    }
+}
+
+/// Zeit links, Abspielknöpfe in der Mitte, Länge rechts
+struct TransportBar: View {
+    @ObservedObject var model: VideoEditModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text(VideoEditModel.clock(model.current))
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text("/ \(VideoEditModel.clock(model.keptDuration))")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 10) {
+                Button { model.seek(to: 0) } label: { Image(systemName: "backward.end.fill") }
+                    .help("Zum Anfang (Pos1)")
+                Button { model.step(-1.0 / 30) } label: { Image(systemName: "backward.frame.fill") }
+                    .help("Ein Bild zurück (←, mit ⇧ eine Sekunde)")
+                Button { model.togglePlay() } label: {
+                    Image(systemName: model.playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 30, height: 22)
+                }
+                .editorButton(prominent: true)
+                .controlSize(.large)
+                .help("Abspielen/Anhalten (Leertaste)")
+                Button { model.step(1.0 / 30) } label: { Image(systemName: "forward.frame.fill") }
+                    .help("Ein Bild vor (→, mit ⇧ eine Sekunde)")
+                Button { model.seek(to: model.keptDuration) } label: { Image(systemName: "forward.end.fill") }
+                    .help("Zum Ende (Ende)")
+            }
+            .buttonStyle(.borderless)
+            .disabled(!model.loaded)
+
+            HStack(spacing: 6) {
+                if model.state.changesResult {
+                    Text("vorher \(VideoEditModel.clock(model.duration))")
+                        .foregroundStyle(.tertiary)
+                        .strikethrough()
+                }
+            }
+            .monospacedDigit()
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+}
+
+/// Schneiden, Löschen, Bild und Ton verbinden/trennen, Rückgängig, Zoom
+struct EditToolbar: View {
+    @ObservedObject var model: VideoEditModel
+
+    private var zoomLevel: Binding<Double> {
+        Binding(get: {
+            let m = model.maxZoom
+            return m > 1 ? log(model.zoom) / log(m) : 0
+        }, set: { model.zoom = exp($0 * log(model.maxZoom)) })
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { model.cut() } label: { Label("Schneiden", systemImage: "scissors") }
+                .editorButton()
+                .help(model.linked ? "An der roten Linie Bild und Ton schneiden (S)" : "An der roten Linie nur die gewählte Spur schneiden (S)")
+            if model.selectionIsMuted {
+                Button { model.restoreSelection() } label: { Label("Ton zurückholen", systemImage: "speaker.wave.2") }
+                    .editorButton()
+                    .help("Diesen Teil wieder hörbar machen")
+            } else {
+                Button { model.deleteSelection() } label: { Label(model.deleteTitle, systemImage: "trash") }
+                    .editorButton()
+                    .disabled(model.selection == nil)
+                    .help(model.selection?.allLanes == false ? "Nur hier den Ton entfernen – das Bild läuft weiter (⌫)"
+                                                             : "Ausgewählten Teil herausnehmen, Bild und Ton (⌫)")
+            }
+            Button { model.toggleLinked() } label: {
+                Label(model.linked ? "Ton verbunden" : "Ton getrennt", systemImage: model.linked ? "link" : "link.badge.plus")
+            }
+            .editorButton()
+            .tint(model.linked ? nil : .orange)
+            .help(model.linked ? "Bild und Ton werden zusammen geschnitten. Klicken, um den Ton getrennt zu bearbeiten."
+                               : "Ton getrennt: Schnitte und Löschen gelten nur für die angeklickte Tonspur. Klicken zum Verbinden.")
+
+            Text(info)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity)
+
+            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                .buttonStyle(.borderless)
+                .disabled(!model.canUndo)
+                .help("Rückgängig (⌘Z)")
+            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                .buttonStyle(.borderless)
+                .disabled(!model.canRedo)
+                .help("Wiederholen (⇧⌘Z)")
+            Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary).padding(.leading, 6)
+            Slider(value: zoomLevel, in: 0...1)
+                .controlSize(.small)
+                .frame(width: 90)
+                .disabled(model.maxZoom <= 1)
+                .help("Zeitleiste vergrößern (⌘+ / ⌘−, Trackpad: zwei Finger auseinander)")
+            Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary)
+        }
+        .disabled(!model.loaded)
+    }
+
+    private var info: String {
+        guard let sel = model.selection else {
+            return model.linked ? "Teil anklicken, ⌫ löscht · S schneidet an der roten Linie"
+                                : "Tonspur anklicken: S und ⌫ gelten nur dort"
+        }
+        let from = VideoEditModel.clock(model.timeline.output(sel.range.lowerBound))
+        let to = VideoEditModel.clock(model.timeline.output(sel.range.upperBound))
+        if sel.allLanes { return "Teil \(from) – \(to) · Bild und Ton" }
+        let name = model.sources.first { $0.id == sel.lane }?.name ?? "Ton"
+        return model.selectionIsMuted ? "\(name) \(from) – \(to) ist still" : "\(name) \(from) – \(to) · nur Ton"
+    }
+}
+
+/// Namen der Spuren links neben der Zeitleiste (gleiche Höhen wie dort)
+struct LaneHeaders: View {
+    @ObservedObject var model: VideoEditModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: TimelineMetrics.ruler + TimelineMetrics.gap)
+            header(symbol: "film", name: "Bild", detail: nil, color: .white)
+                .frame(height: TimelineMetrics.video)
+            ForEach(model.sources) { s in
+                Color.clear.frame(height: TimelineMetrics.gap)
+                HStack(spacing: 0) {
+                    header(symbol: s.volume > 0.001 ? s.symbol : (s.isMic ? "mic.slash.fill" : "speaker.slash.fill"),
+                           name: s.name, detail: s.volume > 0.001 ? "\(Int(s.volume * 100)) %" : "stumm",
+                           color: TimelineMetrics.swiftUIColor(for: s))
+                    Button {
+                        model.setVolume(s.volume > 0.001 ? 0 : 1, for: s.id)
+                    } label: {
+                        Image(systemName: s.volume > 0.001 ? "speaker.wave.2" : "speaker.slash")
+                            .frame(width: 18)
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.trailing, 8)
+                    .help(s.volume > 0.001 ? "\(s.name) ganz stumm schalten" : "\(s.name) wieder einschalten")
+                }
+                .frame(height: TimelineMetrics.audio)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.05)))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.trailing, 6)
+    }
+
+    private func header(symbol: String, name: String, detail: String?, color: Color) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .foregroundStyle(color)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                if let detail { Text(detail).font(.caption2).monospacedDigit().foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 10)
+        .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(detail == nil ? 0.05 : 0)))
+    }
+}
+
+/// Rechte Spalte: Ton regeln, Format, Auflösung, Qualität, geschätzte Größe, Exportieren
+struct ExportSidebar: View {
+    @ObservedObject var model: VideoEditModel
+
+    private var options: Binding<ExportOptions> { $model.options }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Exportieren").font(.title3.weight(.semibold))
+
+            section("Lautstärke") {
+                if model.sources.isEmpty {
+                    Text("Kein Ton aufgenommen").foregroundStyle(.secondary)
+                }
+                ForEach(model.sources) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Image(systemName: s.symbol)
+                                .foregroundStyle(TimelineMetrics.swiftUIColor(for: s))
+                                .frame(width: 18)
+                            Text(s.name)
+                            Spacer()
+                            Text("\(Int(s.volume * 100)) %").monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Slider(value: Binding(get: { Double(s.volume) }, set: { model.setVolume(Float($0), for: s.id) }), in: 0...1.5)
+                            .controlSize(.small)
+                    }
+                }
+                if model.sources.count > 1 {
+                    Hint("Eine Quelle ganz stumm schalten, um z. B. nur deine Stimme zu exportieren.")
+                }
+            }
+
+            section("Format") {
+                Picker("", selection: options.format) {
+                    ForEach(ExportOptions.Format.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                if !model.options.format.isVideo {
+                    Hint(model.options.format == .m4a ? "M4A spielt überall (auch Windows und Handy) und ist kleiner als MP3 bei gleicher Qualität."
+                                                      : "WAV ist unkomprimiert – ideal zum Weiterbearbeiten, aber groß.")
+                }
+            }
+
+            if model.options.format.isVideo {
+                section("Video") {
+                    Picker("Auflösung", selection: options.resolution) {
+                        ForEach(ExportOptions.Resolution.allCases) { r in
+                            Text(resolutionLabel(r)).tag(r)
+                        }
+                    }
+                    Picker("Qualität", selection: options.quality) {
+                        ForEach(ExportOptions.Quality.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Länge \(VideoEditModel.clock(model.keptDuration)) · etwa \(model.estimatedSize)")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Button {
+                    model.export()
+                } label: {
+                    Label(model.options.format.isVideo ? "Video exportieren" : "Ton exportieren", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .editorButton(prominent: true)
+                .controlSize(.large)
+                .disabled(!model.loaded || model.exportProgress != nil)
+                .help("Als neue Datei in deinen Ordner – das Original bleibt (⌘E)")
+                ForEach(model.exported, id: \.self) { url in
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        Button("Zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                            .buttonStyle(.link)
+                    }
+                    .font(.caption)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func resolutionLabel(_ r: ExportOptions.Resolution) -> String {
+        let size = ExportOptions(format: .mp4, resolution: r, quality: .high).outputSize(for: model.naturalSize)
+        guard model.naturalSize.width > 0 else { return r.label }
+        return "\(r.label) · \(Int(size.width)) × \(Int(size.height))"
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            content()
+        }
+    }
+}
+
+struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.player = player
+        v.controlsStyle = .none
+        v.videoGravity = .resizeAspect
+        return v
+    }
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {}
+}

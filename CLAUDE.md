@@ -53,7 +53,9 @@ nicht wieder in Nimble einbauen.
 - Zertifikat „Nimble Signatur“ (selbst ausgestellt, bis 2036): Hash `1928a7bc…` steht in `Updater.requiredSignature`.
   Es liegt zusätzlich im Passwortmanager des Besitzers (`.p12` + Passwort). Ohne die Secrets bricht der CI-Lauf ab.
 - Bei Tests oder Vorschau-Programmen: `DockStore.savingEnabled = false`, sonst werden echte Docks überschrieben.
-- Version steht in `Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`). Vor jedem Release
+- Version steht in `Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`). Build-Nummer ab 1.10 =
+  Hauptversion × 1000 + Unterversion × 10 (1.10 → 1100, 1.11 → 1110, 2.0 → 2000); Updater und SelfInstaller vergleichen
+  sie als Zahl, sie muss also immer steigen (das alte Schema 1.9 → 190 hätte 1.10 und 2.0 vertauscht). Vor jedem Release
   (Push auf `main`) beide erhöhen und in `Changelog.json` einen Eintrag ergänzen (neueste oben, `type`:
   `neu` | `besser` | `behoben`, kurze Sätze für Nutzer, keine Technik). Der Workflow bricht ohne Eintrag ab und
   veröffentlicht keine Version doppelt. Aus `Changelog.json` entstehen „Was ist neu“ (`WhatsNew.swift`, aus dem
@@ -124,7 +126,13 @@ nicht wieder in Nimble einbauen.
   `RecordingFrame`, `RecordingPill`; Leisten sind über `WindowDragArea` hinter dem Inhalt verschiebbar – `isMovableByWindowBackground` allein greift bei SwiftUI nicht; die Auswahl-Leiste rückt aus der Markierung, `RecordingPill` passt seine Größe bei jeder Modelländerung an), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
   Systemton + Mikrofon getrennt; Zeiger-Punkt und Klick-Wellen werden live per Core Image eingezeichnet, bei stehendem
   Bild wird das letzte Bild wiederholt), `RecordingFiles` (Fertigstellen: Bild umverpacken, Ton gemischt + getrennte
-  Spuren ausgeschaltet), `VideoEditor` (Schneiden, Lautstärke je Quelle, rechte Spalte `ExportSidebar`),
+  Spuren ausgeschaltet), `VideoEditor` (Modell + Fenster), `VideoEdit.swift` (reine Schnitt-Rechnung: `EditState` mit `removed`/`cuts`/`muted`
+  in Originalzeit, `EditTimeline` rechnet Original ↔ Ergebnis um), `VideoTimeline.swift` (Zeitleiste als NSView: Lineal,
+  Bildspur, je Tonquelle Wellenform; Maße in `TimelineMetrics`, die Spurnamen in SwiftUI nutzen dieselben),
+  `VideoEditorViews.swift` (Leisten, Spurnamen, `ExportSidebar`). Vorschau und Export bauen dieselbe Zusammenstellung
+  (`makeComposition`); jede Bearbeitung baut die Vorschau neu, die Abspielposition bleibt an derselben Originalstelle.
+  Verbunden löscht ⌫ Zeit (Bild und Ton), getrennt macht es nur die Tonspur still (Lücke in der Spur, Bild läuft weiter).
+  Die Linie folgt dem Player nur beim Abspielen (`playerMoved`).
   `RecordingExport` (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
   keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner
   (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht die Vorlage, ohne Export wird gefragt

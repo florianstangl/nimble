@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.10",
+    "date": "2026-12",
+    "summary": "Videos schneiden wie im Schnittprogramm: Schnitt an der roten Linie, Teil anklicken und löschen, Ton getrennt vom Bild bearbeiten – kostenlos. Dazu eine Mikrofon-Welle, die auch während der Aufnahme ausschlägt.",
+    "items": [
+      { "type": "neu", "text": "Neue Zeitleiste im Video-Editor: oben das Bild mit Vorschaubildern, darunter Mikrofon und Systemton als Wellenform. S schneidet an der roten Linie, einen Teil anklicken und ⌫ – weg. Zoom mit zwei Fingern, Sprünge von Schnitt zu Schnitt mit ↑/↓, bildgenau mit ←/→." },
+      { "type": "neu", "text": "Ton getrennt vom Bild bearbeiten: Ein Räuspern oder Klingeln nur aus dem Mikrofon entfernen, das Video läuft weiter. „Ton zurückholen“ macht es wieder hörbar." },
+      { "type": "neu", "text": "Wiederholen (⇧⌘Z) und Rechtsklick in der Zeitleiste mit Schneiden und Löschen." },
+      { "type": "behoben", "text": "Die Mikrofon-Welle in der Steuerleiste blieb während der Aufnahme eine flache Linie, obwohl Ton aufgenommen wurde." },
+      { "type": "besser", "text": "Aufnahmebereich: Der Zeiger bleibt der normale Pfeil und flackert nicht mehr, ✥ steht dauerhaft in der Mitte zum Verschieben." },
+      { "type": "besser", "text": "Steuerleiste und Auswahl-Leiste im Glas-Look von macOS 26, der Editor dunkel wie ein Schnittprogramm." }
+    ]
+  },
+  {
     "version": "1.9",
     "date": "2026-12",
     "summary": "Docks merken sich ihre Anordnung für Laptop und Schreibtisch, sind von Anfang an gesperrt und lassen sich per Rechtsklick in den Hintergrund schicken. Die Einstellungen sind übersichtlicher, mit Vorschau, und den Aufnahmebereich verschiebst du jetzt sichtbar mit der Hand.",

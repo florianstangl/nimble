@@ -78,7 +78,7 @@ final class SelectionModel: ObservableObject {
 
     var hint: String {
         switch mode {
-        case .area: return hasChoice ? "Innen greifen = verschieben · an Ecken und Kanten = Größe ändern · ↩ aufnehmen" : "Bereich mit der Maus aufziehen"
+        case .area: return hasChoice ? "Innen ziehen = verschieben · an Ecken und Kanten = Größe ändern · ↩ aufnehmen" : "Bereich mit der Maus aufziehen"
         case .window: return hasChoice ? "↩ aufnehmen · anderes Fenster anklicken" : "Fenster anklicken"
         case .screen: return hasChoice ? "↩ aufnehmen" : "Bildschirm anklicken"
         }
@@ -384,7 +384,7 @@ final class SelectionView: NSView {
     private var dragStart: CGPoint?
     private var moveFrom: (point: CGPoint, rect: CGRect)?
     private var resizeFrom: (edges: Edges, rect: CGRect)?
-    /// Maus liegt im markierten Bereich (ohne Kanten) – dann zeigt die Mitte ein ✥ zum Verschieben
+    /// Maus liegt im markierten Bereich (ohne Kanten) – dann leuchtet das ✥ in der Mitte stärker
     private var overArea = false { didSet { if overArea != oldValue { needsDisplay = true } } }
 
     /// Welche Kanten eines markierten Bereichs gerade gezogen werden (Ecke = zwei Kanten)
@@ -448,7 +448,8 @@ final class SelectionView: NSView {
     }
 
     /// Mauszeiger-Bereiche dürfen sich nicht überlappen (sonst entscheidet macOS zufällig):
-    /// innen Hand zum Verschieben, an Kanten und Ecken Pfeile zum Größe-Ändern, außen Fadenkreuz
+    /// innen der normale Pfeil (verschieben zeigt das ✥ in der Mitte), an Kanten und Ecken Pfeile zum Größe-Ändern,
+    /// außen Fadenkreuz
     override func resetCursorRects() {
         MainActor.assumeIsolated {
             guard let selection, let window else { return }
@@ -475,7 +476,7 @@ final class SelectionView: NSView {
                     let cell = CGRect(x: xs[i], y: ys[j], width: xs[i + 1] - xs[i], height: ys[j + 1] - ys[j]).intersection(bounds)
                     guard !cell.isNull, cell.width > 0, cell.height > 0 else { continue }
                     let e = cols[i].union(rows[j])
-                    addCursorRect(cell, cursor: e.isEmpty ? .openHand : Self.cursor(for: e))
+                    addCursorRect(cell, cursor: e.isEmpty ? .arrow : Self.cursor(for: e))
                 }
             }
         }
@@ -488,9 +489,9 @@ final class SelectionView: NSView {
     override func mouseMoved(with event: NSEvent) {
         let p = global(event)
         selection?.updateHover(at: p)
-        window?.invalidateCursorRects(for: self)
         // Zeiger selbst setzen: Zeiger-Bereiche gelten nur im aktiven Fenster – nach einem Klick in die Leiste
-        // (oder auf einem zweiten Bildschirm) bliebe sonst der Pfeil, obwohl Ziehen den Bereich verschiebt
+        // (oder auf einem zweiten Bildschirm) bliebe sonst der falsche Zeiger. Immer derselbe wie in den
+        // Zeiger-Bereichen, und die Bereiche nicht bei jeder Bewegung neu anlegen – sonst flackert der Zeiger.
         guard let selection else { return }
         guard selection.mode == .area else {
             overArea = false
@@ -500,7 +501,7 @@ final class SelectionView: NSView {
         if let r = selection.choice?.rect {
             let e = Self.edges(at: p, of: r)
             overArea = e.isEmpty && r.contains(p)
-            (!e.isEmpty ? Self.cursor(for: e) : overArea ? NSCursor.openHand : NSCursor.crosshair).set()
+            (!e.isEmpty ? Self.cursor(for: e) : overArea ? NSCursor.arrow : NSCursor.crosshair).set()
         } else {
             overArea = false
             NSCursor.crosshair.set()
@@ -546,7 +547,6 @@ final class SelectionView: NSView {
             Self.cursor(for: r.edges).set()
             selection.dragRect = Self.resized(r.rect, edges: r.edges, to: p)
         } else if let m = moveFrom {
-            NSCursor.closedHand.set()
             selection.dragRect = m.rect.offsetBy(dx: p.x - m.point.x, dy: p.y - m.point.y)
         } else if let a = dragStart {
             selection.dragRect = CGRect(x: min(a.x, p.x), y: min(a.y, p.y), width: abs(p.x - a.x), height: abs(p.y - a.y))
@@ -629,14 +629,14 @@ final class SelectionView: NSView {
                 h.stroke()
             }
         }
-        // ✥ in der Mitte, solange die Maus im Bereich ist: hier greifen und verschieben
-        if selection.mode == .area, overArea, selection.dragRect == nil, let m = selection.choice?.rect,
+        // ✥ in der Mitte zeigt: Bereich innen greifen und verschieben (heller, solange die Maus im Bereich ist)
+        if selection.mode == .area, selection.dragRect == nil || moveFrom != nil, let m = marked,
            m.width >= 70, m.height >= 70,
            let symbol = NSImage(systemSymbolName: "arrow.up.and.down.and.arrow.left.and.right", accessibilityDescription: nil)?
                .withSymbolConfiguration(.init(pointSize: 18, weight: .semibold)) {
             let r = local(m)
             let disc = NSRect(x: r.midX - 22, y: r.midY - 22, width: 44, height: 44)
-            NSColor.black.withAlphaComponent(0.55).setFill()
+            NSColor.black.withAlphaComponent(overArea || moveFrom != nil ? 0.7 : 0.45).setFill()
             NSBezierPath(ovalIn: disc).fill()
             let tinted = NSImage(size: symbol.size, flipped: false) { rect in
                 symbol.draw(in: rect)
@@ -735,7 +735,7 @@ struct SelectionToolbar: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial).overlay(WindowDragArea()))
+        .recorderBarBackground()
         .environment(\.colorScheme, .dark)
     }
 }
@@ -883,7 +883,7 @@ struct RecordingPillView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial).overlay(WindowDragArea()))
+        .recorderBarBackground()
         .environment(\.colorScheme, .dark)
     }
 
@@ -954,6 +954,17 @@ struct SourceLevel: View {
         }
         .allowsHitTesting(false)   // hier greifen verschiebt die Leiste
         .help(help)
+    }
+}
+
+extension View {
+    /// Hintergrund der Aufnahme-Leisten: Glas ab macOS 26, sonst Milchglas. Dahinter greift man die Leiste.
+    @ViewBuilder func recorderBarBackground() -> some View {
+        if #available(macOS 26.0, *) {
+            self.background(WindowDragArea()).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14))
+        } else {
+            self.background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial).overlay(WindowDragArea()))
+        }
     }
 }
 

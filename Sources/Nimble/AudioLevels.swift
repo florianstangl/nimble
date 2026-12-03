@@ -51,26 +51,55 @@ struct LevelWave: View {
     }
 }
 
-/// Höchster Ausschlag eines Ton-Stücks (32-Bit-Float), 0 … 1
+/// Höchster Ausschlag eines Ton-Stücks, 0 … 1. Versteht alle unkomprimierten Formate (Float 32/64, Ganzzahl 16/24/32,
+/// verschachtelt oder nicht): Das Mikrofon liefert während der Aufnahme ein anderes Format als beim Mithören vorher.
 enum AudioPeak {
     static func of(_ sample: CMSampleBuffer) -> Float {
         guard let format = sample.formatDescription,
               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
-              asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0, asbd.mBitsPerChannel == 32 else { return 0 }
+              asbd.mFormatID == kAudioFormatLinearPCM else { return 0 }
+        let float = asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        let bigEndian = asbd.mFormatFlags & kAudioFormatFlagIsBigEndian != 0
+        let bits = Int(asbd.mBitsPerChannel)
+        let bytes = bits == 24 ? 3 : bits / 8
+        guard !bigEndian, bytes > 0, [16, 24, 32, 64].contains(bits), !(float && bits < 32) else { return 0 }
         var peak: Float = 0
         try? sample.withAudioBufferList { list, _ in
             for buffer in list {
                 guard let data = buffer.mData else { continue }
-                let n = Int(buffer.mDataByteSize) / 4
-                let values = data.bindMemory(to: Float.self, capacity: n)
-                var i = 0
-                while i < n {
-                    peak = max(peak, abs(values[i]))
-                    i += 4
-                }
+                peak = max(peak, Self.peak(UnsafeRawPointer(data), count: Int(buffer.mDataByteSize) / bytes, bits: bits, float: float))
             }
         }
         return min(peak, 1)
+    }
+
+    /// Jeder zweite Wert reicht für die Anzeige
+    static func peak(_ data: UnsafeRawPointer, count n: Int, bits: Int, float: Bool) -> Float {
+        var peak: Float = 0
+        var i = 0
+        switch (bits, float) {
+        case (32, true):
+            let v = data.assumingMemoryBound(to: Float.self)
+            while i < n { peak = max(peak, abs(v[i])); i += 2 }
+        case (64, true):
+            let v = data.assumingMemoryBound(to: Double.self)
+            while i < n { peak = max(peak, Float(abs(v[i]))); i += 2 }
+        case (16, false):
+            let v = data.assumingMemoryBound(to: Int16.self)
+            while i < n { peak = max(peak, Float(abs(Int32(v[i]))) / 32768); i += 2 }
+        case (32, false):
+            let v = data.assumingMemoryBound(to: Int32.self)
+            while i < n { peak = max(peak, Float(abs(Int64(v[i]))) / 2_147_483_648); i += 2 }
+        case (24, false):
+            let b = data.assumingMemoryBound(to: UInt8.self)
+            while i < n {
+                let raw = Int32(b[i * 3]) | Int32(b[i * 3 + 1]) << 8 | Int32(Int8(bitPattern: b[i * 3 + 2])) << 16
+                peak = max(peak, Float(abs(raw)) / 8_388_608)
+                i += 2
+            }
+        default: break
+        }
+        return peak
     }
 }
 

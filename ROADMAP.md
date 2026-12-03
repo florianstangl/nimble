@@ -121,6 +121,17 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.10
+
+- [x] **Video-Editor mit Zeitleiste** (v1.10): Lineal, Bildspur mit Vorschaubildern, je Tonquelle eine Spur mit Wellenform. S schneidet an der roten Linie, Teil anklicken + ⌫ löscht (statt Bereich markieren), ⌘Z/⇧⌘Z, ←/→ bildgenau, ↑/↓ von Schnitt zu Schnitt, Zoom per Regler/⌘+/zwei Finger, Rechtsklick-Menü.
+- [x] **Ton getrennt bearbeiten** (v1.10): „Ton verbunden/getrennt“; getrennt gelten Schnitt und ⌫ nur für die angeklickte Tonspur – dort still, das Bild läuft weiter. „Ton zurückholen“.
+- [x] **Mikrofon-Welle während der Aufnahme** (v1.10): Pegel-Messung versteht jetzt alle PCM-Formate (vorher nur Float32 → Linie blieb flach).
+- [x] **Aufnahmebereich ohne Hand** (v1.10): normaler Pfeil (Hand flackerte), ✥ dauerhaft in der Mitte, Griffe bleiben.
+- [x] **Glas-Look** (v1.10): Steuer- und Auswahl-Leiste mit `glassEffect` ab macOS 26, Editor dunkel mit Glas-Knöpfen.
+- [ ] Mit echtem Mikrofon prüfen, dass die Welle während der Aufnahme ausschlägt (Format des Mikrofons im echten Betrieb ist nicht gemessen).
+- [ ] Editor mit einer echten, langen Aufnahme (10+ Minuten) ausprobieren: Zoom, Wellenform, Tempo beim Schneiden.
+- [ ] Ideen: Teile verschieben/umordnen, Ton leiser statt still für einen Teil (Ducking), Ein-/Ausblenden, Standbild exportieren.
+
 ## Nimble 1.9
 
 - [x] **Dock schnell nach hinten/vorn** (v1.9): Rechtsklick auf Symbol oder Dock zeigt je nach Lage „Dock in den Hintergrund“ bzw. „Dock in den Vordergrund“ (ersetzt den Haken „Über allen Fenstern“, der nur auf der freien Fläche stand). Nimble-Menü: „Alle Docks in den Hintergrund/Vordergrund“ für alle festen Docks – auch um verdeckte Docks zurückzuholen. Pop-up-Docks bleiben immer vorn.
