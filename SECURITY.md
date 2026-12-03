@@ -45,7 +45,7 @@ Alle Berechtigungen sind freiwillig. Ohne sie fehlen nur die jeweiligen Funktion
 - **Prüfsumme:** Zu jedem Release steht die SHA-256-Prüfsumme der DMG in den Release-Notizen. Vergleichen kannst du
   sie so:
   ```
-  shasum -a 256 ~/Downloads/Nimble_v1.8.dmg
+  shasum -a 256 ~/Downloads/Nimble.dmg
   ```
 - **Virenscan:** Die Release-Notizen verlinken den Bericht von [VirusTotal](https://www.virustotal.com), wo rund
   70 Virenscanner die DMG prüfen. Du kannst die Prüfsumme dort auch selbst suchen oder die Datei hochladen.

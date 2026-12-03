@@ -106,7 +106,7 @@ nicht wieder in Nimble einbauen.
 - `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
   (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.
 - Ordnersymbole in Docks nehmen Dateien auf (`IconView.folderDrop`), sonst geht ein Drop ans Dock.
-- `AppConfig.docksLocked` sperrt alle Docks (Standard seit 1.8, Config-Version 4): Ziehen bewegt das Dock, kein
+- `AppConfig.docksLocked` sperrt alle Docks (Standard seit 1.9, Config-Version 4): Ziehen bewegt das Dock, kein
   Umsortieren/Herausziehen/Entfernen; Hinzufügen (Drop aus dem Finder, Menüs) geht auch gesperrt. „Symbole anordnen“
   (`DockController.startArranging`) entsperrt vorübergehend, Symbole wackeln (`IconView.isWiggling`), nach
   `relockAfter` ohne Maus an den Docks wieder gesperrt. Der Schalter in den Einstellungen entsperrt dauerhaft (`stopArranging`).

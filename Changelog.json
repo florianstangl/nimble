@@ -1,19 +1,26 @@
 [
   {
-    "version": "1.8",
+    "version": "1.9",
     "date": "2026-12",
-    "summary": "Docks merken sich ihre Anordnung für Laptop und Schreibtisch, sind von Anfang an gesperrt und lassen sich per Rechtsklick in den Hintergrund schicken. Die Einstellungen sind übersichtlicher, mit Vorschau. Bei der Aufnahme passt du den Bereich genau an und siehst, dass das Mikrofon Ton liefert, und die Zwischenablage öffnest du mit einem Doppeltipp.",
+    "summary": "Docks merken sich ihre Anordnung für Laptop und Schreibtisch, sind von Anfang an gesperrt und lassen sich per Rechtsklick in den Hintergrund schicken. Die Einstellungen sind übersichtlicher, mit Vorschau, und den Aufnahmebereich verschiebst du jetzt sichtbar mit der Hand.",
     "items": [
       { "type": "neu", "text": "Laptop und Schreibtisch: Nimble merkt sich für jeden Bildschirm-Aufbau, wo deine Docks liegen. Steckst du den großen Bildschirm ab, landen seine Docks nicht mehr gestapelt mitten auf dem Laptop, sondern an derselben Stelle und hinter den Fenstern – angesteckt ist alles wie vorher. Wechseln geht auch von Hand über Menüleiste → „Bildschirm-Profil“." },
+      { "type": "neu", "text": "Rechtsklick auf ein Dock oder Symbol → „Dock in den Hintergrund“ legt es hinter die Fenster, „Dock in den Vordergrund“ holt es zurück. Im Nimble-Menü geht das für alle Docks auf einmal – ideal unterwegs auf dem kleinen Bildschirm." },
       { "type": "besser", "text": "Docks sind jetzt von Anfang an gesperrt: Ziehen verschiebt das ganze Dock, ohne ⌘. Zum Umordnen Rechtsklick → „Symbole anordnen“ – die Symbole wackeln, und nach einer Weile sperrt Nimble wieder von selbst. Hinzufügen geht auch gesperrt." },
       { "type": "besser", "text": "Dock-Einstellungen mit Live-Vorschau oben und den fünf Dock-Arten als Kacheln nebeneinander – passt auch auf einen kleinen Bildschirm. Optionen gleiten weich herein." },
       { "type": "besser", "text": "Kürzere Hinweise in allen Einstellungen, Ausführliches hinter einem kleinen „?“. Regler laufen stufenlos ohne Striche, das Mikrofon wählst du in einer einzigen Auswahl." },
-      { "type": "behoben", "text": "Mehrzeilige Hinweise unter den Abschnitten sprangen in der zweiten Zeile nach rechts." },
+      { "type": "besser", "text": "Aufnahmebereich: Über dem Bereich wird der Zeiger zur Hand und in der Mitte erscheint ✥ zum Verschieben – auch nachdem du in die Leiste geklickt hast. esc während des Ziehens setzt den Bereich zurück, statt die Auswahl zu schließen." },
+      { "type": "behoben", "text": "Mehrzeilige Hinweise unter den Abschnitten sprangen in der zweiten Zeile nach rechts." }
+    ]
+  },
+  {
+    "version": "1.8",
+    "date": "2026-12",
+    "summary": "Bildschirmaufnahme: Bereich genau anpassen, Mikrofon vorher wählen und hören, dass Ton ankommt – und fertige Videos stehen in der Zwischenablage. Die Zwischenablage öffnest du jetzt mit einem Doppeltipp.",
+    "items": [
       { "type": "neu", "text": "Den grünen Bereich vor der Aufnahme an Ecken und Kanten größer oder kleiner ziehen und innen greifen zum Verschieben – kein neues Aufziehen nötig, wenn er nicht ganz passt." },
       { "type": "neu", "text": "Mikrofon schon vor der Aufnahme auswählen: Eine kleine Welle daneben zeigt sofort, ob es Ton liefert." },
-      { "type": "besser", "text": "Aufnahmebereich: Über dem Bereich wird der Zeiger zur Hand und in der Mitte erscheint ✥ zum Verschieben – auch nachdem du in die Leiste geklickt hast. esc während des Ziehens setzt den Bereich zurück, statt die Auswahl zu schließen." },
       { "type": "neu", "text": "Gesicherte Aufnahmen und exportierte Videos stehen im Zwischenablage-Verlauf bei den Bildern: einfügen, herausziehen, abspielen oder bearbeiten." },
-      { "type": "neu", "text": "Rechtsklick auf ein Dock oder Symbol → „Dock in den Hintergrund“ legt es hinter die Fenster, „Dock in den Vordergrund“ holt es zurück. Im Nimble-Menü geht das für alle Docks auf einmal – ideal unterwegs auf dem kleinen Bildschirm." },
       { "type": "besser", "text": "Zwischenablage öffnen: statt STRG einmal antippen jetzt zweimal schnell tippen. Wählbar sind Strg, ⌥, ⇧ oder ein Buchstabe wie X (Einstellungen → Zwischenablage). STRG-Kombinationen öffnen das Fenster nicht mehr aus Versehen; getippte Buchstaben verschwinden im Textfeld wieder." },
       { "type": "besser", "text": "Die Steuerleiste zeigt Mikrofon und Systemton als bewegte Tonwelle – so siehst du während der Aufnahme, dass Ton ankommt." }
     ]

@@ -121,6 +121,17 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [ ] Neuinstallation auf dem eigenen Mac testen: Freischaltung, Hängen behoben?, Willkommensfenster, „macOS-Dock aufteilen“, Docks selbst neu anlegen
 - [ ] Danach: Feinschliff an Design und Funktionen
 
+## Nimble 1.9
+
+- [x] **Dock schnell nach hinten/vorn** (v1.9): Rechtsklick auf Symbol oder Dock zeigt je nach Lage „Dock in den Hintergrund“ bzw. „Dock in den Vordergrund“ (ersetzt den Haken „Über allen Fenstern“, der nur auf der freien Fläche stand). Nimble-Menü: „Alle Docks in den Hintergrund/Vordergrund“ für alle festen Docks – auch um verdeckte Docks zurückzuholen. Pop-up-Docks bleiben immer vorn.
+- [x] **Anordnung je Bildschirm-Aufbau** (v1.9): `AppConfig.screenLayouts` (Schlüssel aus Hersteller/Modell/Seriennummer, eingebaut = „builtin“). Gemerkt werden Lage, Sichtbarkeit und Ebene fester Docks; beim An-/Abstecken wird geladen, ein neuer Aufbau übernimmt anteilig die Stellen des alten (vom fehlenden Bildschirm geholt → hinter die Fenster). Von Hand: Nimble-Menü → „Bildschirm-Profil“, Einstellungen → Alle Docks → Bildschirme (übernehmen, vergessen).
+- [x] **Docks standardmäßig gesperrt** (v1.9): Ziehen verschiebt das Dock; „Symbole anordnen“ entsperrt kurz (Symbole wackeln, nach 45 s ohne Maus an den Docks wieder gesperrt). Hinzufügen geht auch gesperrt. Bestehende Einstellungen einmalig auf gesperrt (Version 4).
+- [x] **Einstellungen aufgefrischt** (v1.9): Dock-Vorschau, Dock-Arten als Kacheln, weiche Übergänge (nicht bei „Bewegung reduzieren“), kurze Hinweise mit „?“ für Details, Hinweise linksbündig, Regler ohne Striche, Mikrofon als eine Auswahl, Ebene als „Vor/Hinter den Fenstern“.
+- [x] **Aufnahmebereich verschieben sichtbar** (v1.9): Zeiger wird über `mouseMoved` gesetzt (Zeiger-Bereiche gelten nur im aktiven Fenster), ✥ in der Mitte, esc beim Ziehen setzt zurück.
+- [x] **Sicherheit** (v1.9): `SECURITY.md`, Abschnitt in der README, vertrauliche Meldungen auf GitHub eingeschaltet, Prüfsumme und VirusTotal-Link in den Release-Notizen (`virustotal.sh`, Schlüssel im Schlüsselbund „Nimble VirusTotal“ bzw. Secret `VIRUSTOTAL_API_KEY`).
+- [ ] Bildschirm-Profile mit echtem Abstecken prüfen (Laptop allein → wieder angesteckt).
+- [ ] Optional: Apple-Entwicklerkonto + Notarisierung (99 €/Jahr) – würde „Dennoch öffnen“ überflüssig machen.
+
 ## Nimble 1.8
 
 - [x] **Bereich vor der Aufnahme anpassen** (v1.8): Griffe an Ecken und Kantenmitten, passende Pfeil-Zeiger; innen greifen verschiebt. Mauszeiger-Bereiche überlappen sich nicht mehr (vorher evtl. Fadenkreuz statt Hand).
@@ -128,14 +139,6 @@ Reihenfolge = Arbeitsreihenfolge. Erledigtes wird abgehakt und mit der Version v
 - [x] **Tonwelle in der Steuerleiste** (v1.8): 18 Balken, zehnmal pro Sekunde, grau bei Pause.
 - [x] **Videos im Zwischenablage-Verlauf** (v1.8): gesicherte Aufnahmen und exportierte Videos in der Spalte „Bilder & Videos“ mit Vorschaubild und Länge; einfügen = Datei, herausziehen, abspielen, im Finder zeigen, bearbeiten. Nicht anheftbar; Entfernen löscht nie das Video.
 - [x] **Zwischenablage per Doppeltipp** (v1.8): ersetzt „STRG antippen“, das bei STRG-Kombinationen fälschlich auslöste. Wählbar Strg, ⌥, ⇧ (Standard Strg; je Tipp höchstens 0,25 s gedrückt, Abstand unter 0,4 s, jede Taste dazwischen bricht ab – ⌘ und fn nicht, die nutzt macOS fürs Diktieren) oder X, Q, Y, J, V, K (zweimal innerhalb 0,3 s, keine andere Taste, kein Klick, nicht gehalten; im Textfeld laut Bedienungshilfen werden die beiden Buchstaben per ⌫ gelöscht, sonst nicht) oder aus. Wer STRG antippen an hatte, bekommt Strg doppelt.
-- [x] **Dock schnell nach hinten/vorn** (v1.8): Rechtsklick auf Symbol oder Dock zeigt je nach Lage „Dock in den Hintergrund“ bzw. „Dock in den Vordergrund“ (ersetzt den Haken „Über allen Fenstern“, der nur auf der freien Fläche stand). Nimble-Menü: „Alle Docks in den Hintergrund/Vordergrund“ für alle festen Docks – auch um verdeckte Docks zurückzuholen. Pop-up-Docks bleiben immer vorn.
-- [x] **Anordnung je Bildschirm-Aufbau** (v1.8): `AppConfig.screenLayouts` (Schlüssel aus Hersteller/Modell/Seriennummer, eingebaut = „builtin“). Gemerkt werden Lage, Sichtbarkeit und Ebene fester Docks; beim An-/Abstecken wird geladen, ein neuer Aufbau übernimmt anteilig die Stellen des alten (vom fehlenden Bildschirm geholt → hinter die Fenster). Von Hand: Nimble-Menü → „Bildschirm-Profil“, Einstellungen → Alle Docks → Bildschirme (übernehmen, vergessen).
-- [x] **Docks standardmäßig gesperrt** (v1.8): Ziehen verschiebt das Dock; „Symbole anordnen“ entsperrt kurz (Symbole wackeln, nach 45 s ohne Maus an den Docks wieder gesperrt). Hinzufügen geht auch gesperrt. Bestehende Einstellungen einmalig auf gesperrt (Version 4).
-- [x] **Einstellungen aufgefrischt** (v1.8): Dock-Vorschau, Dock-Arten als Kacheln, weiche Übergänge (nicht bei „Bewegung reduzieren“), kurze Hinweise mit „?“ für Details, Hinweise linksbündig, Regler ohne Striche, Mikrofon als eine Auswahl, Ebene als „Vor/Hinter den Fenstern“.
-- [x] **Aufnahmebereich verschieben sichtbar** (v1.8): Zeiger wird über `mouseMoved` gesetzt (Zeiger-Bereiche gelten nur im aktiven Fenster), ✥ in der Mitte, esc beim Ziehen setzt zurück.
-- [x] **Sicherheit** (v1.8): `SECURITY.md`, Abschnitt in der README, vertrauliche Meldungen auf GitHub eingeschaltet, Prüfsumme und VirusTotal-Link in den Release-Notizen (`virustotal.sh`, Schlüssel im Schlüsselbund „Nimble VirusTotal“ bzw. Secret `VIRUSTOTAL_API_KEY`).
-- [ ] Bildschirm-Profile mit echtem Abstecken prüfen (Laptop allein → wieder angesteckt).
-- [ ] Optional: Apple-Entwicklerkonto + Notarisierung (99 €/Jahr) – würde „Dennoch öffnen“ überflüssig machen.
 - [ ] Mit echtem Mikrofon prüfen: Welle in der Auswahl-Leiste, danach Aufnahme mit Ton.
 - [ ] Doppeltipp in echten Apps prüfen: Strg doppelt, schnelle Strg-Kombinationen (dürfen nicht öffnen), Buchstaben in Notizen/Browser, Mail mit ausgewählter Nachricht (nichts löschen).
 
