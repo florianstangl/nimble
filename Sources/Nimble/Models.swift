@@ -265,6 +265,8 @@ struct DockConfig: Codable, Identifiable {
     var anchor: DockAnchor = .start
     var radius: Double = 0              // Kreis-Radius in pt, 0 = automatisch
     var symbolHex: String = "#3B82F6"
+    /// Symbol im Knopf (SF-Symbol-Name aus `DockKnobSymbols`), nil = schlichter Knopf nur in Farbe
+    var knobSymbol: String? = nil
     /// Von „macOS-Dock aufteilen“ angelegt – „Zurücksetzen“ entfernt genau diese Docks wieder
     var fromSplit: Bool = false
 
@@ -278,7 +280,7 @@ struct DockConfig: Codable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, items, orientation, mode, level, hotKey, visible, useGlobalStyle, style, collapse, expand, anchor, radius, symbolHex, originX, originY, fromSplit
+        case id, name, items, orientation, mode, level, hotKey, visible, useGlobalStyle, style, collapse, expand, anchor, radius, symbolHex, knobSymbol, originX, originY, fromSplit
     }
 
     init(from decoder: Decoder) throws {
@@ -298,6 +300,7 @@ struct DockConfig: Codable, Identifiable {
         anchor = try c.decodeIfPresent(DockAnchor.self, forKey: .anchor) ?? .start
         radius = try c.decodeIfPresent(Double.self, forKey: .radius) ?? 0
         symbolHex = try c.decodeIfPresent(String.self, forKey: .symbolHex) ?? "#3B82F6"
+        knobSymbol = try c.decodeIfPresent(String.self, forKey: .knobSymbol)
         fromSplit = try c.decodeIfPresent(Bool.self, forKey: .fromSplit) ?? false
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)

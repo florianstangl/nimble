@@ -62,6 +62,10 @@ nicht wieder in Nimble einbauen.
   App-Bundle) und die Release-Notizen. Dateinamen immer mit Versionsnummer.
 
 ## Wichtige Regeln für den Code
+- **SDK-Eintrag im Binary:** SwiftPM schreibt sonst die Mindestversion (14.0) als „gebaut mit SDK“ ins Programm; macOS
+  zeigt einer solchen App den Glas-Look (Liquid Glass) nicht. `Package.swift` setzt deshalb per Linker
+  `-platform_version macos 14.0 27.0`. Die zweite Zahl = SDK des Build-Rechners (Runner `xcode-27`), nie höher.
+  Prüfen: `vtool -show-build <Binary> | grep sdk`.
 - SwiftPM, Swift-5-Sprachmodus. **Keine SwiftUI-Makros** wie `@State`, `@FocusState`, `@Observable`:
   Mit den Command Line Tools fehlt das Makro-Plugin. Stattdessen `ObservableObject`, `@StateObject`,
   `@ObservedObject`, `@Published`, `@AppStorage`, `Binding(get:set:)`.

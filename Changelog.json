@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.11",
+    "date": "2026-12",
+    "summary": "Der Glas-Look von macOS 26 ist jetzt wirklich da, die Dock-Einstellungen sind kompakter und jedes Dock hat nur noch ein Rechtsklick-Menü.",
+    "items": [
+      { "type": "behoben", "text": "Nimble zeigte den Glas-Look von macOS 26 nicht, weil macOS die App für eine alte App hielt. Jetzt erscheinen Knöpfe, Leisten und Einstellungen im neuen Look." },
+      { "type": "besser", "text": "Dock-Einstellungen: Name und Kürzel stehen ganz oben. Die große Vorschau ist weg – fährst du über eine Art-Kachel, klappt sie um und zeigt dein Dock in dieser Art." },
+      { "type": "neu", "text": "Der Knopf in der Mitte des Kreises und der eingeklappten Leiste bekommt auf Wunsch ein Symbol, z. B. einen Koffer für Arbeit. Ohne Symbol ist er ein schlichter Knopf in deiner Farbe." },
+      { "type": "besser", "text": "Ein Rechtsklick-Menü für das ganze Dock – egal ob auf ein Symbol, den Knopf oder die Fläche. Auf einer App stehen oben zusätzlich Öffnen, Beenden und Im Finder zeigen, alles zum Hinzufügen liegt unter „Hinzufügen“." },
+      { "type": "besser", "text": "Module in den Einstellungen in sinnvoller Reihenfolge: Docks, Zwischenablage, Bildschirmaufnahme, Systemwerte." }
+    ]
+  },
+  {
     "version": "1.10",
     "date": "2026-12",
     "summary": "Videos schneiden wie im Schnittprogramm: Schnitt an der roten Linie, Teil anklicken und löschen, Ton getrennt vom Bild bearbeiten – kostenlos. Dazu eine Mikrofon-Welle, die auch während der Aufnahme ausschlägt.",

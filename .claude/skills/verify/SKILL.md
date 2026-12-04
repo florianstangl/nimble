@@ -64,3 +64,8 @@ Zusätzlich (auch ohne Freigabe):
   `m.state.muted`, Länge der Vorschau, exportierte Datei (Länge, RMS des Tons in Zeitfenstern – still = 0).
   `cacheDisplay` zeichnet die Zeitleiste richtig, SwiftUI-Teile aber hell auf Weiß; `ImageRenderer` zeigt die Anordnung,
   AppKit-Knöpfe nur als Platzhalter. Glas (`glassEffect`) ist in beiden unsichtbar.
+- **Dock-Einstellungen/Menüs:** Kacheln (`KindTile` mit `hovered: .constant(true)`), `DockMiniature`, `KnobShape` per
+  `ImageRenderer`; `DockHandleView` per `cacheDisplay`. Mit echten App-Symbolen wird das ganze Bild grau (Renderer,
+  nicht der Code) – für Farben ein Dock ohne Inhalt nehmen. Menüs: `DockController.start()`, dann in den sichtbaren
+  `DockPanel`s für `IconView`, `SeparatorView`, `DockHandleView` und die Fläche das nächste `menu` die Superviews
+  hinauf suchen und die Titel ausgeben – gesperrt und nach `controller.toggleLock(nil)` entsperrt.

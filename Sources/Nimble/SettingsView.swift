@@ -272,9 +272,6 @@ struct DockDetailView: View {
 
     var body: some View {
         Form {
-            Section {
-                DockPreview(dock: dock, style: store.effectiveStyle(for: dock))
-            }
             general
             kindSection
             arrangement
@@ -324,17 +321,25 @@ struct DockDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     ForEach(DockKind.allCases) { kind in
-                        KindTile(kind: kind, selected: dock.kind == kind) {
+                        KindTile(kind: kind, selected: dock.kind == kind, dock: dock,
+                                 style: store.effectiveStyle(for: dock),
+                                 hovered: Binding(get: { hoveredKind == kind },
+                                                  set: { on in
+                                                      if on { hoveredKind = kind } else if hoveredKind == kind { hoveredKind = nil }
+                                                  })) {
                             withAnimation(motion) { dock.kind = kind }
                         }
                     }
                 }
-                Text(dock.kind.summary)
+                // Beschreibt die Kachel unter der Maus, sonst die gewählte Art
+                let shown = hoveredKind ?? dock.kind
+                Text(shown.summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .id(dock.kind)
+                    .id(shown)
                     .transition(.opacity)
+                    .animation(.easeOut(duration: 0.12), value: shown)
             }
             .padding(.vertical, 2)
         } header: {
@@ -342,6 +347,11 @@ struct DockDetailView: View {
         }
     }
 
+    @StateObject private var hover = HoveredKind()
+    private var hoveredKind: DockKind? {
+        get { hover.kind }
+        nonmutating set { hover.kind = newValue }
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82) }
 
@@ -360,11 +370,18 @@ struct DockDetailView: View {
             }
             // Der Knopf ist sichtbar: eingeklappt als Knopf und in der Mitte jedes offenen Kreises
             if (kind.isFoldable && dock.collapse == .icon) || kind.isCircle {
-                ColorPicker(kind.isCircle && !(kind.isFoldable && dock.collapse == .icon) ? "Farbe des Knopfs in der Mitte" : "Farbe des Knopfs",
-                            selection: Binding(
-                                get: { Color(nsColor: NSColor(hex: dock.symbolHex) ?? .systemBlue) },
-                                set: { dock.symbolHex = NSColor($0).hexString }
-                            ), supportsOpacity: false)
+                let inMiddle = kind.isCircle && !(kind.isFoldable && dock.collapse == .icon)
+                LabeledContent(inMiddle ? "Knopf in der Mitte" : "Knopf") {
+                    HStack(spacing: 10) {
+                        KnobSymbolPicker(symbol: $dock.knobSymbol, hex: dock.symbolHex,
+                                         square: kind == .foldBar)
+                        ColorPicker("Farbe", selection: Binding(
+                            get: { Color(nsColor: NSColor(hex: dock.symbolHex) ?? .systemBlue) },
+                            set: { dock.symbolHex = NSColor($0).hexString }
+                        ), supportsOpacity: false)
+                        .labelsHidden()
+                    }
+                }
             }
             if kind.isCircle {
                 Toggle("Kreisgröße automatisch", isOn: Binding(
@@ -518,31 +535,44 @@ struct DockDetailView: View {
 
 // MARK: - Kachel für die Dock-Art
 
+/// Welche Art-Kachel gerade unter der Maus ist (ObservableObject, weil SwiftUI-Makros hier nicht gehen)
+final class HoveredKind: ObservableObject {
+    @Published var kind: DockKind?
+}
+
+/// Vorn Symbol und Name der Art; unter der Maus klappt die Kachel um und zeigt das eigene Dock in dieser Art –
+/// mit den eigenen Apps, Design und Knopf. So braucht es keine eigene Vorschau-Fläche.
 struct KindTile: View {
     let kind: DockKind
     let selected: Bool
+    let dock: DockConfig
+    let style: DockStyle
+    @Binding var hovered: Bool
     let action: () -> Void
-    @StateObject private var hover = Flag()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: kind.symbol)
-                    .font(.system(size: 20, weight: selected ? .semibold : .regular))
-                    .frame(height: 24)
-                    .scaleEffect(hover.on && !selected ? 1.08 : 1)
-                Text(kind.title)
-                    .font(.caption.weight(selected ? .semibold : .regular))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+            FlipCard(angle: hovered ? 180 : 0, fade: reduceMotion) {
+                VStack(spacing: 6) {
+                    Image(systemName: kind.symbol)
+                        .font(.system(size: 20, weight: selected ? .semibold : .regular))
+                        .frame(height: 24)
+                    Text(kind.title)
+                        .font(.caption.weight(selected ? .semibold : .regular))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(selected ? Color.accentColor : .primary)
+                .padding(.horizontal, 4)
+            } back: {
+                DockMiniature(dock: dock, kind: kind, style: style)
             }
-            .foregroundStyle(selected ? Color.accentColor : .primary)
-            .frame(maxWidth: .infinity, minHeight: 66)
-            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 70)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hover.on ? 0.07 : 0.035))
+                    .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hovered ? 0.07 : 0.035))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -551,86 +581,127 @@ struct KindTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hover.on = inside } }
-        .help(kind.summary)
+        .onHover { hovered = $0 }
+        .help(kind.title)
+        .accessibilityLabel(kind.title)
     }
 }
 
-// MARK: - Vorschau des Docks oben in den Einstellungen
+/// Karte mit Vorder- und Rückseite, die um die senkrechte Achse umklappt (bei „Bewegung reduzieren“: überblenden)
+struct FlipCard<Front: View, Back: View>: View, Animatable {
+    var angle: Double
+    let fade: Bool
+    @ViewBuilder let front: Front
+    @ViewBuilder let back: Back
 
-/// Kleine Bühne mit dem Dock, wie es gerade eingestellt ist – Art, Stil, Größe und Inhalt ändern sie sofort
-struct DockPreview: View {
+    init(angle: Double, fade: Bool, @ViewBuilder _ front: () -> Front, @ViewBuilder back: () -> Back) {
+        self.angle = angle
+        self.fade = fade
+        self.front = front()
+        self.back = back()
+    }
+
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+
+    var body: some View {
+        if fade {
+            ZStack {
+                front.opacity(angle < 90 ? 1 : 0)
+                back.opacity(angle < 90 ? 0 : 1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeInOut(duration: 0.15), value: angle)
+        } else {
+            ZStack {
+                // Die Seiten wechseln genau auf halbem Weg – nie beide gleichzeitig sichtbar
+                front.opacity(angle < 90 ? 1 : 0)
+                back.opacity(angle < 90 ? 0 : 1)
+                    .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+            .animation(.spring(response: 0.38, dampingFraction: 0.78), value: angle)
+        }
+    }
+}
+
+/// Das eigene Dock ganz klein in einer bestimmten Art – für die Rückseite der Kacheln
+struct DockMiniature: View {
     let dock: DockConfig
+    let kind: DockKind
     let style: DockStyle
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Senkrechte Leiste (fest am Rand) – die Leiste an der Maus ist immer waagerecht
-    private var vertical: Bool { !dock.kind.isCircle && dock.kind != .popupBar && dock.orientation == .vertical }
-    private var items: [DockItem] { Array(dock.items.filter { !$0.isSeparator }.prefix(dock.kind.isCircle ? 8 : vertical ? 3 : 10)) }
-    /// Vorschau etwas kleiner als echt, damit auch große Docks auf die Bühne passen
-    private var icon: CGFloat { CGFloat(min(max(style.iconSize * 0.62, 18), 40)) }
-    private var gap: CGFloat { CGFloat(min(style.spacing, 14)) * 0.7 }
+    private let icon: CGFloat = 13
     private var knob: Color { Color(nsColor: NSColor(hex: dock.symbolHex) ?? .systemBlue) }
+    private var images: [NSImage] {
+        let real = dock.items.filter { !$0.isSeparator }.prefix(kind.isCircle ? 7 : 4).map { IconView.icon(for: $0) }
+        if !real.isEmpty { return Array(real) }
+        let blank = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage()
+        return Array(repeating: blank, count: kind.isCircle ? 6 : 4)
+    }
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color.accentColor.opacity(0.18), Color.purple.opacity(0.10), Color.clear],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            content
-                .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: dock.kind)
-                .animation(reduceMotion ? nil : .snappy, value: style)
+            switch kind {
+            case .bar, .popupBar:
+                bar(images)
+            case .foldBar:
+                HStack(spacing: 4) {
+                    KnobShape(color: knob, symbol: dock.knobSymbol, square: true).frame(width: icon + 2, height: icon + 2)
+                    bar(Array(images.prefix(3)))
+                }
+            case .foldCircle, .popupCircle:
+                circle
+            }
+            if kind.isPopup {
+                Image(systemName: "cursorarrow")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .shadow(color: .white.opacity(0.8), radius: 1)
+                    .offset(x: kind == .popupCircle ? 6 : 4, y: kind == .popupCircle ? 7 : 15)
+            }
         }
-        .frame(height: dock.kind.isCircle || vertical ? 150 : 96)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .topLeading) {
-            Label(dock.kind.title, systemImage: dock.kind.symbol)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(8)
-        }
-        .listRowInsets(EdgeInsets())
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var content: some View {
-        if items.isEmpty {
-            Text("Noch leer – zieh Apps aus dem Finder auf das Dock.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        } else if dock.kind.isCircle {
-            ZStack {
-                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                    let a = Double(i) / Double(items.count) * 2 * .pi - .pi / 2
-                    let r = icon * 1.45
-                    iconImage(item).offset(x: CGFloat(cos(a)) * r, y: CGFloat(sin(a)) * r)
-                }
-                Circle().fill(knob).frame(width: icon * 0.8, height: icon * 0.8)
-                    .shadow(color: knob.opacity(0.5), radius: 6)
-            }
-        } else {
-            let layout = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(spacing: gap))
-            layout { ForEach(items) { iconImage($0) } }
-                .padding(CGFloat(min(style.padding, 12)))
-                .background(plate)
+    private func bar(_ imgs: [NSImage]) -> some View {
+        HStack(spacing: 2.5) {
+            ForEach(Array(imgs.enumerated()), id: \.offset) { _, img in tile(img) }
         }
+        .padding(3)
+        .background(MiniPlate(style: style, corner: 5))
     }
 
-    private func iconImage(_ item: DockItem) -> some View {
-        Image(nsImage: IconView.icon(for: item))
-            .resizable()
-            .interpolation(.high)
-            .frame(width: icon, height: icon)
-            .transition(.scale.combined(with: .opacity))
+    private var circle: some View {
+        let imgs = images
+        return ZStack {
+            ForEach(Array(imgs.enumerated()), id: \.offset) { i, img in
+                let a = Double(i) / Double(imgs.count) * 2 * .pi - .pi / 2
+                tile(img).offset(x: CGFloat(cos(a)) * 21, y: CGFloat(sin(a)) * 21)
+            }
+            KnobShape(color: knob, symbol: dock.knobSymbol, square: false).frame(width: 15, height: 15)
+        }
+        .frame(width: 58, height: 58)
     }
 
-    @ViewBuilder private var plate: some View {
-        let shape = RoundedRectangle(cornerRadius: CGFloat(min(style.cornerRadius, 22)), style: .continuous)
+    private func tile(_ img: NSImage) -> some View {
+        Image(nsImage: img).resizable().interpolation(.high).frame(width: icon, height: icon)
+    }
+}
+
+/// Hintergrund der Mini-Leiste passend zum gewählten Stil
+struct MiniPlate: View {
+    let style: DockStyle
+    let corner: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         switch style.background {
         case .liquidGlass:
-            // Glas angedeutet: dünnes Material mit hellem Rand (sichtbar auf jedem Hintergrund)
-            shape.fill(.ultraThinMaterial)
-                .overlay(shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
-                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            shape.fill(.ultraThinMaterial).overlay(shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 0.75))
         case .frosted:
             shape.fill(.regularMaterial)
         case .dark:
@@ -640,6 +711,90 @@ struct DockPreview: View {
         case .none:
             Color.clear
         }
+    }
+}
+
+/// Der Knopf der Klapp- und Kreis-Docks in SwiftUI (gleiche Optik wie `DockHandleView`)
+struct KnobShape: View {
+    let color: Color
+    let symbol: String?
+    let square: Bool
+
+    private func blend(_ other: NSColor, _ f: CGFloat) -> Color {
+        let base = NSColor(color).usingColorSpace(.sRGB) ?? .systemBlue
+        return Color(nsColor: base.blended(withFraction: f, of: other) ?? base)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            let shape = square ? AnyShape(RoundedRectangle(cornerRadius: d * 0.26, style: .continuous)) : AnyShape(Circle())
+            ZStack {
+                shape.fill(LinearGradient(colors: [blend(.white, 0.3), color, blend(.black, 0.22)],
+                                          startPoint: .top, endPoint: .bottom))
+                shape.fill(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .center))
+                    .padding(d * 0.06)
+                shape.stroke(Color.black.opacity(0.18), lineWidth: max(0.5, d * 0.03)).padding(d * 0.015)
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: d * 0.42, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5)
+                }
+            }
+            .frame(width: d, height: d)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Wahl des Symbols im Knopf: Vorschau des Knopfs, ein Klick öffnet die Auswahl
+struct KnobSymbolPicker: View {
+    @Binding var symbol: String?
+    let hex: String
+    let square: Bool
+    @StateObject private var open = Flag()
+
+    private var color: Color { Color(nsColor: NSColor(hex: hex) ?? .systemBlue) }
+
+    var body: some View {
+        Button { open.on.toggle() } label: {
+            HStack(spacing: 6) {
+                KnobShape(color: color, symbol: symbol, square: square).frame(width: 22, height: 22)
+                Text(symbol == nil ? "Ohne Symbol" : "Symbol")
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.borderless)
+        .help("Symbol im Knopf wählen")
+        .popover(isPresented: $open.on, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 6), count: 8), spacing: 6) {
+                    cell(nil)
+                    ForEach(DockKnobSymbols.all, id: \.self) { cell($0) }
+                }
+                Text("Ohne Symbol bleibt der Knopf schlicht in seiner Farbe.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(12)
+        }
+    }
+
+    private func cell(_ name: String?) -> some View {
+        let selected = symbol == name
+        return Button {
+            symbol = name
+            open.on = false
+        } label: {
+            KnobShape(color: color, symbol: name, square: square)
+                .frame(width: 24, height: 24)
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 7).fill(selected ? Color.accentColor.opacity(0.22) : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+        .help(name == nil ? "Ohne Symbol" : name!)
     }
 }
 

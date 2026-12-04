@@ -770,44 +770,81 @@ final class SeparatorView: NSView, DockEntryView {
     }
 }
 
-// MARK: - Neutrales Symbol für eingeklappte Docks
+// MARK: - Knopf der Klapp- und Kreis-Docks
 
-/// Knopf mit Raster-Symbol in frei wählbarer Farbe: rund beim Klappkreis, eckig bei der Klappleiste
+/// Symbole, die man dem Knopf geben kann (alle aus macOS, nichts wird geladen)
+enum DockKnobSymbols {
+    static let all: [String] = [
+        "briefcase.fill", "hammer.fill", "wrench.and.screwdriver.fill", "chevron.left.forwardslash.chevron.right",
+        "terminal.fill", "sparkles", "brain.head.profile", "lightbulb.fill",
+        "paintbrush.pointed.fill", "pencil", "photo.fill", "film.fill",
+        "music.note", "gamecontroller.fill", "message.fill", "envelope.fill",
+        "phone.fill", "person.2.fill", "globe", "safari.fill",
+        "cart.fill", "creditcard.fill", "chart.bar.fill", "doc.text.fill",
+        "folder.fill", "tray.full.fill", "calendar", "checklist",
+        "book.fill", "graduationcap.fill", "house.fill", "heart.fill",
+        "star.fill", "bolt.fill", "flame.fill", "leaf.fill",
+        "gearshape.fill", "lock.fill", "cloud.fill", "airplane"
+    ].filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil }
+}
+
+/// Runder (Klappkreis, Kreis an der Maus) oder eckiger (Klappleiste) Knopf in frei wählbarer Farbe –
+/// schlicht als farbige Kuppe oder mit einem gewählten Symbol
 final class DockHandleView: NSView {
     var color: NSColor = .systemBlue { didSet { needsDisplay = true } }
+    var symbol: String? { didSet { needsDisplay = true } }
     var square = false { didSet { needsDisplay = true } }
     var hasBadge = false { didSet { needsDisplay = true } }
-    var count = 0 { didSet { needsDisplay = true } }
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
         let d = min(bounds.width, bounds.height)
-        let circle = NSRect(x: (bounds.width - d) / 2 + 1, y: (bounds.height - d) / 2 + 1, width: d - 2, height: d - 2)
+        let r = NSRect(x: (bounds.width - d) / 2 + 1, y: (bounds.height - d) / 2 + 1, width: d - 2, height: d - 2)
         let shape: (NSRect) -> NSBezierPath = { [square] r in
             square ? NSBezierPath(roundedRect: r, xRadius: r.width * 0.26, yRadius: r.width * 0.26) : NSBezierPath(ovalIn: r)
         }
-        let gradient = NSGradient(colors: [color.blended(withFraction: 0.25, of: .white) ?? color,
-                                           color.blended(withFraction: 0.2, of: .black) ?? color])
-        gradient?.draw(in: shape(circle), angle: -90)
-        NSColor.white.withAlphaComponent(0.35).setStroke()
-        let rim = shape(circle.insetBy(dx: 0.5, dy: 0.5))
-        rim.lineWidth = 1
+        let base = color.usingColorSpace(.sRGB) ?? color
+        // Kuppe: oben heller, unten satter (Ansicht ist gespiegelt → Winkel 90 läuft von oben nach unten)
+        NSGradient(colors: [base.blended(withFraction: 0.30, of: .white) ?? base,
+                            base,
+                            base.blended(withFraction: 0.22, of: .black) ?? base],
+                   atLocations: [0, 0.5, 1], colorSpace: .sRGB)?
+            .draw(in: shape(r), angle: 90)
+        // leichter Glanz oben
+        NSGraphicsContext.saveGraphicsState()
+        let shineRect = r.insetBy(dx: d * 0.06, dy: d * 0.06)
+        shape(shineRect).addClip()
+        NSGradient(colors: [NSColor.white.withAlphaComponent(0.35), NSColor.white.withAlphaComponent(0)],
+                   atLocations: [0, 0.5], colorSpace: .sRGB)?
+            .draw(in: shineRect, angle: 90)
+        NSGraphicsContext.restoreGraphicsState()
+        // feiner dunkler Rand
+        NSColor.black.withAlphaComponent(0.18).setStroke()
+        let rim = shape(r.insetBy(dx: 0.5, dy: 0.5))
+        rim.lineWidth = max(0.5, d * 0.03)
         rim.stroke()
 
-        if let symbol = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: nil) {
-            let cfg = NSImage.SymbolConfiguration(pointSize: d * 0.36, weight: .semibold)
+        if let name = symbol, let img = NSImage(systemSymbolName: name, accessibilityDescription: nil) {
+            let cfg = NSImage.SymbolConfiguration(pointSize: d * 0.40, weight: .semibold)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-            let img = symbol.withSymbolConfiguration(cfg) ?? symbol
-            let s = img.size
-            img.draw(in: NSRect(x: circle.midX - s.width / 2, y: circle.midY - s.height / 2, width: s.width, height: s.height),
-                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            let sym = img.withSymbolConfiguration(cfg) ?? img
+            let s = sym.size
+            let target = NSRect(x: r.midX - s.width / 2, y: r.midY - s.height / 2, width: s.width, height: s.height)
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
+            shadow.shadowOffset = NSSize(width: 0, height: -0.5)
+            shadow.shadowBlurRadius = 1
+            shadow.set()
+            sym.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            NSGraphicsContext.restoreGraphicsState()
         }
         if hasBadge {
             let b = max(7, d * 0.26)
             NSColor.systemRed.setFill()
-            let dot = NSBezierPath(ovalIn: NSRect(x: circle.maxX - b, y: circle.minY, width: b, height: b))
+            let dot = NSBezierPath(ovalIn: NSRect(x: r.maxX - b, y: r.minY, width: b, height: b))
             dot.fill()
             NSColor.white.setStroke()
             dot.lineWidth = 1.2

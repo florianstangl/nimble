@@ -36,15 +36,15 @@ enum GuideContent {
                 ("Module", "Docks, Zwischenablage (mit Ablage für Dateien und Bildschirmfotos), Systemwerte und Bildschirmaufnahme. Ein- und ausschalten unter Einstellungen → Allgemein."),
                 ("Menüleiste", "Klick auf das Nimble-Symbol zeigt alle Docks, die Zwischenablage, die Ablage, „Bildschirmfoto aufnehmen“ und die Einstellungen – mit den Tastenkürzeln rechts daneben."),
                 ("Einrichtung", "Beim ersten Start führt Nimble durch Module, wichtige Einstellungen und Berechtigungen. Erneut aufrufen: Einstellungen → Allgemein → „Einrichtung erneut durchgehen …“. Einstellungen aus Dost übernimmt Nimble beim ersten Start automatisch."),
-                ("Rechtsklick", "Fast überall gibt es ein Rechtsklick-Menü mit den passenden Aktionen: auf Docks, auf Symbole, auf Einträge der Zwischenablage und auf Dateien in der Ablage. Dort steht auch „Anleitung …“."),
+                ("Rechtsklick", "Fast überall gibt es ein Rechtsklick-Menü mit den passenden Aktionen: auf Docks (überall dasselbe Menü, auf einem Symbol oben ergänzt um Einträge für genau diese App), auf Symbole, auf Einträge der Zwischenablage und auf Dateien in der Ablage. Dort steht auch „Anleitung …“."),
             ]),
         GuideSection(
             id: "docks", title: "Docks", symbol: "dock.rectangle",
             intro: "Zusätzliche Docks für die Apps, Ordner, Dateien und Links, die du für eine Aufgabe brauchst.",
             points: [
                 ("Neues Dock", "Menüleiste → „Neues Dock …“ oder Einstellungen → Docks → ＋. „macOS-Dock aufteilen“ (Einrichtung oder Einstellungen → Allgemein) verteilt die Apps aus dem normalen Dock auf Leisten nach Themen am Bildschirmrand. Ob ein Dock lieber als Knopf, Kreis oder an der Maus erscheint, stellst du danach pro Dock ein."),
-                ("Dock-Arten", "Leiste (immer offen), Klappleiste und Klappkreis (eingeklappt als Knopf oder Stapel, öffnen beim Drüberfahren), Leiste oder Kreis an der Maus (erscheinen per Kürzel direkt am Mauszeiger)."),
-                ("Inhalt", "Apps, Ordner und Dateien aus dem Finder auf das Dock ziehen. Links aus der Adresszeile des Browsers ebenso – oder Rechtsklick → „Link hinzufügen …“, mit frei wählbarem Symbol."),
+                ("Dock-Arten", "Leiste (immer offen), Klappleiste und Klappkreis (eingeklappt als Knopf oder Stapel, öffnen beim Drüberfahren), Leiste oder Kreis an der Maus (erscheinen per Kürzel direkt am Mauszeiger). In den Einstellungen klappt jede Art-Kachel unter der Maus um und zeigt dein Dock in dieser Art. Dem Knopf gibst du eine Farbe und auf Wunsch ein Symbol."),
+                ("Inhalt", "Apps, Ordner und Dateien aus dem Finder auf das Dock ziehen. Links aus der Adresszeile des Browsers ebenso – oder Rechtsklick → Hinzufügen → „Link …“, mit frei wählbarem Symbol."),
                 ("Sortieren", "Rechtsklick → „Symbole anordnen“: Die Symbole wackeln leicht, jetzt lassen sie sich ziehen, auch in ein anderes Dock. Aus allen Docks herausgezogen und losgelassen, verschwindet ein Symbol. Fertig mit Rechtsklick → „Fertig – Docks sperren“ – oder du lässt die Docks eine Weile in Ruhe, dann sperrt Nimble sie von selbst wieder."),
                 ("Ordner", "Klick auf ein Ordnersymbol zeigt den Inhalt als Menü. Zieht man Dateien direkt auf ein Ordnersymbol, landen sie in diesem Ordner: auf demselben Laufwerk verschoben, sonst kopiert, mit ⌥ immer kopiert."),
                 ("Verschieben", "Ein gesperrtes Dock einfach an einem Symbol ziehen – das ganze Dock wandert mit. Beim Anordnen mit gedrückter ⌘-Taste. Ist das macOS-Dock dauerhaft eingeblendet, hält Nimble dessen Bereich frei."),

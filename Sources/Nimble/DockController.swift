@@ -273,13 +273,13 @@ final class DockController: NSObject {
     private func makeEntry(_ item: DockItem, dock: DockConfig, style: DockStyle, size: CGFloat, horizontal: Bool) -> NSView {
         if item.isSeparator {
             let sep = SeparatorView(item: item, horizontalDock: horizontal, length: size)
-            sep.menu = itemMenu(dockID: dock.id, item: item)
+            sep.menu = dockMenu(dockID: dock.id, item: item)
             return sep
         }
         let icon = IconView(item: item, dockID: dock.id, size: size, zoom: CGFloat(style.iconZoom))
         icon.onClick = { [weak self] view in self?.iconClicked(view) }
         icon.onDraggedOut = { [weak self] view in self?.removeDraggedOut(view) }
-        icon.menu = itemMenu(dockID: dock.id, item: item)
+        icon.menu = dockMenu(dockID: dock.id, item: item)
         return icon
     }
 
@@ -444,6 +444,7 @@ final class DockController: NSObject {
         let entries = dock.items.map { makeEntry($0, dock: dock, style: style, size: size, horizontal: horizontal) }
         let fan = FanView(entries: entries, iconSize: size, spacing: CGFloat(style.spacing), padding: CGFloat(style.padding))
         fan.handle.color = NSColor(hex: dock.symbolHex) ?? .systemBlue
+        fan.handle.symbol = dock.knobSymbol
         fan.handle.square = dock.expand == .line
         fan.radiusOverride = CGFloat(dock.radius)
         fan.anchorEnd = effectiveAnchorEnd(dock: dock, panel: panel, fan: fan)
@@ -1067,106 +1068,84 @@ final class DockController: NSObject {
 
     // MARK: Kontextmenüs
 
-    private func itemMenu(dockID: UUID, item: DockItem) -> NSMenu {
+    /// Ein Menü für das ganze Dock – egal ob auf ein Symbol, einen Trennstrich, die Fläche oder den Knopf geklickt wird.
+    /// Mit `item` kommen oben die Einträge für genau dieses Symbol dazu; der Rest ist immer gleich.
+    private func dockMenu(dockID: UUID, item: DockItem? = nil) -> NSMenu {
         let menu = NSMenu()
-        let ref = ItemRef(dockID: dockID, itemID: item.id)
-        // Apps: oben Öffnen bzw. Ausblenden/Beenden – beim Öffnen des Menüs passend zum Zustand eingesetzt
-        if item.isApp { AppMenuSection.attach(to: menu, appURL: item.url) }
-
-        func add(_ title: String, _ action: Selector) {
-            let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            mi.target = self
-            mi.representedObject = ref
-            menu.addItem(mi)
-        }
-
         let locked = store.config.docksLocked
-        let others = store.config.docks.filter { $0.id != dockID }
-        if !locked && !others.isEmpty {
-            let sub = NSMenu()
-            for other in others {
-                let mi = NSMenuItem(title: other.name, action: #selector(moveItemToDock(_:)), keyEquivalent: "")
-                mi.target = self
-                mi.representedObject = ItemRef(dockID: dockID, itemID: item.id, targetDockID: other.id)
-                sub.addItem(mi)
-            }
-            let parent = NSMenuItem(title: "In anderes Dock verschieben", action: nil, keyEquivalent: "")
-            parent.submenu = sub
-            menu.addItem(parent)
-        }
-        let isCircle = store.index(of: dockID).map { store.config.docks[$0].kind.isCircle } ?? false
-        if !locked && !isCircle {
-            menu.addItem(.separator())
-            add("Trennstrich dahinter einfügen", #selector(insertSeparatorAfter(_:)))
-        }
-        if item.isLink {
-            add("Link bearbeiten …", #selector(editLink(_:)))
-        } else if !item.isSeparator {
-            add("Im Finder zeigen", #selector(revealItem(_:)))
-        }
-        if !locked {
-            menu.addItem(.separator())
-            add(item.isSeparator ? "Trennstrich entfernen" : "Aus Dock entfernen", #selector(removeItem(_:)))
-        }
-        menu.addItem(.separator())
-        if let level = levelItem(dockID: dockID) { menu.addItem(level) }
-        menu.addItem(lockItem())
-        let settings = NSMenuItem(title: "Dock-Einstellungen …", action: #selector(showSettingsForItem(_:)), keyEquivalent: "")
-        settings.target = self
-        settings.representedObject = ref
-        menu.addItem(settings)
-        menu.addItem(Guide.menuItem("docks"))
-        return menu
-    }
+        let dock = store.index(of: dockID).map { store.config.docks[$0] }
+        let ref = item.map { ItemRef(dockID: dockID, itemID: $0.id) }
 
-    private func dockMenu(dockID: UUID) -> NSMenu {
-        let menu = NSMenu()
-        func add(_ title: String, _ action: Selector, state: Bool? = nil) {
+        func entry(_ title: String, _ action: Selector, _ object: Any?, in target: NSMenu? = nil) {
             let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")
             mi.target = self
-            mi.representedObject = dockID
-            if let state { mi.state = state ? .on : .off }
-            menu.addItem(mi)
+            mi.representedObject = object
+            (target ?? menu).addItem(mi)
         }
-        let dock = store.index(of: dockID).map { store.config.docks[$0] }
 
-        // Hinzufügen geht auch gesperrt – die Sperre schützt nur vor Verrutschen und Entfernen
-        add("App hinzufügen …", #selector(addViaPanel(_:)))
+        // 1. Das angeklickte Symbol (Apps: oben Öffnen bzw. Ausblenden/Beenden, beim Öffnen passend eingesetzt)
+        if let item, let ref {
+            if item.isApp { AppMenuSection.attach(to: menu, appURL: item.url) }
+            if item.isLink {
+                entry("Link bearbeiten …", #selector(editLink(_:)), ref)
+            } else if !item.isSeparator {
+                entry("Im Finder zeigen", #selector(revealItem(_:)), ref)
+            }
+            if !locked {
+                let others = store.config.docks.filter { $0.id != dockID }
+                if !others.isEmpty && !item.isSeparator {
+                    let sub = NSMenu()
+                    for other in others {
+                        entry(other.name, #selector(moveItemToDock(_:)),
+                              ItemRef(dockID: dockID, itemID: item.id, targetDockID: other.id), in: sub)
+                    }
+                    let parent = NSMenuItem(title: "In anderes Dock verschieben", action: nil, keyEquivalent: "")
+                    parent.submenu = sub
+                    menu.addItem(parent)
+                }
+                entry(item.isSeparator ? "Trennstrich entfernen" : "Aus Dock entfernen", #selector(removeItem(_:)), ref)
+            }
+            // Gesperrter Trennstrich hat keine eigenen Einträge – dann kein Strich ganz oben
+            if !menu.items.isEmpty || item.isApp { menu.addItem(.separator()) }
+        }
 
-        let folderSub = NSMenu()
+        // 2. Hinzufügen (geht auch gesperrt – die Sperre schützt nur vor Verrutschen und Entfernen)
+        let add = NSMenu()
+        entry("App …", #selector(addViaPanel(_:)), dockID, in: add)
+        entry("Link …", #selector(addLink(_:)), dockID, in: add)
+        add.addItem(.separator())
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
-        let quickFolders: [(String, URL?)] = [
+        let folders: [(String, URL?)] = [
             ("Dokumente", fm.urls(for: .documentDirectory, in: .userDomainMask).first),
             ("Downloads", fm.urls(for: .downloadsDirectory, in: .userDomainMask).first),
             ("Schreibtisch", fm.urls(for: .desktopDirectory, in: .userDomainMask).first),
-            ("Benutzerordner", home)
+            ("Benutzerordner", fm.homeDirectoryForCurrentUser)
         ]
-        for (title, url) in quickFolders {
+        for (title, url) in folders {
             guard let url else { continue }
-            let mi = NSMenuItem(title: title, action: #selector(addQuickFolder(_:)), keyEquivalent: "")
-            mi.target = self
-            mi.representedObject = [dockID.uuidString, url.path]
-            folderSub.addItem(mi)
+            entry("Ordner „\(title)“", #selector(addQuickFolder(_:)), [dockID.uuidString, url.path], in: add)
         }
-        folderSub.addItem(.separator())
-        let other = NSMenuItem(title: "Anderer Ordner …", action: #selector(addFolderViaPanel(_:)), keyEquivalent: "")
-        other.target = self
-        other.representedObject = dockID
-        folderSub.addItem(other)
-        let folderParent = NSMenuItem(title: "Ordner hinzufügen", action: nil, keyEquivalent: "")
-        folderParent.submenu = folderSub
-        menu.addItem(folderParent)
+        entry("Anderer Ordner …", #selector(addFolderViaPanel(_:)), dockID, in: add)
+        if dock?.kind.isCircle != true {
+            add.addItem(.separator())
+            // Auf einem Symbol: direkt dahinter, sonst ans Ende
+            if let ref, !locked {
+                entry("Trennstrich", #selector(insertSeparatorAfter(_:)), ref, in: add)
+            } else {
+                entry("Trennstrich", #selector(appendSeparator(_:)), dockID, in: add)
+            }
+        }
+        let addParent = NSMenuItem(title: "Hinzufügen", action: nil, keyEquivalent: "")
+        addParent.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        addParent.submenu = add
+        menu.addItem(addParent)
+        menu.addItem(.separator())
 
-        add("Link hinzufügen …", #selector(addLink(_:)))
-        if dock?.kind.isCircle != true { add("Trennstrich hinzufügen", #selector(appendSeparator(_:))) }
-        menu.addItem(.separator())
-        menu.addItem(lockItem())
-        if let dock, !dock.kind.isCircle { add("Ausrichtung wechseln", #selector(toggleOrientation(_:))) }
-        menu.addItem(.separator())
+        // 3. Das Dock
         if let level = levelItem(dockID: dockID) { menu.addItem(level) }
-        add("Dock ausblenden", #selector(hideDock(_:)))
-        add("Einstellungen …", #selector(showSettings(_:)))
+        menu.addItem(lockItem())
+        entry("Dock ausblenden", #selector(hideDock(_:)), dockID)
+        entry("Dock-Einstellungen …", #selector(showSettings(_:)), dockID)
         menu.addItem(Guide.menuItem("docks"))
         return menu
     }
@@ -1229,11 +1208,6 @@ final class DockController: NSObject {
     @objc private func appendSeparator(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
         addSeparator(to: id)
-    }
-
-    @objc private func toggleOrientation(_ sender: NSMenuItem) {
-        guard let i = dockIndex(sender) else { return }
-        store.config.docks[i].orientation = store.config.docks[i].orientation == .horizontal ? .vertical : .horizontal
     }
 
     /// „Dock in den Hintergrund“ bzw. „… in den Vordergrund“ – je nachdem, wo das Dock gerade liegt.
@@ -1399,11 +1373,6 @@ final class DockController: NSObject {
         SettingsSelection.shared.id = id
         openSettings?()
         LinkEditing.shared.begin(dockID: id)
-    }
-
-    @objc private func showSettingsForItem(_ sender: NSMenuItem) {
-        if let ref = sender.representedObject as? ItemRef { SettingsSelection.shared.id = ref.dockID }
-        openSettings?()
     }
 
     @objc private func showSettings(_ sender: NSMenuItem) {
