@@ -63,6 +63,9 @@ enum GuideContent {
             points: [
                 ("Öffnen", "Mit dem Kürzel (Standard ⌃⌥V) oder indem du Strg zweimal schnell tippst. Die Taste ist wählbar (Einstellungen → Zwischenablage): Strg, ⌥, ⇧ oder ein Buchstabe wie X – getippte Buchstaben verschwinden im Textfeld wieder. Ein Klick in eine andere App schließt das Fenster wieder."),
                 ("Suchen und einfügen", "Einfach lostippen sucht. ↑↓ wählt, ← → wechselt die Spalte, ↩ fügt ein, ⌘1 … ⌘0 fügt einen Platz der Pinnwand ein, esc schließt."),
+                ("Im Suchfeld", "Wie in jedem Textfeld: ⌘V fügt einen Suchtext ein, ⌘C, ⌘X, ⌘A und ⌘Z gehen auch. ⌘⇧← markiert den Suchtext bis zum Anfang, ⌫ löscht ihn danach."),
+                ("Datum", "Im Verlauf steht über jedem Tag eine Überschrift („Heute“, „Gestern“, „Sonntag, 29. November“), an jedem Eintrag die Uhrzeit. Auf der Pinnwand stehen Datum und Uhrzeit."),
+                ("Verlauf leeren", "Der Papierkorb unten rechts leert nach einer Rückfrage die Texte oder die Bilder & Videos im Verlauf. Die Pinnwand bleibt, Videodateien bleiben auf dem Mac."),
                 ("Text umwandeln", "Rechtsklick auf einen Text → „Text umwandeln“: Zeilenumbrüche entfernen, Leerzeichen bereinigen, GROSS/klein, Satzanfang groß, Tracking aus Links entfernen. Das Ergebnis steht danach oben und ist kopiert."),
                 ("Bilder", "Leertaste zeigt eine große Vorschau. Rechtsklick → Bearbeiten, „Text erkennen und kopieren“ (offline) oder „In die Ablage legen“."),
                 ("Videos", "Gesicherte Aufnahmen und exportierte Videos erscheinen bei den Bildern. Einfügen legt die Videodatei ein (z. B. in Mail oder einen Chat), herausziehen geht auch. Rechtsklick → Abspielen, Im Finder zeigen, Bearbeiten. Entfernen nimmt nur den Eintrag weg, das Video bleibt."),

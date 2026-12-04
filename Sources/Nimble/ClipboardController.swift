@@ -6,7 +6,7 @@ import Combine
 @MainActor
 final class ClipboardController: NSObject, NSSearchFieldDelegate {
     private let dockStore: DockStore
-    let store = ClipboardStore.shared
+    let store: ClipboardStore
     private lazy var model = ClipPanelModel(store: store)
 
     private var enabled = false
@@ -52,8 +52,15 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
 
     private var cfg: ClipboardConfig { dockStore.config.clipboard }
 
-    init(dockStore: DockStore) {
+    /// Nur für Prüfprogramme: öffnet das Fenster, ohne `sync()` – also ohne die echte
+    /// Zwischenablage abzuhören, ohne Kürzel und ohne Tastatur-Beobachtung in anderen Apps.
+    private let testMode: Bool
+
+    /// `store` und `testMode` nur für Prüfprogramme ändern (Testordner statt der echten Zwischenablage)
+    init(dockStore: DockStore, store: ClipboardStore? = nil, testMode: Bool = false) {
         self.dockStore = dockStore
+        self.store = store ?? .shared
+        self.testMode = testMode
         super.init()
         // Gesicherte Aufnahmen und exportierte Videos landen im Verlauf bei den Bildern
         NotificationCenter.default.addObserver(forName: .nimbleVideoSaved, object: nil, queue: .main) { [weak self] note in
@@ -349,7 +356,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     }
 
     func open() {
-        guard enabled else { return }
+        guard enabled || testMode else { return }
         store.loadIfNeeded()
         let front = NSWorkspace.shared.frontmostApplication
         if front?.bundleIdentifier != Bundle.main.bundleIdentifier { previousApp = front }
@@ -428,6 +435,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         model.onRecognizeText = { [weak self] item in self?.recognizeText(in: item) }
         model.onEditImage = { [weak self] item in self?.editImage(item) }
         model.onToShelf = { [weak self] item in self?.putInShelf(item) }
+        model.onClearHistory = { [weak self] pictures in self?.confirmClear(pictures: pictures) }
         model.onOpenSettings = { [weak self] in
             self?.close(paste: nil, restoreFocus: false)
             self?.openSettings?()
@@ -517,6 +525,38 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         guard result == .OK, let url = open.url, let bid = Bundle(url: url)?.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         model.addJump(bundleID: bid, name: name)
+    }
+
+    /// „Texte leeren …“ / „Bilder & Videos leeren …“ unten im Fenster – erst nach Rückfrage
+    private func confirmClear(pictures: Bool) {
+        guard let panel else { return }
+        let count = store.history.filter { $0.hasPicture == pictures }.count
+        guard count > 0 else { NSSound.beep(); return }
+        let alert = NSAlert()
+        alert.messageText = pictures ? "Bilder und Videos aus dem Verlauf löschen?" : "Texte aus dem Verlauf löschen?"
+        let what = count == 1 ? "1 Eintrag verschwindet" : "\(count) Einträge verschwinden"
+        alert.informativeText = (pictures
+            ? "\(what) aus der Spalte „Bilder“. Videodateien bleiben auf dem Mac."
+            : "\(what) aus der Spalte „Texte“.")
+            + " Die Pinnwand bleibt, wie sie ist."
+        alert.addButton(withTitle: "Löschen")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.buttons.first?.hasDestructiveAction = true
+        let level = panel.level
+        panel.level = .normal
+        NSApp.activate(ignoringOtherApps: true)
+        suppressAutoClose = true
+        let result = alert.runModal()
+        suppressAutoClose = false
+        panel.level = level
+        panel.makeKeyAndOrderFront(nil)
+        guard result == .alertFirstButtonReturn else { return }
+        if let id = model.editingID, store.item(id: id)?.hasPicture == pictures, !store.isPinned(id) {
+            model.closeEditor()
+        }
+        store.clearHistory(pictures: pictures)
+        model.rebuild()
+        model.flash(pictures ? "Bilder und Videos gelöscht" : "Texte gelöscht")
     }
 
     // MARK: Kachel „Kürzel“ am Bildschirmrand
@@ -630,6 +670,12 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         return (tv.delegate as AnyObject?) !== searchField
     }
 
+    /// Steht der Cursor im Suchfeld?
+    private var inSearch: Bool {
+        guard let tv = panel?.firstResponder as? NSTextView else { return false }
+        return (tv.delegate as AnyObject?) === searchField
+    }
+
     func controlTextDidChange(_ obj: Notification) {
         model.query = searchField?.stringValue ?? ""
     }
@@ -657,6 +703,13 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         }
     }
 
+    /// Bearbeiten-Befehl ab dem Feld mit dem Cursor durch die Responder-Kette schicken
+    /// (bis zum Fenster, das ⌘Z/⇧⌘Z kennt) – unabhängig davon, welches Fenster gerade aktiv ist
+    private func performEdit(_ action: Selector) {
+        if let responder = panel?.firstResponder, responder.tryToPerform(action, with: nil) { return }
+        NSApp.sendAction(action, to: nil, from: nil)
+    }
+
     private static let digitCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29]   // 1 … 9, 0
     private static let keypadCodes: [UInt16] = [83, 84, 85, 86, 87, 88, 89, 91, 92, 82]  // Ziffernblock 1 … 9, 0
 
@@ -677,12 +730,24 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         // Nimble hat kein Bearbeiten-Menü, darum ⌘V, ⌘C, ⌘X, ⌘A, ⌘Z hier selbst weiterreichen.
         if editingText {
             if cmd, let action = Self.editAction(for: event.keyCode, shift: flags.contains(.shift)) {
-                NSApp.sendAction(action, to: nil, from: nil)
+                performEdit(action)
                 return true
             }
             guard event.keyCode == 53 else { return false }
             if model.renamingPage { model.endRenaming() } else { model.closeEditor() }
             return true
+        }
+        // Im Suchfeld: ⌘V, ⌘C, ⌘X, ⌘A, ⌘Z wie in jedem Textfeld. ⌘⇧← / ⌘⇧→ markieren bis zum
+        // Anfang/Ende (danach löscht ⌫), ⌘← / ⌘→ springen dorthin, sobald etwas im Feld steht.
+        if cmd, inSearch {
+            if let action = Self.editAction(for: event.keyCode, shift: flags.contains(.shift)) {
+                performEdit(action)
+                return true
+            }
+            if event.keyCode == 123 || event.keyCode == 124,
+               flags.contains(.shift) || !(searchField?.stringValue.isEmpty ?? true) {
+                return false
+            }
         }
         // Bildvorschau: Leertaste öffnet/schließt (in der Spalte Bilder), esc schließt
         if model.previewID != nil, event.keyCode == 53 || event.keyCode == 49 {

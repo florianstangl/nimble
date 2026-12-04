@@ -84,6 +84,8 @@ final class ClipPanelModel: ObservableObject {
     var onEditImage: ((ClipItem) -> Void)?
     var onToShelf: ((ClipItem) -> Void)?
     var onOpenSettings: (() -> Void)?
+    /// Verlauf leeren nach Rückfrage: `true` = Bilder & Videos, `false` = Texte
+    var onClearHistory: ((Bool) -> Void)?
     /// Kurze Rückmeldung unten im Fenster („Text kopiert“ …)
     @Published var notice: String?
     private var noticeTask: Task<Void, Never>?
@@ -695,6 +697,10 @@ struct ClipListView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            // Im Verlauf: kräftige Überschrift, wenn ein neuer Tag beginnt
+                            if c != .pinned, index == 0 || !Calendar.current.isDate(rows[index - 1].item.date, inSameDayAs: row.item.date) {
+                                DayHeader(date: row.item.date, first: index == 0)
+                            }
                             rowView(row, index: index, column: c, selected: focused && index == sel,
                                     marked: !focused && index == sel)
                         }
@@ -809,6 +815,19 @@ struct ClipListView: View {
             }
             Spacer()
             Text("esc").foregroundStyle(.tertiary)
+            // Dezent: nur ein Papierkorb-Symbol, die Rückfrage kommt danach
+            Menu {
+                Button("Texte leeren …") { clear(pictures: false) }
+                    .disabled(!store.history.contains { !$0.hasPicture })
+                Button("Bilder & Videos leeren …") { clear(pictures: true) }
+                    .disabled(!store.history.contains { $0.hasPicture })
+            } label: {
+                Image(systemName: "trash")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Verlauf leeren (Pinnwand bleibt)")
             Button { model.onOpenSettings?() } label: {
                 Image(systemName: "gearshape")
             }
@@ -821,6 +840,48 @@ struct ClipListView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+    }
+
+    /// Rückfrage erst, wenn das Menü zu ist (sonst läuft der Dialog mitten im Menü-Ablauf)
+    private func clear(pictures: Bool) {
+        DispatchQueue.main.async { model.onClearHistory?(pictures) }
+    }
+}
+
+/// Überschrift über den Einträgen eines Tages im Verlauf („Heute“, „Gestern“, „Montag, 1. Dezember“)
+struct DayHeader: View {
+    let date: Date
+    let first: Bool
+
+    private static let weekdayDate: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "EEEE, d. MMMM"
+        return f
+    }()
+    private static let weekdayDateYear: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "EEEE, d. MMMM yyyy"
+        return f
+    }()
+
+    static func title(for date: Date, now: Date = Date()) -> String {
+        let cal = Calendar.current
+        if cal.isDate(date, inSameDayAs: now) { return "Heute" }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: y) { return "Gestern" }
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: now)
+        return (sameYear ? weekdayDate : weekdayDateYear).string(from: date)
+    }
+
+    var body: some View {
+        Text(Self.title(for: date))
+            .clipFont(12, weight: .bold)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 6)
+            .padding(.top, first ? 2 : 12)
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -918,10 +979,18 @@ struct ClipRowView: View {
     let store: ClipboardStore
     @Environment(\.clipFontScale) var scale
 
-    private static let relative: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
+    /// Im Verlauf steht der Tag in der Überschrift, an der Zeile nur die Uhrzeit
+    private static let time: DateFormatter = {
+        let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")
-        f.unitsStyle = .short
+        f.dateFormat = "HH:mm 'Uhr'"
+        return f
+    }()
+    /// Auf der Pinnwand gibt es keine Tages-Überschriften: Datum und Uhrzeit
+    private static let dateTime: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "d.M.yyyy, HH:mm 'Uhr'"
         return f
     }()
 
@@ -933,7 +1002,7 @@ struct ClipRowView: View {
         }
         if row.item.hasPicture, let size = row.item.imageSize { parts.append(size) }
         if let app = row.item.sourceApp { parts.append(app) }
-        parts.append(Self.relative.localizedString(for: row.item.date, relativeTo: Date()))
+        parts.append((column == .pinned ? Self.dateTime : Self.time).string(from: row.item.date))
         return parts.joined(separator: " · ")
     }
 

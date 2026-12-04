@@ -353,6 +353,15 @@ final class ClipboardStore: ObservableObject {
         old.forEach(deleteImageIfUnused)
     }
 
+    /// Nur Texte (`pictures: false`) oder nur Bilder & Videos (`pictures: true`) aus dem Verlauf löschen.
+    /// Pins bleiben; Videodateien selbst bleiben liegen, nur ihr Vorschaubild geht.
+    func clearHistory(pictures: Bool) {
+        let old = history.filter { $0.hasPicture == pictures }
+        guard !old.isEmpty else { return }
+        history.removeAll { $0.hasPicture == pictures }
+        old.forEach(deleteImageIfUnused)
+    }
+
     /// Neuer, leerer Textbaustein am Ende von `page` (oder der nächsten Seite mit Platz)
     func addSnippet(page: Int) -> UUID? {
         guard let p = pageWithSpace(preferring: page) else { return nil }

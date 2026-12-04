@@ -2,8 +2,11 @@
   {
     "version": "1.15",
     "date": "2026-12",
-    "summary": "Video-Editor: nichts ragt mehr unter die Export-Leiste, Ton stumm nur noch über das Lautsprecher-Symbol.",
+    "summary": "Zwischenablage mit Datum und Tages-Überschriften, Verlauf leeren per Papierkorb und Textbefehle in der Suche. Video-Editor: nichts ragt mehr unter die Export-Leiste.",
     "items": [
+      { "type": "neu", "text": "Zwischenablage: Unten rechts leert der Papierkorb nach Rückfrage die Texte oder die Bilder & Videos im Verlauf – die Pinnwand bleibt, Videodateien bleiben auf dem Mac." },
+      { "type": "besser", "text": "Zwischenablage: Im Verlauf steht über jedem Tag eine Überschrift („Heute“, „Gestern“, „Sonntag, 29. November“) und an jedem Eintrag die genaue Uhrzeit statt „vor 1 Tag“. Auf der Pinnwand stehen Datum und Uhrzeit." },
+      { "type": "besser", "text": "Zwischenablage: In der Suche gehen jetzt ⌘V, ⌘C, ⌘X, ⌘A und ⌘Z. ⌘⇧← markiert den Suchtext, ⌫ löscht ihn." },
       { "type": "behoben", "text": "Video-Editor: Bei schmalem Fenster rutschten Video und Zeitleiste unter die Export-Leiste und deren Inhalt über den Fensterrand. Das Fenster bleibt jetzt mindestens so breit, dass alles nebeneinander passt." },
       { "type": "besser", "text": "Video-Editor: Der Knopf „Ton entfernen“ ist weg. Eine Tonspur schaltest du mit dem Lautsprecher-Symbol links an der Spur stumm; eine einzelne Stelle weiterhin mit ⌫ oder per Rechtsklick." }
     ]
