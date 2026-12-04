@@ -445,6 +445,7 @@ final class DockController: NSObject {
         let fan = FanView(entries: entries, iconSize: size, spacing: CGFloat(style.spacing), padding: CGFloat(style.padding))
         fan.handle.color = NSColor(hex: dock.symbolHex) ?? .systemBlue
         fan.handle.symbol = dock.knobSymbol
+        fan.knobScale = CGFloat(dock.knobScale)
         fan.handle.square = dock.expand == .line
         fan.radiusOverride = CGFloat(dock.radius)
         fan.anchorEnd = effectiveAnchorEnd(dock: dock, panel: panel, fan: fan)

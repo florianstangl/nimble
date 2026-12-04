@@ -349,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func watchEditedDock(_ window: NSWindow) {
         let sel = SettingsSelection.shared
         // @Published meldet vor der Änderung – darum einen Durchlauf später lesen
-        sel.$id.combineLatest(sel.$tab)
+        sel.$id.combineLatest(sel.tabState.$tab)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateEditedDock() }
             .store(in: &editingWatch)

@@ -53,6 +53,8 @@ final class FanView: NSView {
     var radiusOverride: CGFloat = 0
     /// nil = voller Kreis, sonst nur dieser Bogen (am Bildschirmrand)
     var arc: FanArc?
+    /// Größe des Knopfs (eingeklappt und in der Kreismitte), 1 = Standard
+    var knobScale: CGFloat = 1
 
     private var settled: FanLayout?
     private var settledOffset = NSPoint.zero
@@ -413,11 +415,16 @@ final class FanView: NSView {
                 return max(radiusOverride, CGFloat(count - 1) * iconSize * 0.75 / span)
             }
             // automatisch: lieber größer als enger – die Symbole behalten ihren Abstand
-            return max(iconSize * 0.95, CGFloat(count - 1) * gap / span)
+            return max(iconSize * 0.95, knobRoom, CGFloat(count - 1) * gap / span)
         }
         if radiusOverride > 0 { return radiusOverride }
-        return max(iconSize * 0.95, CGFloat(max(count, 1)) * gap / (2 * .pi))
+        return max(iconSize * 0.95, knobRoom, CGFloat(max(count, 1)) * gap / (2 * .pi))
     }
+
+    /// Knopf in der Mitte des offenen Kreises
+    private var radialKnob: CGFloat { max(16, max(22, iconSize * 0.5) * knobScale) }
+    /// automatische Kreisgröße: so weit, dass ein großer Knopf nicht an die Symbole stößt
+    private var knobRoom: CGFloat { (radialKnob + iconSize) / 2 + 4 }
 
     private func entrySize(_ view: NSView, horizontal: Bool) -> NSSize {
         if view is SeparatorView {
@@ -506,7 +513,7 @@ final class FanView: NSView {
                              handleAlpha: 0)
 
         case .single:
-            let h = max(26, iconSize * 0.72)
+            let h = max(18, max(26, iconSize * 0.72) * knobScale)
             let titleExtra: CGFloat = title != nil ? titleHeight : 0
             let size = NSSize(width: max(h + padding * 2, title != nil ? 70 : 0), height: h + padding * 2 + titleExtra)
             let center = NSPoint(x: size.width / 2, y: padding + h / 2)
@@ -531,7 +538,8 @@ final class FanView: NSView {
                 let r = arc.reversed ? icons.count - 1 - rank : rank
                 return arc.span * CGFloat(r) / CGFloat(icons.count - 1)
             }
-            let h = max(22, iconSize * 0.5)
+            // Knopf in der Mitte: nie so groß, dass er an die Symbole im Kreis stößt (eigene Kreisgröße)
+            let h = min(radialKnob, max(16, radius * 2 - iconSize - 8))
             // erst um den Mittelpunkt (0,0) rechnen, dann so verschieben, dass alles im Fenster liegt
             let iconRects = offsets.map { o -> NSRect in
                 let a = start + o

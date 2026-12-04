@@ -10,54 +10,66 @@ final class SettingsSelection: ObservableObject {
     /// Eintrag „Alle Docks“ oben in der Liste
     static let allDocks = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     @Published var id: UUID?
-    @Published var tab: Tab = .general
+    /// Gewählter Reiter – in einem eigenen Objekt, damit ein Reiterwechsel nur die Reiterleiste neu zeichnet
+    /// und nicht jede Seite, die `SettingsSelection` beobachtet (Docks, Anleitung …). Siehe `PageStack`.
+    let tabState = TabState()
+    var tab: Tab {
+        get { tabState.tab }
+        set { tabState.tab = newValue }
+    }
     /// Kapitel der Anleitung, zu dem gesprungen werden soll
     @Published var guideSection: String?
     /// Fenster „Was ist neu“ (Klick auf die Versionsnummer unten)
     @Published var showWhatsNew = false
 
     enum Tab: Hashable { case general, docks, clipboard, shelf, system, recorder, guide }
+
+    final class TabState: ObservableObject {
+        @Published var tab: Tab = .general
+    }
 }
 
 struct SettingsView: View {
     @ObservedObject var store: DockStore
     let controller: DockController
     @ObservedObject private var sel = SettingsSelection.shared
+    @ObservedObject private var tabState = SettingsSelection.shared.tabState
+    /// einmal gebaute Seiten bleiben im Fenster (siehe `PageStack`)
+    @StateObject private var kept = KeptPages()
+
+    /// Reiter in der Reihenfolge der Module unter „Allgemein“
+    private var pages: [SettingsPage] {
+        let m = store.config.modules
+        var p = [SettingsPage(.general, "Allgemein") { AnyView(ModulesSettingsView(store: store, controller: controller)) }]
+        if m.docks { p.append(SettingsPage(.docks, "Docks") { AnyView(DocksArea(store: store, controller: controller)) }) }
+        if m.clipboard {
+            p.append(SettingsPage(.clipboard, "Zwischenablage") {
+                AnyView(ClipboardSettingsView(store: store, clips: ClipboardStore.shared, controller: controller))
+            })
+            p.append(SettingsPage(.shelf, "Ablage") { AnyView(ShelfSettingsView(store: store, controller: controller)) })
+        }
+        if m.recorder && ScreenRecorder.isSupported {
+            p.append(SettingsPage(.recorder, "Aufnahme") { AnyView(RecorderSettingsView(store: store, controller: controller)) })
+        }
+        if m.system { p.append(SettingsPage(.system, "Systemwerte") { AnyView(SystemSettingsView(store: store)) }) }
+        p.append(SettingsPage(.guide, "Anleitung") { AnyView(GuideView()) })
+        return p
+    }
 
     var body: some View {
+        let pages = self.pages
+        // abgeschaltetes Modul gewählt → „Allgemein“ zeigen
+        let current = pages.contains { $0.tab == tabState.tab } ? tabState.tab : .general
         VStack(spacing: 0) {
-            TabView(selection: $sel.tab) {
-                ModulesSettingsView(store: store, controller: controller)
-                    .tabItem { Label("Allgemein", systemImage: "gearshape") }
-                    .tag(SettingsSelection.Tab.general)
-                if store.config.modules.docks {
-                    docksArea
-                        .tabItem { Label("Docks", systemImage: "dock.rectangle") }
-                        .tag(SettingsSelection.Tab.docks)
-                }
-                if store.config.modules.clipboard {
-                    ClipboardSettingsView(store: store, clips: ClipboardStore.shared, controller: controller)
-                        .tabItem { Label("Zwischenablage", systemImage: "doc.on.clipboard") }
-                        .tag(SettingsSelection.Tab.clipboard)
-                    ShelfSettingsView(store: store, controller: controller)
-                        .tabItem { Label("Ablage", systemImage: "tray") }
-                        .tag(SettingsSelection.Tab.shelf)
-                }
-                if store.config.modules.system {
-                    SystemSettingsView(store: store)
-                        .tabItem { Label("Systemwerte", systemImage: "gauge.with.dots.needle.33percent") }
-                        .tag(SettingsSelection.Tab.system)
-                }
-                if store.config.modules.recorder && ScreenRecorder.isSupported {
-                    RecorderSettingsView(store: store, controller: controller)
-                        .tabItem { Label("Aufnahme", systemImage: "record.circle") }
-                        .tag(SettingsSelection.Tab.recorder)
-                }
-                GuideView()
-                    .tabItem { Label("Anleitung", systemImage: "book") }
-                    .tag(SettingsSelection.Tab.guide)
+            Picker("Bereich", selection: Binding(get: { current }, set: { tabState.tab = $0 })) {
+                ForEach(pages) { Text($0.title).tag($0.tab) }
             }
-            .padding(.top, 6)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            PageStack(current: current, pages: pages, kept: kept)
             Divider()
             HStack {
                 HStack(spacing: 0) {
@@ -87,8 +99,15 @@ struct SettingsView: View {
             if sel.id == nil { sel.id = store.config.docks.first?.id ?? SettingsSelection.allDocks }
         }
     }
+}
 
-    private var docksArea: some View {
+/// Reiter „Docks“: Liste links, Einstellungen des gewählten Docks rechts
+struct DocksArea: View {
+    @ObservedObject var store: DockStore
+    let controller: DockController
+    @ObservedObject private var sel = SettingsSelection.shared
+
+    var body: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 0) {
                 List(selection: $sel.id) {
@@ -166,6 +185,75 @@ struct SettingsView: View {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         store.config.docks.remove(at: index)
         sel.id = store.config.docks.first?.id ?? SettingsSelection.allDocks
+    }
+}
+
+// MARK: - Seiten aufheben statt neu bauen
+
+/// Die Seiten der Einstellungen sind groß (Formulare, Listen, Vorschauen). Eine TabView nimmt die Seite bei
+/// jedem Reiterwechsel aus dem Fenster und baut/hängt die neue ein – das blockiert 50–200 ms, und genau dann
+/// ruckelt die gleitende Glas-Markierung der Reiterleiste. Darum: jede Seite in einem eigenen NSHostingView,
+/// beim ersten Öffnen gebaut, danach nur noch ein- und ausgeblendet (`isHidden`).
+/// Wichtig: Eine Seite muss ihre Daten selbst beobachten (@ObservedObject), weil ihr Inhalt nach dem ersten
+/// Bauen nicht mehr von außen ersetzt wird.
+struct SettingsPage: Identifiable {
+    let tab: SettingsSelection.Tab
+    let title: String
+    let make: () -> AnyView
+    var id: SettingsSelection.Tab { tab }
+
+    init(_ tab: SettingsSelection.Tab, _ title: String, make: @escaping () -> AnyView) {
+        self.tab = tab
+        self.title = title
+        self.make = make
+    }
+}
+
+final class KeptPages: ObservableObject {
+    var views: [SettingsSelection.Tab: NSView] = [:]
+}
+
+struct PageStack: NSViewRepresentable {
+    let current: SettingsSelection.Tab
+    let pages: [SettingsPage]
+    let kept: KeptPages
+
+    func makeNSView(context: Context) -> NSView {
+        let box = NSView()
+        updateNSView(box, context: context)
+        // Die übrigen Seiten kurz nach dem Öffnen nacheinander vorbauen (unsichtbar) – dann ruckelt auch
+        // der erste Wechsel nicht. Gestaffelt, damit das Fenster nie lange blockiert.
+        let pages = self.pages, kept = self.kept
+        for (i, page) in pages.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Double(i) * 0.12) { [weak box] in
+                guard let box, box.window != nil, kept.views[page.tab] == nil else { return }
+                Self.build(page, in: box, kept: kept).isHidden = true
+            }
+        }
+        return box
+    }
+
+    func updateNSView(_ box: NSView, context: Context) {
+        // Seiten abgeschalteter Module freigeben
+        for (tab, view) in kept.views where !pages.contains(where: { $0.tab == tab }) {
+            view.removeFromSuperview()
+            kept.views[tab] = nil
+        }
+        if kept.views[current] == nil, let page = pages.first(where: { $0.tab == current }) {
+            Self.build(page, in: box, kept: kept)
+        }
+        for (tab, view) in kept.views { view.isHidden = tab != current }
+    }
+
+    @discardableResult
+    private static func build(_ page: SettingsPage, in box: NSView, kept: KeptPages) -> NSView {
+        let host = NSHostingView(rootView: page.make())
+        host.sizingOptions = []          // füllt die Fläche, statt eine eigene Größe zu verlangen
+        host.frame = box.bounds
+        host.autoresizingMask = [.width, .height]
+        box.addSubview(host)
+        kept.views[page.tab] = host
+        return host
     }
 }
 
@@ -382,6 +470,7 @@ struct DockDetailView: View {
                         .labelsHidden()
                     }
                 }
+                SliderRow(title: "Knopfgröße", value: $dock.knobScale, range: 0.6...2, percent: true)
             }
             if kind.isCircle {
                 Toggle("Kreisgröße automatisch", isOn: Binding(
@@ -896,7 +985,11 @@ struct StyleEditor: View {
 @MainActor
 final class PermissionState: ObservableObject {
     @Published var granted = BadgeMonitor.hasPermission
-    func refresh() { granted = BadgeMonitor.hasPermission }
+    /// nur bei echter Änderung melden – @Published zeichnet sonst bei jeder Abfrage (alle 2 s) die Seite neu
+    func refresh() {
+        let now = BadgeMonitor.hasPermission
+        if now != granted { granted = now }
+    }
 }
 
 struct BadgeSettings: View {

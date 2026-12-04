@@ -79,7 +79,8 @@ struct ModuleToggleRow: View {
 struct ModulesSettingsView: View {
     @ObservedObject var store: DockStore
     let controller: DockController
-    @ObservedObject private var sel = SettingsSelection.shared
+    /// nur zum Umschalten des Reiters – nicht beobachten, sonst baut jeder Reiterwechsel diese Seite neu
+    private var sel: SettingsSelection { .shared }
 
     var body: some View {
         Form {
