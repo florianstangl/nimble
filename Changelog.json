@@ -2,9 +2,10 @@
   {
     "version": "1.14",
     "date": "2026-12",
-    "summary": "Fragezeichen zur Anleitung in jedem Bereich der Einstellungen.",
+    "summary": "Fragezeichen zur Anleitung in jedem Bereich der Einstellungen, Zwischenablage mit viel weniger Speicherbedarf bei Bildern.",
     "items": [
-      { "type": "neu", "text": "Fragezeichen oben rechts in den Einstellungen: öffnet die Anleitung genau zum Bereich, in dem du gerade bist – in jedem Reiter gleich. Der einzelne Anleitungs-Knopf unten bei der Ablage ist dafür weg." }
+      { "type": "neu", "text": "Fragezeichen oben rechts in den Einstellungen: öffnet die Anleitung genau zum Bereich, in dem du gerade bist – in jedem Reiter gleich. Der einzelne Anleitungs-Knopf unten bei der Ablage ist dafür weg." },
+      { "type": "besser", "text": "Zwischenablage braucht viel weniger Speicher: Die Liste zeigt kleine Vorschaubilder statt der vollen Bilder. Mit 100 Bildschirmfotos im Verlauf sind es rund 70 MB statt über 1 GB. Die große Vorschau (Leertaste) zeigt weiter das ganze Bild." }
     ]
   },
   {

@@ -1028,7 +1028,7 @@ struct ClipRowView: View {
 
     private var imageRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let image = store.image(for: row.item) {
+            if let image = store.thumbnail(for: row.item) {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)

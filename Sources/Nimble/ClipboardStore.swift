@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import CryptoKit
+import ImageIO
 
 // MARK: - Daten
 
@@ -125,6 +126,7 @@ final class ClipboardStore: ObservableObject {
     private var loaded = false
     private var saveTask: Task<Void, Never>?
     private var imageCache: [String: NSImage] = [:]
+    private var thumbCache: [String: NSImage] = [:]
 
     /// Für Prüfprogramme: eigener Ordner statt „Application Support/Nimble“
     private let folder: URL?
@@ -434,6 +436,7 @@ final class ClipboardStore: ObservableObject {
         let stillUsed = (pinned + history).contains { $0.imageFile == file }
         guard !stillUsed else { return }
         imageCache[file] = nil
+        thumbCache[file] = nil
         try? FileManager.default.removeItem(at: clipsFolder.appendingPathComponent(file))
     }
 
@@ -445,6 +448,30 @@ final class ClipboardStore: ObservableObject {
         let image = NSImage(contentsOf: clipsFolder.appendingPathComponent(file))
         if let image { imageCache[file] = image }
         return image
+    }
+
+    /// Kleines Vorschaubild für die Listen (längste Seite höchstens `thumbPixels`). Das volle Bild würde beim Zeichnen
+    /// ganz entpackt – ein Bildschirmfoto belegt so rund 23 MB, obwohl die Zeile nur 110 pt hoch ist.
+    /// Volles Bild nur für große Vorschau, Bearbeiten, Texterkennung (`image(for:)`).
+    func thumbnail(for item: ClipItem) -> NSImage? {
+        guard let file = item.imageFile else { return nil }
+        if let cached = thumbCache[file] { return cached }
+        let image = Self.makeThumbnail(clipsFolder.appendingPathComponent(file))
+        if let image { thumbCache[file] = image }
+        return image
+    }
+
+    /// Reicht für Zeilen bis 110 pt Höhe auf Retina-Bildschirmen (16:10-Foto: 340 × 220 px sichtbar)
+    nonisolated static let thumbPixels = 600
+
+    nonisolated static func makeThumbnail(_ url: URL) -> NSImage? {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                       kCGImageSourceThumbnailMaxPixelSize: thumbPixels,
+                       kCGImageSourceCreateThumbnailWithTransform: true,
+                       kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 
     func imageData(for item: ClipItem) -> Data? {

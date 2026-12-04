@@ -91,7 +91,8 @@ nicht wieder in Nimble einbauen.
   beenden); wird bei jedem Öffnen neu gebaut, weil `itemMenu` nur beim Aufbau des Docks entsteht
 - `DockFan.swift` – FanView: Stapel, Reihe, Kreis, Magnet-Effekt (Rahmen werden selbst gesetzt)
 - `ClipboardController/-Store/-Panel/-SettingsView.swift` – Modul Zwischenablage (3 Spalten, #Kürzel). Links die
-  Pinnwand in Seiten (`ClipItem.page`, Namen in `pageNames`), Textbausteine werden im Fenster angelegt und bearbeitet
+  Listen zeigen Bilder nur als Vorschaubild (`ClipboardStore.thumbnail(for:)`, ImageIO, längste Seite 600 px) – das volle
+  Bild (`image(for:)`) nur für große Vorschau, Bearbeiten, Texterkennung. Pinnwand in Seiten (`ClipItem.page`, Namen in `pageNames`), Textbausteine werden im Fenster angelegt und bearbeitet
   (`ClipEditorView`), die Einstellungen enthalten nur Parameter. Ganz rechts die Spalte „Kürzel“ (`ShortcutSheet.swift`,
   auch als Kachel am Rand) mit den App-Sprüngen (`AppJump` in `ClipboardConfig`, Sprung in `AppJumper.swift`).
   Kürzel mit Maustaste (`HotKeyCombo.mouseButton`) fängt `MouseHotKeys.swift` per Event-Tap ab, Carbon nur Tasten.
