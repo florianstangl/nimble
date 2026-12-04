@@ -77,7 +77,8 @@ nicht wieder in Nimble einbauen.
   dekodieren, damit alte `docks.json` weiter laden. Daten liegen in `~/Library/Application Support/Nimble`.
 
 ## Aufbau (Sources/Nimble)
-- `AppDelegate.swift` – Menüleisten-Menü (nach Modulen gegliedert), Fenster, Module ein/aus
+- `AppDelegate.swift` – Menüleisten-Menü (Einstellungen oben, dann nach Modulen gegliedert; einzelne Docks bewusst
+  nicht aufgelistet – die haben ihr Rechtsklick-Menü), Fenster, Module ein/aus
 - `SelfInstaller.swift` – läuft vor allem anderen: Quarantäne/App Translocation beheben, aus DMG installieren
 - `DockController.swift` – Docks anlegen, Position, Auf-/Zuklappen, Tastenkürzel. Per Kürzel eingeblendete
   feste Docks sind „vorübergehend“ (`temporaryShown`): Klick daneben blendet sie aus, wie bei Pop-ups.
@@ -165,7 +166,8 @@ nicht wieder in Nimble einbauen.
   Zwischenablage, Docks, Berechtigungen, Fertig; überspringbar, `AppConfig.setupDone`)
 - `PinTransfer.swift` – Pins exportieren/importieren (`PinExport`, JSON mit Bildern als Base64, nie der Verlauf)
 - Einstellungen: Reiter Allgemein, Docks, Zwischenablage, Ablage (`ShelfSettingsView`), Aufnahme, Systemwerte, Anleitung.
-  Keine TabView: segmentierte Leiste + `PageStack` – jede Seite in eigenem NSHostingView, einmal gebaut (kurz nach
+  Keine TabView: `TabBar` (NSSegmentedControl mit `segmentDistribution = .fit`, nicht der SwiftUI-Picker – der macht jeden
+  Reiter so breit wie den längsten und ragt mit sechs Reitern über das 800-pt-Fenster) + `PageStack` – jede Seite in eigenem NSHostingView, einmal gebaut (kurz nach
   dem Öffnen vorgebaut), danach nur `isHidden`. Darum muss jede Seite ihre Daten selbst beobachten, und der
   gewählte Reiter liegt in `SettingsSelection.tabState` (eigenes Objekt) – sonst baut ein Wechsel alle Seiten neu,
   die `SettingsSelection` beobachten, und die Glas-Markierung ruckelt. `@Published` nur bei echter Änderung setzen.

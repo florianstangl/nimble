@@ -112,14 +112,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return mi
         }
 
+        // Einstellungen ganz oben; die einzelnen Docks stehen bewusst nicht im Menü
+        // (jedes Dock hat sein eigenes Rechtsklick-Menü), sonst wird es mit vielen Docks unübersichtlich.
+        let settings = NSMenuItem(title: "Einstellungen …", action: #selector(openSettingsFromMenu(_:)), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
+
         if mods.docks {
             menu.addItem(.sectionHeader(title: "Docks"))
-            for dock in store.config.docks {
-                let title = dock.mode == .popup ? "\(dock.name) (an der Maus)" : dock.name
-                let mi = item(title, #selector(toggleDockFromMenu(_:)), combo: dock.hotKey,
-                              state: controller.isShown(id: dock.id))
-                mi.representedObject = dock.id
-            }
             if !store.config.docks.isEmpty {
                 _ = item("Alle Docks ein/aus", #selector(toggleAll(_:)), combo: store.config.toggleAllHotKey)
             }
@@ -179,9 +179,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        let settings = NSMenuItem(title: "Einstellungen …", action: #selector(openSettingsFromMenu(_:)), keyEquivalent: ",")
-        settings.target = self
-        menu.addItem(settings)
         menu.addItem(Guide.menuItem())
         _ = item("Nach Updates suchen …", #selector(installUpdate(_:)))
         menu.addItem(.separator())
@@ -209,11 +206,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             item.title += "    \(combo.display)"
         }
-    }
-
-    @objc private func toggleDockFromMenu(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? UUID else { return }
-        controller.toggleDock(id: id, temporary: false)
     }
 
     @objc private func openClipboard(_ sender: NSMenuItem) {

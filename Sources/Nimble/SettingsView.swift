@@ -61,12 +61,11 @@ struct SettingsView: View {
         // abgeschaltetes Modul gewählt → „Allgemein“ zeigen
         let current = pages.contains { $0.tab == tabState.tab } ? tabState.tab : .general
         VStack(spacing: 0) {
-            Picker("Bereich", selection: Binding(get: { current }, set: { tabState.tab = $0 })) {
-                ForEach(pages) { Text($0.title).tag($0.tab) }
+            TabBar(titles: pages.map(\.title), selected: pages.firstIndex { $0.tab == current } ?? 0) {
+                tabState.tab = pages[$0].tab
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             .fixedSize()
+            .padding(.horizontal, 12)
             .padding(.top, 10)
             .padding(.bottom, 8)
             PageStack(current: current, pages: pages, kept: kept)
@@ -211,6 +210,41 @@ struct SettingsPage: Identifiable {
 
 final class KeptPages: ObservableObject {
     var views: [SettingsSelection.Tab: NSView] = [:]
+}
+
+/// Reiterleiste: jeder Reiter so breit wie sein Text. Der segmentierte SwiftUI-Picker macht alle Reiter so
+/// breit wie den längsten („Zwischenablage“) und ragt mit sechs Reitern über das Fenster hinaus.
+struct TabBar: NSViewRepresentable {
+    let titles: [String]
+    let selected: Int
+    let choose: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject {
+        var choose: (Int) -> Void = { _ in }
+        @objc func changed(_ sender: NSSegmentedControl) { choose(sender.selectedSegment) }
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let seg = NSSegmentedControl(labels: titles, trackingMode: .selectOne,
+                                     target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        seg.segmentDistribution = .fit
+        seg.setAccessibilityLabel("Bereich")
+        return seg
+    }
+
+    func updateNSView(_ seg: NSSegmentedControl, context: Context) {
+        context.coordinator.choose = choose
+        let now = (0..<seg.segmentCount).map { seg.label(forSegment: $0) ?? "" }
+        if now != titles {
+            seg.segmentCount = titles.count
+            for (i, t) in titles.enumerated() { seg.setLabel(t, forSegment: i); seg.setWidth(0, forSegment: i) }
+            seg.invalidateIntrinsicContentSize()
+        }
+        // nur bei echter Änderung setzen, sonst stockt die Glas-Markierung mitten im Gleiten
+        if seg.selectedSegment != selected { seg.selectedSegment = selected }
+    }
 }
 
 struct PageStack: NSViewRepresentable {

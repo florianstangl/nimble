@@ -34,7 +34,7 @@ enum GuideContent {
             points: [
                 ("Der Name", "Nimble heißt flink, wendig, behände. So soll sich die App anfühlen: Was du brauchst, ist mit einem Griff da – und danach ist Nimble wieder aus dem Weg. Dazu passt „Dock your stuff“: Deine Sachen legen dort an, wo du arbeitest. Die drei aufsteigenden Punkte im Zeichen stehen für einen kleinen, leichten Sprung."),
                 ("Module", "Docks, Zwischenablage (mit Ablage für Dateien und Bildschirmfotos), Systemwerte und Bildschirmaufnahme. Ein- und ausschalten unter Einstellungen → Allgemein."),
-                ("Menüleiste", "Klick auf das Nimble-Symbol zeigt alle Docks, die Zwischenablage, die Ablage, „Bildschirmfoto aufnehmen“ und die Einstellungen – mit den Tastenkürzeln rechts daneben."),
+                ("Menüleiste", "Klick auf das Nimble-Symbol zeigt ganz oben die Einstellungen, darunter alles für alle Docks (ein/aus, vorn/hinten, sperren, neues Dock), die Zwischenablage, die Ablage und „Bildschirmfoto aufnehmen“ – mit den Tastenkürzeln rechts daneben. Ein einzelnes Dock steuerst du per Rechtsklick auf das Dock oder mit seinem Kürzel."),
                 ("Einrichtung", "Beim ersten Start führt Nimble durch Module, wichtige Einstellungen und Berechtigungen. Erneut aufrufen: Einstellungen → Allgemein → „Einrichtung erneut durchgehen …“. Einstellungen aus Dost übernimmt Nimble beim ersten Start automatisch."),
                 ("Rechtsklick", "Fast überall gibt es ein Rechtsklick-Menü mit den passenden Aktionen: auf Docks (überall dasselbe Menü, auf einem Symbol oben ergänzt um Einträge für genau diese App), auf Symbole, auf Einträge der Zwischenablage und auf Dateien in der Ablage. Dort steht auch „Anleitung …“."),
             ]),

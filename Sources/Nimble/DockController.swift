@@ -834,10 +834,6 @@ final class DockController: NSObject {
 
     // MARK: Ein- und ausblenden
 
-    func isShown(id: UUID) -> Bool {
-        panels[id]?.isVisible ?? false
-    }
-
     /// `temporary`: per Tastenkürzel eingeblendet → ein Klick daneben blendet das Dock wieder aus.
     /// Über das Menü oder die Einstellungen eingeblendete Docks bleiben dagegen stehen.
     func toggleDock(id: UUID, temporary: Bool) {

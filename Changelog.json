@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.13",
+    "date": "2026-12",
+    "summary": "Aufgeräumtes Nimble-Menü mit den Einstellungen ganz oben, Reiterleiste in den Einstellungen passt wieder ins Fenster.",
+    "items": [
+      { "type": "besser", "text": "Nimble-Menü: „Einstellungen …“ steht ganz oben. Die einzelnen Docks sind nicht mehr aufgelistet – jedes Dock steuerst du per Rechtsklick oder mit seinem Kürzel. Für alle Docks bleiben ein/aus, vorn/hinten, sperren und „Neues Dock …“ im Menü." },
+      { "type": "behoben", "text": "Die Reiterleiste oben in den Einstellungen war breiter als das Fenster und wurde links und rechts abgeschnitten. Jeder Reiter ist jetzt so breit wie sein Name, alle passen hinein." }
+    ]
+  },
+  {
     "version": "1.12",
     "date": "2026-12",
     "summary": "Mauszeiger als Pfeil oder farbiger Zeigepunkt erst beim Export wählen, Standbild mit weiterlaufendem Ton, Spuren per Klick wählen. Dazu: Knopfgröße für Docks und Einstellungs-Reiter ohne Ruckeln.",
