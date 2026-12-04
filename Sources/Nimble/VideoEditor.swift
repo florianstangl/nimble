@@ -426,7 +426,6 @@ final class VideoEditModel: ObservableObject {
         return EditMath.covers(state.frozen, sel.range)
     }
 
-    var deleteTitle: String { selection?.isVideo == false ? "Ton entfernen" : "Löschen" }
 
     /// ⌫: Bild-Teil fällt ganz weg (Bild und Ton), Ton-Teil wird nur in dieser Tonspur still
     func deleteSelection() {
@@ -608,10 +607,11 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 780),
                    styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         title = isDraft ? "Neue Aufnahme – bearbeiten und exportieren" : "Bearbeiten – \(url.deletingPathExtension().lastPathComponent)"
-        minSize = NSSize(width: 920, height: 600)
         appearance = NSAppearance(named: .darkAqua)   // dunkel wie ein Schnittprogramm
         isReleasedWhenClosed = false
         delegate = self
+        // Mindestgröße steht in VideoEditorView (.frame(minWidth:minHeight:)) – SwiftUI überträgt sie aufs Fenster und
+        // überschreibt ein hier gesetztes `minSize` (das Fenster ließ sich sonst bis ≈ 650 pt zusammenschieben).
         contentView = NSHostingView(rootView: VideoEditorView(model: model))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated { () -> NSEvent? in

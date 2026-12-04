@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.15",
+    "date": "2026-12",
+    "summary": "Video-Editor: nichts ragt mehr unter die Export-Leiste, Ton stumm nur noch über das Lautsprecher-Symbol.",
+    "items": [
+      { "type": "behoben", "text": "Video-Editor: Bei schmalem Fenster rutschten Video und Zeitleiste unter die Export-Leiste und deren Inhalt über den Fensterrand. Das Fenster bleibt jetzt mindestens so breit, dass alles nebeneinander passt." },
+      { "type": "besser", "text": "Video-Editor: Der Knopf „Ton entfernen“ ist weg. Eine Tonspur schaltest du mit dem Lautsprecher-Symbol links an der Spur stumm; eine einzelne Stelle weiterhin mit ⌫ oder per Rechtsklick." }
+    ]
+  },
+  {
     "version": "1.14",
     "date": "2026-12",
     "summary": "Fragezeichen zur Anleitung in jedem Bereich der Einstellungen, Zwischenablage mit viel weniger Speicherbedarf bei Bildern.",

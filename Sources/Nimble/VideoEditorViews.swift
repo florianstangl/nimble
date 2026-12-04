@@ -30,10 +30,17 @@ struct VideoEditorView: View {
                 .padding(.leading, 10)
                 .padding(.bottom, 12)
             }
+            // Jeder Bereich bleibt in seinem Platz: Wird es eng, wird abgeschnitten statt unter die Export-Leiste zu ragen
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .clipped()
             Divider()
             ExportSidebar(model: model)
                 .frame(width: 270)
+                .clipped()
+                .background(Color(nsColor: .windowBackgroundColor))
         }
+        // Mindestgröße des Fensters: Bearbeitung (650) + Export-Leiste (270). SwiftUI setzt daraus `minSize`.
+        .frame(minWidth: 920, minHeight: 600)
         .overlay(alignment: .top) {
             if let message = model.message {
                 HStack(spacing: 8) {
@@ -122,7 +129,7 @@ struct TransportBar: View {
     }
 }
 
-/// Schneiden, Löschen, Standbild/Ton entfernen, Rückgängig, Zoom
+/// Schneiden, Löschen, Standbild, Rückgängig, Zoom (für Ton gibt es das Lautsprecher-Symbol an der Spur)
 struct EditToolbar: View {
     @ObservedObject var model: VideoEditModel
 
@@ -138,16 +145,13 @@ struct EditToolbar: View {
             Button { model.cut() } label: { Label("Schneiden", systemImage: "scissors") }
                 .editorButton()
                 .help("An der roten Linie alle Spuren schneiden (S)")
-            if model.selectionIsMuted {
-                Button { model.restoreSelection() } label: { Label("Ton zurückholen", systemImage: "speaker.wave.2") }
-                    .editorButton()
-                    .help("Diesen Teil wieder hörbar machen")
-            } else {
-                Button { model.deleteSelection() } label: { Label(model.deleteTitle, systemImage: "trash") }
+            // Ton gewählt: kein eigener Knopf – ganz stumm über das Lautsprecher-Symbol an der Spur,
+            // eine einzelne Stelle mit ⌫ oder per Rechtsklick (dort auch „Ton zurückholen“)
+            if model.selection?.isVideo != false {
+                Button { model.deleteSelection() } label: { Label("Löschen", systemImage: "trash") }
                     .editorButton()
                     .disabled(model.selection == nil)
-                    .help(model.selection?.isVideo == false ? "Nur hier diesen Ton entfernen – das Bild läuft weiter (⌫)"
-                                                            : "Ausgewählten Teil herausnehmen, Bild und Ton (⌫)")
+                    .help("Ausgewählten Teil herausnehmen, Bild und Ton (⌫)")
             }
             if model.selection?.isVideo == true {
                 if model.selectionIsFrozen {
@@ -197,7 +201,8 @@ struct EditToolbar: View {
             return model.selectionIsFrozen ? "Bild \(from) – \(to) steht, Ton läuft weiter" : "Bild \(from) – \(to)"
         }
         let name = model.sources.first { $0.id == sel.lane }?.name ?? "Ton"
-        return model.selectionIsMuted ? "\(name) \(from) – \(to) ist still" : "\(name) \(from) – \(to) · nur Ton"
+        return model.selectionIsMuted ? "\(name) \(from) – \(to) ist still · Rechtsklick holt ihn zurück"
+                                      : "\(name) \(from) – \(to) · ⌫ macht nur diese Stelle still"
     }
 }
 
@@ -286,11 +291,12 @@ struct ExportSidebar: View {
 
             if model.pointer != nil && model.options.format.isVideo {
                 section("Mauszeiger") {
-                    Picker("", selection: $model.pointerStyle) {
-                        ForEach(PointerStyle.allCases) { Text($0.label).tag($0) }
+                    // Segmente nach Textbreite (der SwiftUI-Picker macht alle so breit wie „Zeigepunkt“)
+                    TabBar(titles: PointerStyle.allCases.map(\.label),
+                           selected: PointerStyle.allCases.firstIndex(of: model.pointerStyle) ?? 0) {
+                        model.pointerStyle = PointerStyle.allCases[$0]
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    .fixedSize()
                     if model.pointerStyle == .dot {
                         ColorPicker("Farbe", selection: Binding(
                             get: { Color(nsColor: NSColor(hex: model.pointerHex) ?? .systemYellow) },

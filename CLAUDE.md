@@ -137,11 +137,12 @@ nicht wieder in Nimble einbauen.
   Spuren ausgeschaltet), `VideoEditor` (Modell + Fenster), `VideoEdit.swift` (reine Schnitt-Rechnung: `EditState` mit `removed`/`cuts`/`muted`/`frozen`
   in Originalzeit, `EditTimeline` rechnet Original ↔ Ergebnis um), `VideoTimeline.swift` (Zeitleiste als NSView: Lineal,
   Bildspur, je Tonquelle Wellenform; Maße in `TimelineMetrics`, die Spurnamen in SwiftUI nutzen dieselben),
-  `VideoEditorViews.swift` (Leisten, Spurnamen, `ExportSidebar`). Vorschau und Export bauen dieselbe Zusammenstellung
+  `VideoEditorViews.swift` (Leisten, Spurnamen, `ExportSidebar`; Mindestgröße 920 × 600 per `.frame(minWidth:minHeight:)` in
+  `VideoEditorView` – ein `minSize` am Fenster überschreibt SwiftUI; beide Bereiche `.clipped()`). Vorschau und Export bauen dieselbe Zusammenstellung
   (`makeComposition`); jede Bearbeitung baut die Vorschau neu, die Abspielposition bleibt an derselben Originalstelle.
   Ein Klick wählt genau die angeklickte Spur; S schneidet alle Spuren. Bild: ⌫ löscht Zeit (Bild und Ton), „Standbild“
-  dehnt genau ein Bild (Lage per `makeSampleCursor`, Bildzeiten sind unregelmäßig) – Ton läuft weiter. Ton: ⌫ macht
-  nur diese Tonspur still.
+  dehnt genau ein Bild (Lage per `makeSampleCursor`, Bildzeiten sind unregelmäßig) – Ton läuft weiter. Ton: ⌫ (oder Rechtsklick) macht
+  nur diese Tonspur still – bewusst ohne Knopf; ganz stumm über das Lautsprecher-Symbol an der Spur.
   Die Linie folgt dem Player nur beim Abspielen (`playerMoved`).
   `RecordingExport` (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
   keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner
