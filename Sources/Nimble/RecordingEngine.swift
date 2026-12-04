@@ -1,23 +1,6 @@
 import AVFoundation
 import AppKit
-import CoreImage
 import ScreenCaptureKit
-
-/// Zeiger-Punkt und Klick-Wellen, die beim Aufnehmen ins Bild gezeichnet werden
-struct RecordingOverlay: Sendable {
-    var dot: CGColor?          // nil = Mauszeiger wie aufgenommen
-    var clicks: CGColor?       // nil = keine Wellen
-    var scale: CGFloat         // Pixel je Punkt im Video
-
-    static func color(_ c: RecorderConfig.DotColor) -> CGColor {
-        switch c {
-        case .yellow: return CGColor(srgbRed: 1.00, green: 0.82, blue: 0.10, alpha: 1)
-        case .red: return CGColor(srgbRed: 1.00, green: 0.25, blue: 0.25, alpha: 1)
-        case .blue: return CGColor(srgbRed: 0.20, green: 0.55, blue: 1.00, alpha: 1)
-        case .green: return CGColor(srgbRed: 0.25, green: 0.90, blue: 0.40, alpha: 1)
-        }
-    }
-}
 
 /// Nimmt über ScreenCaptureKit auf und schreibt eine Roh-Datei: Bild (H.264), Systemton und Mikrofon als
 /// getrennte Spuren. Alle 2 s ein Zwischenstand – bricht etwas ab, bleibt die Datei bis dahin lesbar.
@@ -30,7 +13,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         var systemAudio: Bool
         var microphone: Bool
         var microphoneID: String?
-        var overlay: RecordingOverlay?
+        /// Ohne Mauszeiger aufnehmen – den zeichnet erst der Export ein (siehe `PointerTrack`)
+        var hidesCursor = false
     }
 
     let raw: URL
@@ -46,7 +30,6 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var systemIn: AVAssetWriterInput?
     private var micIn: AVAssetWriterInput?
-    private let ci = CIContext(options: [.cacheIntermediates: false])
     private let frameStep = CMTime(value: 1, timescale: 30)
 
     // nur auf `queue`
@@ -57,14 +40,11 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     private var offset = CMTime.zero
     private var resumeAt = CMTime.zero
     private var lastVideoTime = CMTime.invalid      // in der Zeitachse der Datei
-    private var lastSourceTime = CMTime.invalid     // Rechnerzeit des zuletzt geschriebenen Bilds
-    private var lastFrame: CIImage?
-    private var repeatTimer: DispatchSourceTimer?
 
     // über `lock` von außen erreichbar
     private let lock = NSLock()
     private var _captureRect: CGRect
-    private var _clicks: [(time: Double, point: CGPoint)] = []
+    private var _sessionStart: Double?
     private var _levels: (system: Float, mic: Float) = (0, 0)
 
     init(filter: SCContentFilter?, options: Options, captureRect: CGRect, raw: URL) {
@@ -90,12 +70,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         }
     }
 
-    func addClick(at point: CGPoint, time: Double) {
-        lock.withLock {
-            _clicks.append((time, point))
-            _clicks.removeAll { time - $0.time > 2 }
-        }
-    }
+    /// Rechnerzeit (Sekunden) des ersten Bilds = Zeit 0 der Datei; nil, solange noch kein Bild kam
+    var sessionStartSeconds: Double? { lock.withLock { _sessionStart } }
 
     // MARK: Start/Stopp
 
@@ -155,7 +131,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         config.minimumFrameInterval = frameStep
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.queueDepth = 8
-        config.showsCursor = options.overlay?.dot == nil
+        config.showsCursor = !options.hidesCursor
         config.capturesAudio = options.systemAudio
         config.excludesCurrentProcessAudio = true
         config.sampleRate = 48_000
@@ -170,7 +146,6 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         if options.microphone { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
         self.stream = stream
         try await stream.startCapture()
-        if options.overlay != nil { startRepeatTimer() }
     }
 
     /// Bereich innerhalb des Bildschirms (Punkte, oben links), wenn nur ein Teil aufgenommen wird
@@ -203,9 +178,6 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         stream = nil
         return await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             queue.async { [self] in
-                repeatTimer?.cancel()
-                repeatTimer = nil
-                lastFrame = nil
                 guard started, let writer, writer.status == .writing else {
                     writer?.cancelWriting()
                     done.resume(returning: false)
@@ -253,18 +225,15 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 
     func ingest(video buffer: CVPixelBuffer, at time: CMTime) {
         if !started { begin(at: time) }
-        let image = CIImage(cvPixelBuffer: buffer)
-        if options.overlay != nil { lastFrame = image }
-        append(frame: image, buffer: buffer, at: time)
+        append(frame: buffer, at: time)
     }
 
     func ingest(audio sample: CMSampleBuffer, mic: Bool) {
         append(audio: sample, to: mic ? micIn : systemIn, mic: mic)
     }
 
-    /// Für Prüfprogramme: auf der Warteschlange der Aufnahme ausführen und Wiederholung starten
+    /// Für Prüfprogramme: auf der Warteschlange der Aufnahme ausführen
     func onQueue(_ work: @escaping () -> Void) { queue.sync(execute: work) }
-    func startRepeatingForTest() { if options.overlay != nil { startRepeatTimer() } }
 
     private static var now: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
@@ -272,6 +241,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         guard let writer, writer.startWriting() else { return }
         writer.startSession(atSourceTime: time)
         sessionStart = time
+        lock.withLock { _sessionStart = time.seconds }
         started = true
     }
 
@@ -282,25 +252,12 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         return !paused || time < pauseBegan
     }
 
-    private func append(frame image: CIImage, buffer: CVPixelBuffer?, at time: CMTime) {
+    private func append(frame buffer: CVPixelBuffer, at time: CMTime) {
         guard keeps(time), let videoIn, let adaptor else { return }
         let t = time - offset
         if lastVideoTime.isValid && t <= lastVideoTime { return }
         guard videoIn.isReadyForMoreMediaData else { return }   // zu langsam: Bild auslassen statt stauen
-        var out = buffer
-        if let overlay = options.overlay, let pool = adaptor.pixelBufferPool {
-            var target: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &target)
-            if let target {
-                ci.render(compose(image, overlay: overlay, at: time.seconds), to: target)
-                out = target
-            }
-        }
-        guard let out else { return }
-        if adaptor.append(out, withPresentationTime: t) {
-            lastVideoTime = t
-            lastSourceTime = time
-        }
+        if adaptor.append(buffer, withPresentationTime: t) { lastVideoTime = t }
     }
 
     private func append(audio sample: CMSampleBuffer, to input: AVAssetWriterInput?, mic: Bool) {
@@ -315,87 +272,6 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         } else if let shifted = Self.shift(sample, by: offset) {
             input.append(shifted)
         }
-    }
-
-    /// Steht das Bild still, liefert macOS keine neuen Bilder – Punkt und Wellen sollen sich trotzdem bewegen.
-    /// Dann das letzte Bild mit 30 Bildern/s weiterschreiben (nie vor die Echtzeit).
-    private func startRepeatTimer() {
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 0.1, repeating: 1.0 / 30)
-        timer.setEventHandler { [weak self] in
-            guard let self, self.started, !self.paused, let frame = self.lastFrame, self.lastSourceTime.isValid,
-                  self.lastSourceTime >= self.resumeAt else { return }
-            let next = self.lastSourceTime + self.frameStep
-            guard next.seconds < Self.now.seconds - 0.06 else { return }
-            self.append(frame: frame, buffer: nil, at: next)
-        }
-        timer.resume()
-        repeatTimer = timer
-    }
-
-    // MARK: Zeiger und Klicks einzeichnen
-
-    private func compose(_ base: CIImage, overlay: RecordingOverlay, at time: Double) -> CIImage {
-        let (rect, clicks) = lock.withLock { (_captureRect, _clicks) }
-        guard rect.width > 0, rect.height > 0 else { return base }
-        let sx = base.extent.width / rect.width, sy = base.extent.height / rect.height
-        func pixel(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - rect.minX) * sx, y: (p.y - rect.minY) * sy) }
-        var result = base
-        let s = overlay.scale
-        if let color = overlay.clicks {
-            // Zwei Wellen kurz nacheinander, die sich ausbreiten und verblassen
-            for click in clicks {
-                for delay in [0.0, 0.15] {
-                    let age = time - click.time - delay
-                    guard age >= 0, age < 0.55 else { continue }
-                    let p = age / 0.55
-                    let ring = Self.ring(radius: (10 + 28 * p) * s, width: (3.5 - 1.5 * p) * s, color: color, alpha: 0.95 * (1 - p))
-                    result = ring.transformed(by: .init(translationX: pixel(click.point).x - ring.extent.width / 2,
-                                                        y: pixel(click.point).y - ring.extent.height / 2))
-                        .composited(over: result)
-                }
-            }
-        }
-        if let color = overlay.dot {
-            let mouse = pixel(NSEvent.mouseLocation)
-            let dot = Self.dot(radius: 12 * s, color: color)
-            result = dot.transformed(by: .init(translationX: mouse.x - dot.extent.width / 2, y: mouse.y - dot.extent.height / 2))
-                .composited(over: result)
-        }
-        return result.cropped(to: base.extent)
-    }
-
-    private static func dot(radius: CGFloat, color: CGColor) -> CIImage {
-        let halo = radius * 0.6
-        return drawn(size: (radius + halo) * 2 + 4) { ctx, c in
-            ctx.setFillColor(color.copy(alpha: 0.22) ?? color)     // weicher Hof, gut sichtbar auf jedem Hintergrund
-            ctx.fillEllipse(in: CGRect(x: c - radius - halo, y: c - radius - halo, width: (radius + halo) * 2, height: (radius + halo) * 2))
-            ctx.setFillColor(color.copy(alpha: 0.8) ?? color)
-            ctx.fillEllipse(in: CGRect(x: c - radius, y: c - radius, width: radius * 2, height: radius * 2))
-            ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.9))
-            ctx.setLineWidth(max(1.5, radius / 7))
-            ctx.strokeEllipse(in: CGRect(x: c - radius, y: c - radius, width: radius * 2, height: radius * 2))
-        }
-    }
-
-    private static func ring(radius: CGFloat, width: CGFloat, color: CGColor, alpha: CGFloat) -> CIImage {
-        drawn(size: radius * 2 + width * 2 + 4) { ctx, c in
-            ctx.setStrokeColor(color.copy(alpha: alpha) ?? color)
-            ctx.setLineWidth(width)
-            ctx.strokeEllipse(in: CGRect(x: c - radius, y: c - radius, width: radius * 2, height: radius * 2))
-        }
-    }
-
-    private static func drawn(size: CGFloat, _ draw: (CGContext, CGFloat) -> Void) -> CIImage {
-        let side = Int(ceil(size))
-        guard side > 0, let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-                                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return CIImage.empty() }
-        ctx.setAllowsAntialiasing(true)
-        draw(ctx, CGFloat(side) / 2)
-        guard let image = ctx.makeImage() else { return CIImage.empty() }
-        return CIImage(cgImage: image)
     }
 
     // MARK: Ton-Hilfen

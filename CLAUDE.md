@@ -128,19 +128,24 @@ nicht wieder in Nimble einbauen.
   `ScreenRecorder` (Ablauf: Freigaben → `RecordSelection` → Countdown → `RecordingEngine` → `RecordingFiles.finish`,
   Pause, Höchstdauer, Wachhalten per IOPMAssertion, Wiederherstellen beim Start), `RecorderUI` (Auswahl, leuchtender
   `RecordingFrame`, `RecordingPill`; Leisten sind über `WindowDragArea` hinter dem Inhalt verschiebbar – `isMovableByWindowBackground` allein greift bei SwiftUI nicht; die Auswahl-Leiste rückt aus der Markierung, `RecordingPill` passt seine Größe bei jeder Modelländerung an), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
-  Systemton + Mikrofon getrennt; Zeiger-Punkt und Klick-Wellen werden live per Core Image eingezeichnet, bei stehendem
-  Bild wird das letzte Bild wiederholt), `RecordingFiles` (Fertigstellen: Bild umverpacken, Ton gemischt + getrennte
-  Spuren ausgeschaltet), `VideoEditor` (Modell + Fenster), `VideoEdit.swift` (reine Schnitt-Rechnung: `EditState` mit `removed`/`cuts`/`muted`
+  Systemton + Mikrofon getrennt; mit Bearbeitungsfenster `hidesCursor` = ohne Zeiger), `PointerTrack.swift`
+  (`PointerRecorder` schreibt Mausweg, Zeigerform (`NSCursor.currentSystem`) und Klicks mit, Pausen herausgerechnet;
+  Begleitdatei `<Vorlage>.zeiger`; `PointerCompositor` zeichnet Pfeil/Zeigepunkt/Klick-Kreise in Vorschau
+  (`AVPlayerItem.videoComposition`) und Export (`AVAssetReaderVideoCompositionOutput`) gleich ein), `RecordingFiles` (Fertigstellen: Bild umverpacken, Ton gemischt + getrennte
+  Spuren ausgeschaltet), `VideoEditor` (Modell + Fenster), `VideoEdit.swift` (reine Schnitt-Rechnung: `EditState` mit `removed`/`cuts`/`muted`/`frozen`
   in Originalzeit, `EditTimeline` rechnet Original ↔ Ergebnis um), `VideoTimeline.swift` (Zeitleiste als NSView: Lineal,
   Bildspur, je Tonquelle Wellenform; Maße in `TimelineMetrics`, die Spurnamen in SwiftUI nutzen dieselben),
   `VideoEditorViews.swift` (Leisten, Spurnamen, `ExportSidebar`). Vorschau und Export bauen dieselbe Zusammenstellung
   (`makeComposition`); jede Bearbeitung baut die Vorschau neu, die Abspielposition bleibt an derselben Originalstelle.
-  Verbunden löscht ⌫ Zeit (Bild und Ton), getrennt macht es nur die Tonspur still (Lücke in der Spur, Bild läuft weiter).
+  Ein Klick wählt genau die angeklickte Spur; S schneidet alle Spuren. Bild: ⌫ löscht Zeit (Bild und Ton), „Standbild“
+  dehnt genau ein Bild (Lage per `makeSampleCursor`, Bildzeiten sind unregelmäßig) – Ton läuft weiter. Ton: ⌫ macht
+  nur diese Tonspur still.
   Die Linie folgt dem Player nur beim Abspielen (`playerMoved`).
   `RecordingExport` (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
   keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner
-  (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht die Vorlage, ohne Export wird gefragt
-  (Original sichern/verwerfen). Übrige Vorlagen legt das Wiederherstellen beim Start in den Zielordner.
+  (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht Vorlage + `.zeiger`, ohne Export wird gefragt
+  (weiter bearbeiten/verwerfen – kein „Original sichern“, die Vorlage hat keinen Zeiger). Beim Start öffnet das
+  Wiederherstellen Vorlagen mit `.zeiger` wieder im Fenster, übrige legt es in den Zielordner.
   Regeln: Pausen nach **Zeitstempel** herausnehmen, nicht nach Ankunft (AAC hängt Lücken sonst aneinander → Bild und
   Ton laufen auseinander). Aus der Aufnahme nur die eigenen Rahmen-/Leisten-/Symbolfenster ausnehmen (`excludingWindows`),
   nicht ganz Nimble – Docks sollen im Video bleiben. Getrennte Spuren erkennt der Editor an „ausgeschaltet“ + Kanalzahl

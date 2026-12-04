@@ -122,7 +122,7 @@ struct TransportBar: View {
     }
 }
 
-/// Schneiden, Löschen, Bild und Ton verbinden/trennen, Rückgängig, Zoom
+/// Schneiden, Löschen, Standbild/Ton entfernen, Rückgängig, Zoom
 struct EditToolbar: View {
     @ObservedObject var model: VideoEditModel
 
@@ -137,7 +137,7 @@ struct EditToolbar: View {
         HStack(spacing: 8) {
             Button { model.cut() } label: { Label("Schneiden", systemImage: "scissors") }
                 .editorButton()
-                .help(model.linked ? "An der roten Linie Bild und Ton schneiden (S)" : "An der roten Linie nur die gewählte Spur schneiden (S)")
+                .help("An der roten Linie alle Spuren schneiden (S)")
             if model.selectionIsMuted {
                 Button { model.restoreSelection() } label: { Label("Ton zurückholen", systemImage: "speaker.wave.2") }
                     .editorButton()
@@ -146,16 +146,20 @@ struct EditToolbar: View {
                 Button { model.deleteSelection() } label: { Label(model.deleteTitle, systemImage: "trash") }
                     .editorButton()
                     .disabled(model.selection == nil)
-                    .help(model.selection?.allLanes == false ? "Nur hier den Ton entfernen – das Bild läuft weiter (⌫)"
-                                                             : "Ausgewählten Teil herausnehmen, Bild und Ton (⌫)")
+                    .help(model.selection?.isVideo == false ? "Nur hier diesen Ton entfernen – das Bild läuft weiter (⌫)"
+                                                            : "Ausgewählten Teil herausnehmen, Bild und Ton (⌫)")
             }
-            Button { model.toggleLinked() } label: {
-                Label(model.linked ? "Ton verbunden" : "Ton getrennt", systemImage: model.linked ? "link" : "link.badge.plus")
+            if model.selection?.isVideo == true {
+                if model.selectionIsFrozen {
+                    Button { model.restoreSelection() } label: { Label("Bild zurückholen", systemImage: "play.rectangle") }
+                        .editorButton()
+                        .help("Hier wieder das Video zeigen")
+                } else {
+                    Button { model.freezeSelection() } label: { Label("Standbild", systemImage: "pause.rectangle") }
+                        .editorButton()
+                        .help("Nur das Bild anhalten – der Ton läuft weiter (F)")
+                }
             }
-            .editorButton()
-            .tint(model.linked ? nil : .orange)
-            .help(model.linked ? "Bild und Ton werden zusammen geschnitten. Klicken, um den Ton getrennt zu bearbeiten."
-                               : "Ton getrennt: Schnitte und Löschen gelten nur für die angeklickte Tonspur. Klicken zum Verbinden.")
 
             Text(info)
                 .font(.callout)
@@ -185,12 +189,13 @@ struct EditToolbar: View {
 
     private var info: String {
         guard let sel = model.selection else {
-            return model.linked ? "Teil anklicken, ⌫ löscht · S schneidet an der roten Linie"
-                                : "Tonspur anklicken: S und ⌫ gelten nur dort"
+            return "S schneidet an der roten Linie · Bild oder Ton anklicken, dann ⌫"
         }
         let from = VideoEditModel.clock(model.timeline.output(sel.range.lowerBound))
         let to = VideoEditModel.clock(model.timeline.output(sel.range.upperBound))
-        if sel.allLanes { return "Teil \(from) – \(to) · Bild und Ton" }
+        if sel.isVideo {
+            return model.selectionIsFrozen ? "Bild \(from) – \(to) steht, Ton läuft weiter" : "Bild \(from) – \(to)"
+        }
         let name = model.sources.first { $0.id == sel.lane }?.name ?? "Ton"
         return model.selectionIsMuted ? "\(name) \(from) – \(to) ist still" : "\(name) \(from) – \(to) · nur Ton"
     }
@@ -276,6 +281,23 @@ struct ExportSidebar: View {
                 }
                 if model.sources.count > 1 {
                     Hint("Eine Quelle ganz stumm schalten, um z. B. nur deine Stimme zu exportieren.")
+                }
+            }
+
+            if model.pointer != nil && model.options.format.isVideo {
+                section("Mauszeiger") {
+                    Picker("", selection: $model.pointerStyle) {
+                        ForEach(PointerStyle.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    if model.pointerStyle == .dot {
+                        ColorPicker("Farbe", selection: Binding(
+                            get: { Color(nsColor: NSColor(hex: model.pointerHex) ?? .systemYellow) },
+                            set: { model.pointerHex = NSColor($0).hexString }
+                        ), supportsOpacity: false)
+                        Hint("Farbiger Punkt mit schwarzem Rand, bei jedem Klick ein Kreis – für Hilfevideos.")
+                    }
                 }
             }
 

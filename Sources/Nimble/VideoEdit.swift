@@ -6,14 +6,16 @@ import Foundation
 /// - `removed`: Stellen, die ganz herausfallen (Bild und Ton) – das Ergebnis wird kürzer.
 /// - `cuts`: Schnitte je Spur (Bild = `EditState.video`, Tonquellen ab 0). Sie teilen eine Spur in Teile.
 /// - `muted`: Stellen, an denen eine Tonspur still ist – das Bild läuft dort weiter.
+/// - `frozen`: Stellen, an denen das Bild stehen bleibt (erstes Bild der Stelle) – der Ton läuft weiter.
 struct EditState: Equatable, Sendable {
     static let video = -1
     var removed: [ClosedRange<Double>] = []
     var cuts: [Int: [Double]] = [:]
     var muted: [Int: [ClosedRange<Double>]] = [:]
+    var frozen: [ClosedRange<Double>] = []
 
     /// Ändert sich das Ergebnis? (Schnitte allein ändern nichts.)
-    var changesResult: Bool { !removed.isEmpty || muted.values.contains { !$0.isEmpty } }
+    var changesResult: Bool { !removed.isEmpty || !frozen.isEmpty || muted.values.contains { !$0.isEmpty } }
 }
 
 enum EditMath {

@@ -58,6 +58,11 @@ Zusätzlich (auch ohne Freigabe):
   `config.recorder.folder` auf einen Scratchpad-Ordner (sonst landen Exporte auf dem Schreibtisch).
   `model.markStart/markEnd/removeSelection`, `model.options = ExportOptions(…)`, `model.export()`, warten bis
   `exportProgress == nil`, dann Dauer/Spuren/Bildgröße der Datei messen. `performClose` → Vorlage muss weg sein.
+- **Zeiger/Standbild:** Prüfpaket mit macOS 15 (wegen `RecordingEngine`). Neben die Vorlage eine künstliche
+  `PointerTrack` legen (`track.save(for: vorlage)`, Zeigerbilder aus `NSCursor.arrow`), dann `model.pointerStyle`/
+  `pointerHex` setzen, exportieren und Bilder per `AVAssetImageGenerator` (Toleranz 0) an Klick-/Standbild-Zeiten
+  prüfen; Vorschau per `AVPlayerItemVideoOutput` am `player.currentItem`. Zeigerfarbe kann systemweit eingestellt
+  sein (Bedienungshilfen) – ein oranger Pfeil ist dann richtig.
 - **Neuer Editor (Zeitleiste):** Testvideo mit `RecordingEngine` erzeugen (Systemton 2ch, Mikrofon 1ch, wechselnde Farben),
   dann `VideoEditorWindow.open(kopie, isDraft: true)`. Schnitte per Taste „s“ (`NSApp.postEvent`, Schritte per `asyncAfter`),
   Klicks per `win.sendEvent` in den `TimelineView` (Spurhöhen aus `TimelineMetrics`). Prüfen: `m.timeline.segments(lane:)`,

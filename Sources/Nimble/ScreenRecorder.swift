@@ -30,7 +30,8 @@ final class ScreenRecorder {
     private var ticker: Timer?
     private var windowTracker: Timer?
     private var levelTimer: Timer?
-    private var clickMonitors: [Any] = []
+    /// Mausweg (nur mit Bearbeitungsfenster – dann wird ohne Zeiger aufgenommen)
+    private var pointer: PointerRecorder?
     private var awake: IOPMAssertionID = 0
     private var choice: RecordChoice?
     private var startedAt = Date()
@@ -200,15 +201,11 @@ final class ScreenRecorder {
             }
             let scale = CGFloat(filter.pointPixelScale)
             let size = Self.outputSize(points: choice.rect.size, scale: scale)
-            let videoScale = CGFloat(size.width) / max(choice.rect.width, 1)
-            var overlay: RecordingOverlay?
-            if cfg.cursor == .dot || cfg.highlightClicks {
-                overlay = RecordingOverlay(dot: cfg.cursor == .dot ? RecordingOverlay.color(cfg.dotColor) : nil,
-                                           clicks: cfg.highlightClicks ? RecordingOverlay.color(cfg.dotColor) : nil,
-                                           scale: videoScale)
-            }
+            // Mit Bearbeitungsfenster: ohne Zeiger aufnehmen, Mausweg mitschreiben – Pfeil oder Zeigepunkt
+            // zeichnet der Export ein. Ohne Fenster (gleich sichern) bleibt der Zeiger im Bild.
             let options = RecordingEngine.Options(width: size.width, height: size.height, systemAudio: cfg.systemAudio,
-                                                  microphone: microphone, microphoneID: cfg.microphoneID, overlay: overlay)
+                                                  microphone: microphone, microphoneID: cfg.microphoneID,
+                                                  hidesCursor: cfg.openEditor)
             let engine = RecordingEngine(filter: filter, options: options, captureRect: choice.rect, raw: RecordingFiles.newRawURL())
             engine.sourceRect = sourceRect
             engine.onStop = { [weak self] error in
@@ -220,6 +217,11 @@ final class ScreenRecorder {
             try await engine.start()
             guard state == .countdown else { _ = await engine.stop(); return }
             micName = microphone ? Microphones.name(for: cfg.microphoneID) : ""
+            if options.hidesCursor {
+                let p = PointerRecorder { [weak engine] in engine?.captureRect ?? .zero }
+                p.start()
+                pointer = p
+            }
             recordingStarted(choice, systemAudio: options.systemAudio, microphone: microphone)
         } catch {
             engineBox = nil
@@ -261,17 +263,6 @@ final class ScreenRecorder {
         if cfg.keepAwake {
             IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
                                         "Nimble nimmt den Bildschirm auf" as CFString, &awake)
-        }
-        if cfg.highlightClicks {
-            let handler: (NSEvent) -> Void = { [weak self] event in
-                let time = event.timestamp
-                let point = NSEvent.mouseLocation
-                MainActor.assumeIsolated {
-                    if #available(macOS 15.0, *) { self?.engine?.addClick(at: point, time: time) }
-                }
-            }
-            if let g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: handler) { clickMonitors.append(g) }
-            if let l = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { handler($0); return $0 }) { clickMonitors.append(l) }
         }
         pill.model.levels.reset()
         if microphone || systemAudio {
@@ -352,9 +343,11 @@ final class ScreenRecorder {
                 pausedTotal += Date().timeIntervalSince(since)
                 pausedSince = nil
                 engine.resume()
+                pointer?.resume()
             } else {
                 pausedSince = Date()
                 engine.pause()
+                pointer?.pause()
             }
         }
         pill?.model.paused = isPaused
@@ -400,8 +393,9 @@ final class ScreenRecorder {
         levelTimer = nil
         windowTracker?.invalidate()
         windowTracker = nil
-        clickMonitors.forEach(NSEvent.removeMonitor)
-        clickMonitors.removeAll()
+        let pointer = self.pointer
+        self.pointer = nil
+        pointer?.stop()
         if awake != 0 {
             IOPMAssertionRelease(awake)
             awake = 0
@@ -415,7 +409,7 @@ final class ScreenRecorder {
 
         guard #available(macOS 15.0, *), let engine else { state = .idle; return }
         let folder = RecordingFiles.targetFolder(cfg)
-        let openEditor = cfg.openEditor
+        let openEditor = cfg.openEditor || pointer != nil   // ohne Zeiger aufgenommen: immer ins Fenster
         Task {
             let ok = await engine.stop()
             self.engineBox = nil
@@ -431,6 +425,9 @@ final class ScreenRecorder {
             do {
                 try await RecordingFiles.finish(raw: raw, to: target)
                 try? FileManager.default.removeItem(at: raw)
+                if openEditor, let start = engine.sessionStartSeconds, let track = pointer?.finish(sessionStart: start) {
+                    try? track.save(for: target)
+                }
                 self.finished(.success(target), openEditor: openEditor)
             } catch {
                 // Nichts verlieren: Roh-Datei in den Zielordner legen
@@ -466,7 +463,13 @@ final class ScreenRecorder {
     /// Vom letzten Mal übrig (Absturz, Stromausfall, Nimble beendet während Aufnahme oder Export):
     /// Roh-Dateien fertigstellen, nicht exportierte Vorlagen in den Zielordner legen
     private func recoverLeftovers() {
-        let files = RecordingFiles.leftovers().filter { !VideoEditorWindow.openDrafts.contains($0) }
+        var files = RecordingFiles.leftovers().filter { !VideoEditorWindow.openDrafts.contains($0) }
+        RecordingFiles.removeOrphanPointerFiles()
+        // Vorlagen mit Mausweg (ohne Zeiger aufgenommen): wieder im Fenster öffnen – erst der Export zeichnet den Zeiger
+        for draft in files where draft.pathExtension == "mp4" && PointerTrack.load(for: draft) != nil {
+            VideoEditorWindow.open(draft, isDraft: true)
+        }
+        files.removeAll { $0.pathExtension == "mp4" && PointerTrack.load(for: $0) != nil }
         guard !files.isEmpty else { return }
         let folder = RecordingFiles.targetFolder(cfg)
         Task {

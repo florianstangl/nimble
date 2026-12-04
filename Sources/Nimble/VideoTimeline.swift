@@ -182,6 +182,8 @@ final class TimelineView: NSView {
     @MainActor private func drawVideo(_ seg: ClosedRange<Double>, in lane: NSRect) {
         let r = segmentRect(seg, in: lane)
         guard r.maxX >= 0, r.minX <= bounds.width else { return }
+        // Standbild: überall das erste Bild der Stelle, dazu ein Hinweis
+        let still = model.state.frozen.first { $0.lowerBound <= seg.lowerBound + EditMath.epsilon && $0.upperBound >= seg.upperBound - EditMath.epsilon }
         let shape = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
         NSColor(white: 0.2, alpha: 1).setFill()
         shape.fill()
@@ -196,7 +198,7 @@ final class TimelineView: NSView {
                 let cell = NSRect(x: tx, y: r.minY, width: tile, height: r.height)
                 if cell.maxX >= 0 && cell.minX <= bounds.width {
                     let o = min(max(time(cell.midX), segStart), model.timeline.output(seg.upperBound))
-                    if let image = model.thumbnail(at: seg.lowerBound + (o - segStart)) {
+                    if let image = model.thumbnail(at: still?.lowerBound ?? seg.lowerBound + (o - segStart)) {
                         ctx.saveGState()
                         ctx.translateBy(x: 0, y: cell.maxY)
                         ctx.scaleBy(x: 1, y: -1)
@@ -207,6 +209,20 @@ final class TimelineView: NSView {
                 tx += tile
             }
             NSGraphicsContext.restoreGraphicsState()
+        }
+        if still != nil {
+            NSColor.black.withAlphaComponent(0.35).setFill()
+            shape.fill()
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                                                        .foregroundColor: NSColor.white.withAlphaComponent(0.9)]
+            let text = "Standbild" as NSString
+            let size = text.size(withAttributes: attrs)
+            if r.width > size.width + 12 {
+                let box = NSRect(x: max(r.minX, 0) + 6, y: r.minY + 5, width: size.width + 10, height: size.height + 2)
+                NSColor.black.withAlphaComponent(0.6).setFill()
+                NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+                text.draw(at: NSPoint(x: box.minX + 5, y: box.minY + 1), withAttributes: attrs)
+            }
         }
         NSColor.white.withAlphaComponent(0.22).setStroke()
         shape.lineWidth = 1
@@ -274,8 +290,8 @@ final class TimelineView: NSView {
 
     @MainActor private func drawSelection() {
         guard let sel = model.selection else { return }
-        let indices = sel.allLanes ? Array(model.lanes.indices) : model.lanes.firstIndex(of: sel.lane).map { [$0] } ?? []
-        for i in indices {
+        // nur die angeklickte Spur
+        for i in model.lanes.firstIndex(of: sel.lane).map({ [$0] }) ?? [] {
             let r = segmentRect(sel.range, in: laneRect(i)).insetBy(dx: -1, dy: -1)
             let path = NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7)
             NSColor.systemYellow.withAlphaComponent(0.14).setFill()
@@ -378,14 +394,17 @@ final class TimelineView: NSView {
             menu.addItem(TimelineMenuItem("Hier schneiden", key: "s") { [weak self] in self?.model.cut() })
             if model.selectionIsMuted {
                 menu.addItem(TimelineMenuItem("Ton zurückholen") { [weak self] in self?.model.restoreSelection() })
-            } else if model.selection != nil {
-                let title = model.selection?.allLanes == true ? "Teil löschen (Bild und Ton)" : "Nur hier den Ton entfernen"
+            } else if let sel = model.selection {
+                let title = sel.isVideo ? "Teil löschen (Bild und Ton)" : "Nur hier diesen Ton entfernen"
                 menu.addItem(TimelineMenuItem(title, key: "\u{8}") { [weak self] in self?.model.deleteSelection() })
+                if sel.isVideo {
+                    if model.selectionIsFrozen {
+                        menu.addItem(TimelineMenuItem("Bild zurückholen", key: "f") { [weak self] in self?.model.restoreSelection() })
+                    } else {
+                        menu.addItem(TimelineMenuItem("Standbild (Ton läuft weiter)", key: "f") { [weak self] in self?.model.freezeSelection() })
+                    }
+                }
             }
-            menu.addItem(.separator())
-            let link = TimelineMenuItem("Bild und Ton verbunden") { [weak self] in self?.model.toggleLinked() }
-            link.state = model.linked ? .on : .off
-            menu.addItem(link)
             return menu
         }
     }

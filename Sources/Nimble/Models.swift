@@ -482,8 +482,6 @@ struct ModulesConfig: Codable, Equatable {
 // MARK: - Bildschirmaufnahme
 
 struct RecorderConfig: Codable, Equatable {
-    enum Cursor: String, Codable, CaseIterable { case normal, dot }
-    enum DotColor: String, Codable, CaseIterable { case yellow, red, blue, green }
     enum FrameColor: String, Codable, CaseIterable { case neon, gold }
     enum Mode: String, Codable, CaseIterable { case area, window, screen }
 
@@ -491,9 +489,7 @@ struct RecorderConfig: Codable, Equatable {
     var microphone = true
     var microphoneID: String? = nil        // nil = Standard-Mikrofon von macOS
     var systemAudio = true
-    var cursor: Cursor = .normal           // Punkt: für Hilfevideos, Zeiger wird als Farbpunkt eingezeichnet
-    var dotColor: DotColor = .yellow
-    var highlightClicks = false            // Wellen bei jedem Klick
+    var pointerHex = "#FFD60A"             // Farbe des Zeigepunkts im Editor (zuletzt gewählt)
     var frameColor: FrameColor = .neon
     var maxMinutes: Int = 60               // 0 = ohne Grenze
     var keepAwake = true
@@ -506,7 +502,7 @@ struct RecorderConfig: Codable, Equatable {
     init() {}
 
     enum CodingKeys: String, CodingKey {
-        case hotKey, microphone, microphoneID, systemAudio, cursor, dotColor, highlightClicks, frameColor,
+        case hotKey, microphone, microphoneID, systemAudio, pointerHex, frameColor,
              maxMinutes, keepAwake, countdown, openEditor, folder, mode, lastArea
     }
 
@@ -517,9 +513,7 @@ struct RecorderConfig: Codable, Equatable {
         microphone = (try? c.decodeIfPresent(Bool.self, forKey: .microphone)) ?? d.microphone
         microphoneID = try? c.decodeIfPresent(String.self, forKey: .microphoneID)
         systemAudio = (try? c.decodeIfPresent(Bool.self, forKey: .systemAudio)) ?? d.systemAudio
-        cursor = (try? c.decodeIfPresent(Cursor.self, forKey: .cursor)) ?? d.cursor
-        dotColor = (try? c.decodeIfPresent(DotColor.self, forKey: .dotColor)) ?? d.dotColor
-        highlightClicks = (try? c.decodeIfPresent(Bool.self, forKey: .highlightClicks)) ?? d.highlightClicks
+        pointerHex = (try? c.decodeIfPresent(String.self, forKey: .pointerHex)) ?? d.pointerHex
         frameColor = (try? c.decodeIfPresent(FrameColor.self, forKey: .frameColor)) ?? d.frameColor
         maxMinutes = (try? c.decodeIfPresent(Int.self, forKey: .maxMinutes)) ?? d.maxMinutes
         keepAwake = (try? c.decodeIfPresent(Bool.self, forKey: .keepAwake)) ?? d.keepAwake
@@ -536,9 +530,7 @@ struct RecorderConfig: Codable, Equatable {
         try c.encode(microphone, forKey: .microphone)
         try c.encodeIfPresent(microphoneID, forKey: .microphoneID)
         try c.encode(systemAudio, forKey: .systemAudio)
-        try c.encode(cursor, forKey: .cursor)
-        try c.encode(dotColor, forKey: .dotColor)
-        try c.encode(highlightClicks, forKey: .highlightClicks)
+        try c.encode(pointerHex, forKey: .pointerHex)
         try c.encode(frameColor, forKey: .frameColor)
         try c.encode(maxMinutes, forKey: .maxMinutes)
         try c.encode(keepAwake, forKey: .keepAwake)

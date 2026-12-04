@@ -62,6 +62,15 @@ enum RecordingFiles {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
+    /// Begleitdateien (`.zeiger`), deren Vorlage es nicht mehr gibt
+    static func removeOrphanPointerFiles() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: workFolder, includingPropertiesForKeys: nil)) ?? []
+        for f in files where f.pathExtension == "zeiger" {
+            let video = f.deletingPathExtension().appendingPathExtension("mp4")
+            if !FileManager.default.fileExists(atPath: video.path) { try? FileManager.default.removeItem(at: f) }
+        }
+    }
+
     // MARK: Fertigstellen
 
     enum FinishError: LocalizedError {

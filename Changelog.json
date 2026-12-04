@@ -2,10 +2,13 @@
   {
     "version": "1.12",
     "date": "2026-12",
-    "summary": "Der Knopf eines Docks lässt sich größer oder kleiner stellen, und die Reiter in den Einstellungen wechseln jetzt ohne Ruckeln.",
+    "summary": "Mauszeiger als Pfeil oder farbiger Zeigepunkt erst beim Export wählen, Standbild mit weiterlaufendem Ton, Spuren per Klick wählen. Dazu: Knopfgröße für Docks und Einstellungs-Reiter ohne Ruckeln.",
     "items": [
       { "type": "neu", "text": "Knopfgröße: Unter dem Knopf stellst du ein, wie groß er eingeklappt und in der Mitte des Kreises ist (60–200 %). Ist die Kreisgröße automatisch, weitet sich der Kreis für einen großen Knopf mit." },
-      { "type": "behoben", "text": "Die Reiterleiste oben in den Einstellungen glitt beim Wechseln zögerlich, weil jede Seite neu aufgebaut wurde. Die Seiten bleiben jetzt bereit, der Wechsel ist sofort da." }
+      { "type": "behoben", "text": "Die Reiterleiste oben in den Einstellungen glitt beim Wechseln zögerlich, weil jede Seite neu aufgebaut wurde. Die Seiten bleiben jetzt bereit, der Wechsel ist sofort da." },
+      { "type": "neu", "text": "Mauszeiger erst beim Export wählen: Pfeil wie aufgenommen, Zeigepunkt in beliebiger Farbe mit schwarzem Rand und Kreis bei jedem Klick (für Hilfevideos) oder ganz ohne. Die Vorschau zeigt es sofort." },
+      { "type": "neu", "text": "Standbild: Teil im Bild anklicken, „Standbild“ (F) – das Bild bleibt stehen, der Ton läuft weiter." },
+      { "type": "besser", "text": "Video-Editor: Ein Klick wählt genau die Bild- oder Tonspur, auf die du klickst – der Knopf „Ton verbunden/getrennt“ ist weg. Nach der Aufnahme gibt es nur noch Exportieren, „Original sichern“ entfällt." }
     ]
   },
   {

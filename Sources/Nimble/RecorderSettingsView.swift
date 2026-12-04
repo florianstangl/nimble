@@ -41,24 +41,6 @@ struct RecorderSettingsView: View {
             }
 
             Section {
-                Picker("Mauszeiger", selection: cfg.cursor) {
-                    Text("Normal").tag(RecorderConfig.Cursor.normal)
-                    Text("Farbiger Punkt").tag(RecorderConfig.Cursor.dot)
-                }
-                Toggle("Klicks mit Wellen hervorheben", isOn: cfg.highlightClicks)
-                if store.config.recorder.cursor == .dot || store.config.recorder.highlightClicks {
-                    Picker("Farbe", selection: cfg.dotColor) {
-                        Text("Gelb").tag(RecorderConfig.DotColor.yellow)
-                        Text("Rot").tag(RecorderConfig.DotColor.red)
-                        Text("Blau").tag(RecorderConfig.DotColor.blue)
-                        Text("Grün").tag(RecorderConfig.DotColor.green)
-                    }
-                }
-            } header: { Text("Für Hilfevideos") } footer: {
-                Hint("Punkt und Wellen werden gleich beim Aufnehmen eingezeichnet – die Datei ist sofort fertig.")
-            }
-
-            Section {
                 Picker("Rahmen um den Bereich", selection: cfg.frameColor) {
                     Text("Neongrün").tag(RecorderConfig.FrameColor.neon)
                     Text("Gold").tag(RecorderConfig.FrameColor.gold)
@@ -84,7 +66,7 @@ struct RecorderSettingsView: View {
                 }
                 Toggle("Nach der Aufnahme das Fenster zum Bearbeiten und Exportieren öffnen", isOn: cfg.openEditor)
             } header: { Text("Während und nach der Aufnahme") } footer: {
-                Hint("Aufgenommen wird in hoher Qualität, das Format wählst du beim Exportieren.", more: "Eine Minute vor der Höchstdauer kommt ein Hinweis, dann wird automatisch gesichert. Die Aufnahme braucht etwa 2–4 GB je Stunde; Format, Auflösung und Qualität wählst du danach beim Exportieren – oder nur den Ton. Ohne das Fenster wird die Aufnahme gleich in Originalqualität gesichert, praktisch für lange Meetings. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
+                Hint("Aufgenommen wird in hoher Qualität, das Format wählst du beim Exportieren.", more: "Eine Minute vor der Höchstdauer kommt ein Hinweis, dann wird automatisch gesichert. Die Aufnahme braucht etwa 2–4 GB je Stunde; Format, Auflösung und Qualität wählst du danach beim Exportieren – oder nur den Ton. Im Fenster wählst du auch den Mauszeiger: Pfeil, farbiger Zeigepunkt mit Kreis bei jedem Klick (für Hilfevideos) oder keiner. Ohne das Fenster wird die Aufnahme gleich in Originalqualität gesichert, mit normalem Pfeil – praktisch für lange Meetings. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
             }
 
             Section {

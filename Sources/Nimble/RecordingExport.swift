@@ -95,8 +95,10 @@ struct ExportOptions: Equatable {
 }
 
 enum RecordingExport {
-    /// Schreibt eine (geschnittene) Zusammenstellung mit gemischtem Ton in die Zieldatei
-    nonisolated static func run(composition: AVComposition, audioMix: AVAudioMix?, options: ExportOptions, to target: URL,
+    /// Schreibt eine (geschnittene) Zusammenstellung mit gemischtem Ton in die Zieldatei.
+    /// `videoComposition`: zeichnet z. B. den Mauszeiger ein (gleichmäßig 30 Bilder/s)
+    nonisolated static func run(composition: AVComposition, audioMix: AVAudioMix?, videoComposition: AVVideoComposition? = nil,
+                                options: ExportOptions, to target: URL,
                                 progress: @escaping @Sendable (Double) -> Void) async throws {
         try? FileManager.default.removeItem(at: target)
         let duration = composition.duration.seconds
@@ -109,10 +111,21 @@ enum RecordingExport {
         if options.format.isVideo, let video = videoTracks.first {
             let natural = video.naturalSize
             let size = options.outputSize(for: natural)
-            let out = AVAssetReaderTrackOutput(track: video, outputSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-            ])
-            out.alwaysCopiesSampleData = false
+            let out: AVAssetReaderOutput
+            if let videoComposition {
+                let o = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+                ])
+                o.videoComposition = videoComposition
+                o.alwaysCopiesSampleData = false
+                out = o
+            } else {
+                let o = AVAssetReaderTrackOutput(track: video, outputSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                ])
+                o.alwaysCopiesSampleData = false
+                out = o
+            }
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
                 AVVideoCodecKey: AVVideoCodecType.h264,
                 AVVideoWidthKey: Int(size.width),
@@ -125,7 +138,7 @@ enum RecordingExport {
                     AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
                 ] as [String: Any]
             ])
-            input.transform = video.preferredTransform
+            if videoComposition == nil { input.transform = video.preferredTransform }
             pairs.append((out, input))
         }
 

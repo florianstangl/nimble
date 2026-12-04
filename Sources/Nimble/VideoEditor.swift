@@ -6,10 +6,12 @@ import SwiftUI
 // MARK: - Modell
 
 /// Schneiden und Exportieren einer Aufnahme. Die Zeitleiste zeigt das Ergebnis: Bild oben, darunter jede Tonquelle
-/// mit Wellenform. „S“ schneidet an der Abspielposition, ein Teil wird angeklickt und mit ⌫ gelöscht. Verbunden
-/// fällt damit Bild und Ton weg; ist der Ton getrennt, wird nur diese Tonspur still und das Bild läuft weiter.
+/// mit Wellenform. „S“ schneidet an der Abspielposition in allen Spuren. Ein Klick wählt den Teil genau der
+/// angeklickten Spur: Bild → ⌫ nimmt den Teil ganz heraus (Bild und Ton), „Standbild“ hält nur das Bild an;
+/// Ton → ⌫ macht nur diese Tonspur dort still, das Bild läuft weiter.
 /// Export als Video (MP4/MOV, Auflösung, Qualität) oder nur Ton (M4A/WAV). Das Original bleibt unverändert.
-/// Direkt nach der Aufnahme ist das Original eine Vorlage im Arbeitsordner (`isDraft`), bis exportiert oder gesichert ist.
+/// Direkt nach der Aufnahme ist das Original eine Vorlage im Arbeitsordner (`isDraft`), bis exportiert ist.
+/// Wurde ohne Zeiger aufgenommen (`pointer`), zeichnen Vorschau und Export ihn ein: Pfeil, Zeigepunkt oder keiner.
 @MainActor
 final class VideoEditModel: ObservableObject {
     struct Source: Identifiable {
@@ -22,11 +24,12 @@ final class VideoEditModel: ObservableObject {
         var symbol: String { isMic ? "mic.fill" : "speaker.wave.2.fill" }
     }
 
-    /// Ausgewählter Teil (Originalzeit). `allLanes`: Bild und Ton zusammen – Löschen kürzt das Ergebnis.
+    /// Ausgewählter Teil einer Spur (Originalzeit)
     struct Selection: Equatable {
         var lane: Int
         var range: ClosedRange<Double>
-        var allLanes: Bool
+        /// Bild: Löschen nimmt den Teil ganz heraus (Bild und Ton) – das Ergebnis wird kürzer
+        var isVideo: Bool { lane == EditState.video }
     }
 
     struct Thumb {
@@ -47,8 +50,6 @@ final class VideoEditModel: ObservableObject {
     @Published private(set) var state = EditState()
     @Published private(set) var timeline = EditTimeline(duration: 0, state: EditState())
     @Published var selection: Selection?
-    /// Bild und Ton verbunden: Schnitte und Löschen gelten für alle Spuren
-    @Published private(set) var linked = true
     /// 1 = ganze Aufnahme sichtbar
     @Published var zoom: Double = 1
     @Published var sources: [Source] = []
@@ -62,6 +63,20 @@ final class VideoEditModel: ObservableObject {
     @Published var options = ExportOptions()
     @Published var naturalSize = CGSize.zero
     @Published var exported: [URL] = []
+    /// Mausweg (nur bei Aufnahmen ohne Zeiger) – dann zeichnen Vorschau und Export den Zeiger ein
+    let pointer: PointerTrack?
+    private let cursorImages: [CIImage?]
+    /// Pfeil ist immer vorausgewählt
+    @Published var pointerStyle: PointerStyle = .arrow {
+        didSet { updatePointer() }
+    }
+    /// Farbe des Zeigepunkts (merkt sich Nimble für die nächste Aufnahme)
+    @Published var pointerHex: String {
+        didSet {
+            DockStore.shared.config.recorder.pointerHex = pointerHex
+            updatePointer()
+        }
+    }
     private var undoStack: [EditState] = []
     private var redoStack: [EditState] = []
     private var timeObserver: Any?
@@ -69,14 +84,15 @@ final class VideoEditModel: ObservableObject {
     private var videoRange = CMTimeRange.zero
     private var videoTransform = CGAffineTransform.identity
     private var sourceRanges: [Int: CMTimeRange] = [:]
-    /// Zuletzt angeklickte Spur – ist der Ton getrennt, schneidet „S“ nur dort
-    private var focusLane: Int?
 
     init(url: URL, isDraft: Bool = false) {
         self.url = url
         self.asset = AVURLAsset(url: url)
         self.isDraft = isDraft
         self.recordedAt = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
+        pointer = PointerTrack.load(for: url)
+        cursorImages = pointer.map(PointerScript.images) ?? []
+        pointerHex = DockStore.shared.config.recorder.pointerHex
     }
 
     var hasChanges: Bool { state.changesResult || sources.contains { $0.volume != 1 } }
@@ -141,7 +157,20 @@ final class VideoEditModel: ObservableObject {
         if let videoTrack, let v = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) {
             v.preferredTransform = videoTransform
             for (i, p) in tl.pieces.enumerated() {
-                try Self.insert(p, at: tl.starts[i], of: videoTrack, available: videoRange, into: v)
+                // Standbild-Stellen: ein Bild auf die ganze Länge gedehnt, dazwischen das Video wie aufgenommen
+                var parts = EditMath.subtract(p, minus: state.frozen).map { (range: $0, still: false) }
+                for f in state.frozen {
+                    let lo = max(f.lowerBound, p.lowerBound), hi = min(f.upperBound, p.upperBound)
+                    if hi - lo > EditMath.epsilon { parts.append((lo...hi, true)) }
+                }
+                for part in parts.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+                    let at = tl.starts[i] + part.range.lowerBound - p.lowerBound
+                    if part.still {
+                        try Self.insertStill(part.range, at: at, of: videoTrack, available: videoRange, into: v)
+                    } else {
+                        try Self.insert(part.range, at: at, of: videoTrack, available: videoRange, into: v)
+                    }
+                }
             }
         }
         var ids: [Int: CMPersistentTrackID] = [:]
@@ -171,6 +200,52 @@ final class VideoEditModel: ObservableObject {
         try target.insertTimeRange(range, of: track, at: time(at) + (range.start - wanted.start))
     }
 
+    /// Erstes Bild von `r` auf die ganze Länge von `r` dehnen (Standbild)
+    private static func insertStill(_ r: ClosedRange<Double>, at: Double, of track: AVAssetTrack, available: CMTimeRange,
+                                    into target: AVMutableCompositionTrack) throws {
+        // Genau das eine Bild, das an der Stelle zu sehen ist: Bildschirmaufnahmen haben unregelmäßige Bildzeiten,
+        // ein festes Stück (z. B. 1/30 s) enthält oft zwei Bilder – gedehnt wechselt das „Standbild“ dann mittendrin.
+        var frame = CMTimeRange(start: time(r.lowerBound), duration: CMTime(value: 1, timescale: 1000))
+        if track.canProvideSampleCursors, let c = track.makeSampleCursor(presentationTimeStamp: time(r.lowerBound)),
+           c.currentSampleDuration.isValid, c.currentSampleDuration.seconds > 0 {
+            let sample = CMTimeRange(start: c.presentationTimeStamp, duration: c.currentSampleDuration)
+            let fromHere = sample.intersection(CMTimeRange(start: time(r.lowerBound), end: sample.end))
+            if fromHere.duration.seconds > 0.0001 { frame = fromHere }
+        }
+        frame = frame.intersection(available)
+        guard frame.duration.seconds > 0.0001 else { return }
+        let start = time(at)
+        try target.insertTimeRange(frame, of: track, at: start)
+        target.scaleTimeRange(CMTimeRange(start: start, duration: frame.duration), toDuration: time(r.upperBound - r.lowerBound))
+    }
+
+    // MARK: Zeiger einzeichnen
+
+    var pointerColor: CGColor {
+        (NSColor(hex: pointerHex) ?? .systemYellow).usingColorSpace(.sRGB)?.cgColor ?? CGColor(srgbRed: 1, green: 0.84, blue: 0.04, alpha: 1)
+    }
+
+    /// Zeichner für Vorschau und Export – nil, wenn nichts einzuzeichnen ist
+    private func videoComposition(for comp: AVComposition) -> AVVideoComposition? {
+        guard let pointer, pointerStyle != .none, naturalSize.width > 0,
+              let track = comp.tracks(withMediaType: .video).first else { return nil }
+        let script = PointerScript(style: pointerStyle, color: pointerColor, timeline: timeline, frozen: state.frozen,
+                                   track: pointer, cursorImages: cursorImages, size: naturalSize)
+        let vc = AVMutableVideoComposition()
+        vc.customVideoCompositorClass = PointerCompositor.self
+        vc.frameDuration = CMTime(value: 1, timescale: 30)
+        vc.renderSize = naturalSize
+        vc.instructions = [PointerInstruction(timeRange: CMTimeRange(start: .zero, duration: comp.duration),
+                                              trackID: track.trackID, script: script)]
+        return vc
+    }
+
+    /// Zeigerart oder Farbe geändert: nur den Zeichner der Vorschau tauschen
+    private func updatePointer() {
+        guard let item = player.currentItem, let comp = item.asset as? AVComposition else { return }
+        item.videoComposition = videoComposition(for: comp)
+    }
+
     private func audioMix(for comp: AVComposition, ids: [Int: CMPersistentTrackID]) -> AVAudioMix? {
         let params: [AVAudioMixInputParameters] = sources.compactMap { s in
             guard let id = ids[s.id], let track = comp.track(withTrackID: id) else { return nil }
@@ -190,6 +265,7 @@ final class VideoEditModel: ObservableObject {
         for i in sources.indices { sources[i].compositionTrackID = ids[sources[i].id] ?? kCMPersistentTrackID_Invalid }
         let item = AVPlayerItem(asset: comp)
         item.audioMix = audioMix(for: comp, ids: ids)
+        item.videoComposition = videoComposition(for: comp)
         player.replaceCurrentItem(with: item)
         seek(to: timeline.output(s))
         if playing { player.play() }
@@ -315,12 +391,11 @@ final class VideoEditModel: ObservableObject {
 
     // MARK: Schneiden
 
-    /// An der Abspielposition schneiden – verbunden in allen Spuren, getrennt nur in der zuletzt angeklickten
+    /// An der Abspielposition alle Spuren schneiden
     func cut() {
         let s = timeline.source(current)
-        let targets = linked || focusLane == nil ? lanes : [focusLane!]
         var next = state
-        for lane in targets {
+        for lane in lanes {
             guard let seg = timeline.segment(lane: lane, at: s),
                   s - seg.lowerBound > 0.03, seg.upperBound - s > 0.03 else { continue }   // nicht direkt an einer Naht
             next.cuts[lane, default: []].append(s)
@@ -336,24 +411,30 @@ final class VideoEditModel: ObservableObject {
             selection = nil
             return
         }
-        focusLane = lane
-        selection = Selection(lane: lane, range: seg, allLanes: linked || lane == EditState.video)
+        selection = Selection(lane: lane, range: seg)
     }
 
     /// Ist der ausgewählte Ton-Teil schon still?
     var selectionIsMuted: Bool {
-        guard let sel = selection, !sel.allLanes else { return false }
+        guard let sel = selection, !sel.isVideo else { return false }
         return EditMath.covers(state.muted[sel.lane] ?? [], sel.range)
     }
 
-    var deleteTitle: String { selection?.allLanes == false ? "Ton entfernen" : "Löschen" }
+    /// Steht das Bild im ausgewählten Teil schon?
+    var selectionIsFrozen: Bool {
+        guard let sel = selection, sel.isVideo else { return false }
+        return EditMath.covers(state.frozen, sel.range)
+    }
 
-    /// ⌫: verbunden (oder Bild) fällt der Teil ganz weg, sonst wird nur diese Tonspur dort still
+    var deleteTitle: String { selection?.isVideo == false ? "Ton entfernen" : "Löschen" }
+
+    /// ⌫: Bild-Teil fällt ganz weg (Bild und Ton), Ton-Teil wird nur in dieser Tonspur still
     func deleteSelection() {
         guard let sel = selection else { return }
         var next = state
-        if sel.allLanes {
+        if sel.isVideo {
             next.removed = EditMath.merge(next.removed + [sel.range])
+            next.frozen = next.frozen.flatMap { EditMath.subtract($0, minus: [sel.range]) }
             guard EditTimeline(duration: duration, state: next).length >= 0.2 else {
                 message = "Es muss etwas übrig bleiben."
                 return
@@ -367,20 +448,25 @@ final class VideoEditModel: ObservableObject {
         }
     }
 
-    /// Stillen Ton-Teil wieder hörbar machen
-    func restoreSelection() {
-        guard let sel = selection, !sel.allLanes else { return }
+    /// Nur das Bild anhalten: Der Teil zeigt sein erstes Bild, der Ton läuft weiter
+    func freezeSelection() {
+        guard let sel = selection, sel.isVideo, !selectionIsFrozen else { return }
         var next = state
-        next.muted[sel.lane] = (next.muted[sel.lane] ?? []).flatMap { EditMath.subtract($0, minus: [sel.range]) }
+        next.frozen = (next.frozen.flatMap { EditMath.subtract($0, minus: [sel.range]) } + [sel.range])
+            .sorted { $0.lowerBound < $1.lowerBound }
         commit(next)
     }
 
-    /// Bild und Ton verbinden oder trennen
-    func toggleLinked() {
-        linked.toggle()
-        if let sel = selection {
-            selection = Selection(lane: sel.lane, range: sel.range, allLanes: linked || sel.lane == EditState.video)
+    /// Standbild wieder abspielen bzw. stillen Ton-Teil wieder hörbar machen
+    func restoreSelection() {
+        guard let sel = selection else { return }
+        var next = state
+        if sel.isVideo {
+            next.frozen = next.frozen.flatMap { EditMath.subtract($0, minus: [sel.range]) }
+        } else {
+            next.muted[sel.lane] = (next.muted[sel.lane] ?? []).flatMap { EditMath.subtract($0, minus: [sel.range]) }
         }
+        commit(next)
     }
 
     private func commit(_ next: EditState, keepSource: Double? = nil) {
@@ -449,7 +535,9 @@ final class VideoEditModel: ObservableObject {
         Task {
             do {
                 let (comp, ids) = try makeComposition(includeSilent: false)
-                try await RecordingExport.run(composition: comp, audioMix: audioMix(for: comp, ids: ids), options: options, to: target) { [weak self] p in
+                try await RecordingExport.run(composition: comp, audioMix: audioMix(for: comp, ids: ids),
+                                              videoComposition: options.format.isVideo ? videoComposition(for: comp) : nil,
+                                              options: options, to: target) { [weak self] p in
                     Task { @MainActor in self?.exportProgress = p }
                 }
                 exportProgress = nil
@@ -461,19 +549,6 @@ final class VideoEditModel: ObservableObject {
                 try? FileManager.default.removeItem(at: target)
                 message = "Export fehlgeschlagen: \(error.localizedDescription)"
             }
-        }
-    }
-
-    /// Vorlage unverändert in den Zielordner legen (Originalqualität, alle Spuren)
-    func keepOriginal() -> URL? {
-        let target = RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder), date: recordedAt)
-        do {
-            try FileManager.default.moveItem(at: url, to: target)
-            NotificationCenter.default.post(name: .nimbleVideoSaved, object: target)
-            return target
-        } catch {
-            message = "Sichern fehlgeschlagen: \(error.localizedDescription)"
-            return nil
         }
     }
 
@@ -547,7 +622,7 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         Task { await model.load() }
     }
 
-    /// Tasten: Leertaste spielt, S (oder ⌘B) schneidet, ⌫ löscht den Teil, ⌘Z/⇧⌘Z, ←/→ ein Bild (mit ⇧ eine Sekunde),
+    /// Tasten: Leertaste spielt, S (oder ⌘B) schneidet, ⌫ löscht den Teil, F hält das Bild an (Standbild), ⌘Z/⇧⌘Z, ←/→ ein Bild (mit ⇧ eine Sekunde),
     /// ↑/↓ zur vorigen/nächsten Naht, Pos1/Ende, ⌘+/⌘− Zoom, ⌘E exportiert, esc hebt die Auswahl auf
     private func handle(_ event: NSEvent) -> Bool {
         let cmd = event.modifierFlags.contains(.command)
@@ -556,6 +631,7 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         case (49, false): model.togglePlay()
         case (1, false), (11, true): model.cut()
         case (51, false), (117, false): model.deleteSelection()
+        case (3, false): if model.selectionIsFrozen { model.restoreSelection() } else { model.freezeSelection() }
         case (6, true): if shift { model.redo() } else { model.undo() }
         case (14, true): model.export()
         case (123, false): model.step(shift ? -1 : -1.0 / 30)
@@ -579,22 +655,10 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
             if !model.exported.isEmpty { return true }
             let a = NSAlert()
             a.messageText = "Aufnahme noch nicht exportiert"
-            a.informativeText = "„Original sichern“ legt die Aufnahme unverändert in Originalqualität in deinen Ordner. „Verwerfen“ löscht sie."
-            a.addButton(withTitle: "Original sichern")
+            a.informativeText = "Ohne Export geht die Aufnahme verloren. „Video exportieren“ (⌘E) legt sie in deinen Ordner."
             a.addButton(withTitle: "Weiter bearbeiten")
             a.addButton(withTitle: "Verwerfen")
-            switch a.runModal() {
-            case .alertFirstButtonReturn:
-                model.close()   // Datei freigeben, dann verschieben
-                guard let saved = model.keepOriginal() else { return false }
-                NSWorkspace.shared.activateFileViewerSelecting([saved])
-                keptOriginal = true
-                return true
-            case .alertThirdButtonReturn:
-                return true
-            default:
-                return false
-            }
+            return a.runModal() == .alertSecondButtonReturn
         }
         guard model.hasChanges, model.exported.isEmpty else { return true }
         let a = NSAlert()
@@ -605,12 +669,13 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         return a.runModal() == .alertFirstButtonReturn
     }
 
-    private var keptOriginal = false
-
     func windowWillClose(_ notification: Notification) {
         cleanup()
-        // Vorlage aus dem Arbeitsordner entfernen (exportiert, verworfen oder schon verschoben)
-        if model.isDraft && !keptOriginal { try? FileManager.default.removeItem(at: model.url) }
+        // Vorlage samt Mausweg aus dem Arbeitsordner entfernen (exportiert oder verworfen)
+        if model.isDraft {
+            try? FileManager.default.removeItem(at: model.url)
+            try? FileManager.default.removeItem(at: PointerTrack.sidecar(for: model.url))
+        }
     }
 
 
