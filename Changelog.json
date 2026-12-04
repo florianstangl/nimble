@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.14",
+    "date": "2026-12",
+    "summary": "Fragezeichen zur Anleitung in jedem Bereich der Einstellungen.",
+    "items": [
+      { "type": "neu", "text": "Fragezeichen oben rechts in den Einstellungen: öffnet die Anleitung genau zum Bereich, in dem du gerade bist – in jedem Reiter gleich. Der einzelne Anleitungs-Knopf unten bei der Ablage ist dafür weg." }
+    ]
+  },
+  {
     "version": "1.13",
     "date": "2026-12",
     "summary": "Aufgeräumtes Nimble-Menü mit den Einstellungen ganz oben, Reiterleiste in den Einstellungen passt wieder ins Fenster.",

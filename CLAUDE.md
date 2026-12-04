@@ -171,6 +171,8 @@ nicht wieder in Nimble einbauen.
   dem Öffnen vorgebaut), danach nur `isHidden`. Darum muss jede Seite ihre Daten selbst beobachten, und der
   gewählte Reiter liegt in `SettingsSelection.tabState` (eigenes Objekt) – sonst baut ein Wechsel alle Seiten neu,
   die `SettingsSelection` beobachten, und die Glas-Markierung ruckelt. `@Published` nur bei echter Änderung setzen.
+  Hilfe: „?“ oben rechts neben der Reiterleiste öffnet das Anleitungskapitel zum Reiter (`Tab.guideSection`) – keine
+  eigenen „Anleitung öffnen“-Knöpfe in einzelnen Seiten.
   Optionen nur zeigen, wo sie wirken (siehe `StyleEditor`: `titleApplies`, `cornersApply`, `spacingApplies`).
 - `AppFinder.swift` – „macOS-Dock aufteilen“ (nur auf Knopfdruck): Apps aus dem macOS-Dock → Gruppen (`AppGroup`),
   jede Gruppe eine sichtbare Leiste (`placeAsBars`: reihum links/rechts/oben/unten auf dem Bildschirm unter der Maus,

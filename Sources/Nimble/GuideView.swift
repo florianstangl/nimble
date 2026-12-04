@@ -37,6 +37,7 @@ enum GuideContent {
                 ("Menüleiste", "Klick auf das Nimble-Symbol zeigt ganz oben die Einstellungen, darunter alles für alle Docks (ein/aus, vorn/hinten, sperren, neues Dock), die Zwischenablage, die Ablage und „Bildschirmfoto aufnehmen“ – mit den Tastenkürzeln rechts daneben. Ein einzelnes Dock steuerst du per Rechtsklick auf das Dock oder mit seinem Kürzel."),
                 ("Einrichtung", "Beim ersten Start führt Nimble durch Module, wichtige Einstellungen und Berechtigungen. Erneut aufrufen: Einstellungen → Allgemein → „Einrichtung erneut durchgehen …“. Einstellungen aus Dost übernimmt Nimble beim ersten Start automatisch."),
                 ("Rechtsklick", "Fast überall gibt es ein Rechtsklick-Menü mit den passenden Aktionen: auf Docks (überall dasselbe Menü, auf einem Symbol oben ergänzt um Einträge für genau diese App), auf Symbole, auf Einträge der Zwischenablage und auf Dateien in der Ablage. Dort steht auch „Anleitung …“."),
+                ("Hilfe in den Einstellungen", "Das Fragezeichen oben rechts in den Einstellungen öffnet die Anleitung genau zu dem Bereich, in dem du gerade bist. Das kleine ? neben einer Einstellung erklärt nur diese eine Option."),
             ]),
         GuideSection(
             id: "docks", title: "Docks", symbol: "dock.rectangle",

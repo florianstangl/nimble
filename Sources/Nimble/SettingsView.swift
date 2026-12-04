@@ -22,7 +22,22 @@ final class SettingsSelection: ObservableObject {
     /// Fenster „Was ist neu“ (Klick auf die Versionsnummer unten)
     @Published var showWhatsNew = false
 
-    enum Tab: Hashable { case general, docks, clipboard, shelf, system, recorder, guide }
+    enum Tab: Hashable {
+        case general, docks, clipboard, shelf, system, recorder, guide
+
+        /// Kapitel der Anleitung zu diesem Reiter (`GuideContent`)
+        var guideSection: String? {
+            switch self {
+            case .general: "ueberblick"
+            case .docks: "docks"
+            case .clipboard: "zwischenablage"
+            case .shelf: "ablage"
+            case .system: "systemwerte"
+            case .recorder: "aufnahme"
+            case .guide: nil
+            }
+        }
+    }
 
     final class TabState: ObservableObject {
         @Published var tab: Tab = .general
@@ -65,7 +80,20 @@ struct SettingsView: View {
                 tabState.tab = pages[$0].tab
             }
             .fixedSize()
-            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) {
+                // Fragezeichen oben rechts: Anleitung zum gewählten Bereich (auf der Anleitung selbst nicht)
+                if let section = current.guideSection {
+                    Button { Guide.open(section) } label: {
+                        Image(systemName: "questionmark.circle").font(.title3)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Anleitung zu diesem Bereich")
+                    .accessibilityLabel("Anleitung zu diesem Bereich")
+                }
+            }
+            .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 8)
             PageStack(current: current, pages: pages, kept: kept)

@@ -237,10 +237,6 @@ struct ShelfSettingsView: View {
             } header: { Text("Ausschneiden im Finder") } footer: {
                 Hint("Beim Umbenennen und in Textfeldern bleibt ⌘X ganz normal.")
             }
-
-            Section {
-                Button("Anleitung zur Ablage öffnen") { Guide.open("ablage") }
-            }
         }
         .formStyle(.grouped)
         .onAppear { permission.refresh() }
