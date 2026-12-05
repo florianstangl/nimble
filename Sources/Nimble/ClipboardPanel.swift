@@ -986,13 +986,6 @@ struct ClipRowView: View {
         f.dateFormat = "HH:mm 'Uhr'"
         return f
     }()
-    /// Auf der Pinnwand gibt es keine Tages-Überschriften: Datum und Uhrzeit
-    private static let dateTime: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "de_DE")
-        f.dateFormat = "d.M.yyyy, HH:mm 'Uhr'"
-        return f
-    }()
 
     private var meta: String {
         var parts: [String] = []
@@ -1002,7 +995,8 @@ struct ClipRowView: View {
         }
         if row.item.hasPicture, let size = row.item.imageSize { parts.append(size) }
         if let app = row.item.sourceApp { parts.append(app) }
-        parts.append((column == .pinned ? Self.dateTime : Self.time).string(from: row.item.date))
+        // Feste Pins ohne Zeitangabe – die Uhrzeit gehört nur zum laufenden Verlauf
+        if column != .pinned { parts.append(Self.time.string(from: row.item.date)) }
         return parts.joined(separator: " · ")
     }
 
@@ -1063,12 +1057,15 @@ struct ClipRowView: View {
                 Text(row.item.title.isEmpty ? (row.item.text.isEmpty ? "Leerer Textbaustein" : row.item.preview) : row.item.title)
                     .lineLimit(column == .texts ? 2 : 1)
                     .foregroundStyle(primary)
-                Text(column == .pinned && !row.item.title.isEmpty
-                     ? row.item.text.replacingOccurrences(of: "\n", with: " ⏎ ")
-                     : meta)
-                    .clipFont(10.5)
-                    .lineLimit(1)
-                    .foregroundStyle(secondary)
+                let sub = column == .pinned && !row.item.title.isEmpty
+                    ? row.item.text.replacingOccurrences(of: "\n", with: " ⏎ ")
+                    : meta
+                if !sub.isEmpty {
+                    Text(sub)
+                        .clipFont(10.5)
+                        .lineLimit(1)
+                        .foregroundStyle(secondary)
+                }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {

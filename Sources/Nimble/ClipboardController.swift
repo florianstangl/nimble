@@ -527,6 +527,37 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         model.addJump(bundleID: bid, name: name)
     }
 
+    /// Rückfrage mit „Löschen“/„Abbrechen“. Das Fenster tritt dafür kurz zurück und bleibt offen.
+    private func askToDelete(_ alert: NSAlert, in panel: NSPanel) -> Bool {
+        alert.addButton(withTitle: "Löschen")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.buttons.first?.hasDestructiveAction = true
+        let level = panel.level
+        panel.level = .normal
+        NSApp.activate(ignoringOtherApps: true)
+        suppressAutoClose = true
+        let result = alert.runModal()
+        suppressAutoClose = false
+        panel.level = level
+        panel.makeKeyAndOrderFront(nil)
+        return result == .alertFirstButtonReturn
+    }
+
+    /// ⌘⌫ auf einem Eintrag: nie ohne Rückfrage löschen
+    private func confirmDelete(_ item: ClipItem) {
+        guard let panel else { return }
+        let pinned = store.isPinned(item.id)
+        let name = item.title.isEmpty ? (item.hasPicture ? "" : item.preview) : item.title
+        let alert = NSAlert()
+        alert.messageText = pinned ? "Pin löschen?" : (item.hasPicture ? "Eintrag aus dem Verlauf löschen?" : "Text aus dem Verlauf löschen?")
+        var info = name.isEmpty ? "Der Eintrag " : "„\(name.count > 80 ? String(name.prefix(80)) + " …" : name)“ "
+        info += pinned ? "verschwindet von der Pinnwand." : "verschwindet aus dem Verlauf."
+        if item.kind == .video { info += " Die Videodatei bleibt auf dem Mac." }
+        alert.informativeText = info
+        guard askToDelete(alert, in: panel) else { return }
+        if model.editingID == item.id { model.deleteEditing() } else { store.delete(item.id); model.rebuild() }
+    }
+
     /// „Texte leeren …“ / „Bilder & Videos leeren …“ unten im Fenster – erst nach Rückfrage
     private func confirmClear(pictures: Bool) {
         guard let panel else { return }
@@ -539,18 +570,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
             ? "\(what) aus der Spalte „Bilder“. Videodateien bleiben auf dem Mac."
             : "\(what) aus der Spalte „Texte“.")
             + " Die Pinnwand bleibt, wie sie ist."
-        alert.addButton(withTitle: "Löschen")
-        alert.addButton(withTitle: "Abbrechen")
-        alert.buttons.first?.hasDestructiveAction = true
-        let level = panel.level
-        panel.level = .normal
-        NSApp.activate(ignoringOtherApps: true)
-        suppressAutoClose = true
-        let result = alert.runModal()
-        suppressAutoClose = false
-        panel.level = level
-        panel.makeKeyAndOrderFront(nil)
-        guard result == .alertFirstButtonReturn else { return }
+        guard askToDelete(alert, in: panel) else { return }
         if let id = model.editingID, store.item(id: id)?.hasPicture == pictures, !store.isPinned(id) {
             model.closeEditor()
         }
@@ -748,6 +768,8 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
                flags.contains(.shift) || !(searchField?.stringValue.isEmpty ?? true) {
                 return false
             }
+            // ⌘⌫ mit Suchtext löscht Text im Feld, nie einen Eintrag
+            if event.keyCode == 51, !(searchField?.stringValue.isEmpty ?? true) { return false }
         }
         // Bildvorschau: Leertaste öffnet/schließt (in der Spalte Bilder), esc schließt
         if model.previewID != nil, event.keyCode == 53 || event.keyCode == 49 {
@@ -811,10 +833,8 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         case 14:                                                              // ⌘E
             if let item = model.selectedItem, item.kind == .text { model.edit(item) } else { NSSound.beep() }
             return true
-        case 51:                                                              // ⌘⌫
-            if let item = model.selectedItem {
-                if model.editingID == item.id { model.deleteEditing() } else { store.delete(item.id); model.rebuild() }
-            }
+        case 51:                                                              // ⌘⌫ (leeres Suchfeld)
+            if let item = model.selectedItem { confirmDelete(item) } else { NSSound.beep() }
             return true
         case 13:                                                              // ⌘W
             close(paste: nil)

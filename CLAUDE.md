@@ -98,7 +98,9 @@ nicht wieder in Nimble einbauen.
   Kürzel mit Maustaste (`HotKeyCombo.mouseButton`) fängt `MouseHotKeys.swift` per Event-Tap ab, Carbon nur Tasten.
   Nimble hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern (auch im Suchfeld) reicht `ClipboardController.handleKey`
   selbst weiter (`performEdit`: Responder-Kette ab `panel.firstResponder`). Im Suchfeld gehören ⌘⇧←/→ dem Feld,
-  ⌘←/→ nur bei leerem Feld der Seitenwechsel. Verlauf: Tages-Überschriften (`DayHeader`), Zeile nur Uhrzeit;
+  ⌘←/→ nur bei leerem Feld der Seitenwechsel. ⌘⌫ löscht nie ohne Rückfrage: mit Suchtext Text im Feld, bei leerer
+  Suche `confirmDelete` (Rückfragen über `askToDelete`). Verlauf: Tages-Überschriften (`DayHeader`), Zeile nur Uhrzeit,
+  feste Pins ohne Zeitangabe;
   Papierkorb-Menü in der Fußzeile → `confirmClear` → `ClipboardStore.clearHistory(pictures:)` (Pins bleiben).
   Prüfprogramm: `ClipboardController(dockStore:store:testMode: true)` mit Testordner – `open()` ohne `sync()`,
   also ohne Abhören der echten Zwischenablage, ohne Kürzel und globale Tasten-Beobachtung.

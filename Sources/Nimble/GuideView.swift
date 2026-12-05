@@ -63,8 +63,8 @@ enum GuideContent {
             points: [
                 ("Öffnen", "Mit dem Kürzel (Standard ⌃⌥V) oder indem du Strg zweimal schnell tippst. Die Taste ist wählbar (Einstellungen → Zwischenablage): Strg, ⌥, ⇧ oder ein Buchstabe wie X – getippte Buchstaben verschwinden im Textfeld wieder. Ein Klick in eine andere App schließt das Fenster wieder."),
                 ("Suchen und einfügen", "Einfach lostippen sucht. ↑↓ wählt, ← → wechselt die Spalte, ↩ fügt ein, ⌘1 … ⌘0 fügt einen Platz der Pinnwand ein, esc schließt."),
-                ("Im Suchfeld", "Wie in jedem Textfeld: ⌘V fügt einen Suchtext ein, ⌘C, ⌘X, ⌘A und ⌘Z gehen auch. ⌘⇧← markiert den Suchtext bis zum Anfang, ⌫ löscht ihn danach."),
-                ("Datum", "Im Verlauf steht über jedem Tag eine Überschrift („Heute“, „Gestern“, „Sonntag, 29. November“), an jedem Eintrag die Uhrzeit. Auf der Pinnwand stehen Datum und Uhrzeit."),
+                ("Im Suchfeld", "Wie in jedem Textfeld: ⌘V fügt einen Suchtext ein, ⌘C, ⌘X, ⌘A und ⌘Z gehen auch. ⌘⇧← markiert den Suchtext bis zum Anfang, ⌫ löscht ihn danach. ⌘⌫ löscht Suchtext, nie einen Eintrag."),
+                ("Datum", "Im Verlauf steht über jedem Tag eine Überschrift („Heute“, „Gestern“, „Sonntag, 29. November“), an jedem Eintrag die Uhrzeit. Feste Pins zeigen keine Zeit."),
                 ("Verlauf leeren", "Der Papierkorb unten rechts leert nach einer Rückfrage die Texte oder die Bilder & Videos im Verlauf. Die Pinnwand bleibt, Videodateien bleiben auf dem Mac."),
                 ("Text umwandeln", "Rechtsklick auf einen Text → „Text umwandeln“: Zeilenumbrüche entfernen, Leerzeichen bereinigen, GROSS/klein, Satzanfang groß, Tracking aus Links entfernen. Das Ergebnis steht danach oben und ist kopiert."),
                 ("Bilder", "Leertaste zeigt eine große Vorschau. Rechtsklick → Bearbeiten, „Text erkennen und kopieren“ (offline) oder „In die Ablage legen“."),
@@ -76,7 +76,7 @@ enum GuideContent {
             intro: "Links im Fenster liegen deine festen Einträge – auf bis zu 10 Seiten mit je 10 Plätzen.",
             points: [
                 ("Seiten", "Reiter anklicken, Ziffernblock oder ⌥1 … ⌥9. Doppelklick auf einen Reiter benennt die Seite um."),
-                ("Neu und bearbeiten", "＋ oder ⌘N legt einen Textbaustein an, ⌘E bearbeitet, ⌘P heftet einen Eintrag aus dem Verlauf an, ⌘⌫ löscht."),
+                ("Neu und bearbeiten", "＋ oder ⌘N legt einen Textbaustein an, ⌘E bearbeitet, ⌘P heftet einen Eintrag aus dem Verlauf an. ⌘⌫ (bei leerer Suche) löscht den gewählten Eintrag – erst nach Rückfrage."),
                 ("Sortieren", "Einträge ziehen oder ⌥↑↓ – auch auf einen anderen Seiten-Reiter."),
                 ("#Kürzel", "Gib einem Baustein ein #Kürzel (z. B. #gruss). Tippst du es in irgendeiner App, ersetzt Nimble es durch den Text. Braucht die Freigabe „Bedienungshilfen“."),
                 ("Exportieren und importieren", "Einstellungen → Zwischenablage → „Pins exportieren …“ speichert alle Pins (Texte, Bilder, Titel, #Kürzel, Seiten) in einer Datei – zum Sichern oder Teilen. „Pins importieren …“ fügt sie hinzu oder ersetzt deine Pinnwand; der Verlauf ist nie enthalten. Gleiche Pins kommen nicht doppelt, vergebene #Kürzel bleiben deine."),
