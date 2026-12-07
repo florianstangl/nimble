@@ -16,7 +16,9 @@ enum ModuleCatalog {
         ModuleInfo(id: "docks", title: "Docks", symbol: "dock.rectangle",
                    text: "Zusätzliche Docks für Arbeit, KI oder Admin – als feste Leiste, zum Aufklappen oder per Kürzel direkt an der Maus, als Reihe oder Kreis."),
         ModuleInfo(id: "clipboard", title: "Zwischenablage", symbol: "doc.on.clipboard",
-                   text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0 und #Kürzel für Textbausteine. Öffnen mit ⌃⌥V oder Strg doppelt tippen."),
+                   text: "Verlauf für Texte und Bilder, angeheftete Einträge mit ⌘1–0, #Kürzel für Textbausteine und Bildschirmfotos. Öffnen mit ⌃⌥V oder Strg doppelt tippen."),
+        ModuleInfo(id: "shelf", title: "Ablage für Dateien", symbol: "tray.and.arrow.down",
+                   text: "Zwischenparkplatz für Dateien: ablegen, in Ruhe Ordner oder App wechseln, dann ans Ziel ziehen. Öffnen durch Schütteln der Maus beim Ziehen oder ⌃⌥A. Dazu ⌘X im Finder zum Verschieben."),
         ModuleInfo(id: "recorder", title: "Bildschirmaufnahme", symbol: "record.circle",
                    text: "Bereich, Fenster oder Bildschirm als Video – mit Mikrofon und Systemton, leuchtendem Rahmen, Pause und Schneiden. Ab macOS 15."),
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
@@ -29,6 +31,7 @@ extension ModulesConfig {
         switch id {
         case "docks": return docks
         case "clipboard": return clipboard
+        case "shelf": return shelf
         case "system": return system
         case "recorder": return recorder
         default: return false
@@ -39,6 +42,7 @@ extension ModulesConfig {
         switch id {
         case "docks": docks = on
         case "clipboard": clipboard = on
+        case "shelf": shelf = on
         case "system": system = on
         case "recorder": recorder = on
         default: break
@@ -200,7 +204,7 @@ struct DockSplitCard: View {
 /// Berechtigungen direkt vergeben. Jeder Schritt ist sofort wirksam, alles lässt sich überspringen.
 @MainActor
 final class SetupState: ObservableObject {
-    enum Step: Int, CaseIterable { case welcome, modules, clipboard, docks, permissions, done }
+    enum Step: Int, CaseIterable { case welcome, modules, clipboard, shelf, docks, permissions, done }
     @Published var step: Step = .welcome
     @Published var trashOldApp = Migration.oldAppInstalled
     @Published var accessibility = BadgeMonitor.hasPermission
@@ -217,6 +221,7 @@ final class SetupState: ObservableObject {
         Step.allCases.filter {
             switch $0 {
             case .clipboard: return m.clipboard
+            case .shelf: return m.shelf
             case .docks: return m.docks
             default: return true
             }
@@ -232,7 +237,8 @@ struct SetupView: View {
     @StateObject private var state = SetupState()
     @StateObject private var login = LoginItemState()
     @ObservedObject private var updates = UpdateCheck.shared
-    @ObservedObject private var clips = ClipboardStore.shared
+    /// Pins für den Hinweis „aus Dost übernommen“ (Prüfprogramme geben einen Testspeicher)
+    @ObservedObject var clips: ClipboardStore
 
     private var steps: [SetupState.Step] { state.steps(store.config.modules) }
     private var index: Int { steps.firstIndex(of: state.step) ?? 0 }
@@ -262,6 +268,7 @@ struct SetupView: View {
         case .welcome: welcome
         case .modules: modules
         case .clipboard: clipboard
+        case .shelf: shelf
         case .docks: docks
         case .permissions: permissions
         case .done: done
@@ -310,7 +317,7 @@ struct SetupView: View {
 
     private var clipboard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            title("Zwischenablage & Ablage", "Die wichtigsten Einstellungen – alles Weitere unter Einstellungen → Zwischenablage und Ablage.")
+            title("Zwischenablage", "Die wichtigsten Einstellungen – alles Weitere unter Einstellungen → Zwischenablage.")
             card {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack { Text("Zwischenablage öffnen"); Spacer(); HotKeyRecorder(combo: cfg.hotKey, controller: controller) }
@@ -320,14 +327,20 @@ struct SetupView: View {
                 }
             }
             card {
+                HStack { Text("Bildschirmfoto aufnehmen"); Spacer(); HotKeyRecorder(combo: cfg.screenshot.hotKey, controller: controller) }
+            }
+        }
+    }
+
+    private var shelf: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            title("Ablage für Dateien", "Ein Zwischenparkplatz für Dateien: ablegen, Ordner oder App wechseln, dann ans Ziel ziehen. Alles Weitere unter Einstellungen → Ablage.")
+            card {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack { Text("Ablage für Dateien"); Spacer(); HotKeyRecorder(combo: cfg.shelf.hotKey, controller: controller) }
+                    HStack { Text("Ablage öffnen"); Spacer(); HotKeyRecorder(combo: cfg.shelf.hotKey, controller: controller) }
                     Toggle("Öffnen durch Schütteln der Maus beim Ziehen", isOn: cfg.shelf.shake)
                     Toggle("Im Finder mit ⌘X ausschneiden und ⌘V verschieben", isOn: cfg.finderCut)
                 }
-            }
-            card {
-                HStack { Text("Bildschirmfoto aufnehmen"); Spacer(); HotKeyRecorder(combo: cfg.screenshot.hotKey, controller: controller) }
             }
         }
     }
@@ -388,7 +401,8 @@ struct SetupView: View {
 
     private var done: some View {
         VStack(alignment: .leading, spacing: 14) {
-            title("Fertig", "Nimble wohnt oben in der Menüleiste – das Zeichen mit den drei Punkten. Liegen Dateien in der Ablage, leuchtet der große Punkt orange.")
+            title("Fertig", "Nimble wohnt oben in der Menüleiste – das Zeichen mit den drei Punkten."
+                  + (store.config.modules.shelf ? " Liegen Dateien in der Ablage, leuchtet der große Punkt orange." : ""))
             card {
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle("Beim Anmelden starten", isOn: Binding(get: { login.enabled }, set: { login.set($0) }))
@@ -458,9 +472,9 @@ struct SetupView: View {
         if c.modules.clipboard {
             if c.clipboard.pasteDirectly { list.append("direkt einfügen") }
             if c.clipboard.expandAbbreviations { list.append("#Kürzel") }
-            if c.clipboard.finderCut { list.append("⌘X im Finder") }
             if !c.clipboard.appJumps.isEmpty { list.append("App-Sprünge") }
         }
+        if c.modules.shelf && c.clipboard.finderCut { list.append("⌘X im Finder") }
         if c.modules.docks && c.showBadges { list.append("Hinweis-Punkte in Docks") }
         return list
     }

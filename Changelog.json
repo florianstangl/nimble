@@ -2,8 +2,10 @@
   {
     "version": "1.16",
     "date": "2026-12",
-    "summary": "Bildbearbeitung: Stift mit einstellbarer Stärke und Deckkraft statt Stift plus Textmarker, neuer Radiergummi, Einstellungen direkt am Werkzeug.",
+    "summary": "Ablage für Dateien als eigenes Modul – auch ganz allein nutzbar. Bildbearbeitung: Stift mit Stärke und Deckkraft, Radiergummi, Einstellungen am Werkzeug.",
     "items": [
+      { "type": "neu", "text": "Ablage für Dateien ist ein eigenes Modul: unter Einstellungen → Allgemein und in der Einrichtung einzeln ein- und ausschaltbar – auch als einziges Modul, ganz ohne Zwischenablage oder Docks. ⌘X im Finder gehört jetzt zur Ablage. Wer die Zwischenablage aus hatte, behält auch die Ablage aus." },
+      { "type": "besser", "text": "Einrichtung: eigener Schritt „Ablage für Dateien“ mit Kürzel, Schütteln und ⌘X im Finder; der Schritt „Zwischenablage“ zeigt nur noch die Zwischenablage." },
       { "type": "neu", "text": "Bildbearbeitung: Radiergummi (E). Er radiert Markierungen ganz oder nur teilweise weg (100 % bis 20 %), das Bild darunter bleibt unberührt – auch Verpixeltes wird so wieder sichtbar. Der Zeiger zeigt als Kreis, wie groß er ist." },
       { "type": "neu", "text": "Bildbearbeitung: Stärke und Deckkraft stellst du direkt am Werkzeug ein – Klick auf den kleinen Pfeil ▾, erneuter Klick auf das gewählte Werkzeug oder Rechtsklick. Fünf Stärken (Tasten 1–5) und fünf Deckkraft-Stufen; jedes Werkzeug merkt sich seine Einstellung." },
       { "type": "besser", "text": "Bildbearbeitung: Stift (S) statt Stift und Textmarker. Breit und mit 40 % Deckkraft wird der Stift zum Textmarker. Die drei losen Stärke-Knöpfe in der Leiste sind weg." }

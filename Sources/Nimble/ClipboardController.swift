@@ -367,6 +367,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         searchField?.stringValue = ""
         purgeOld()
         model.accessibilityMissing = cfg.pasteDirectly && !AXIsProcessTrusted()
+        model.shelfAvailable = dockStore.config.modules.shelf
         model.rebuild()
         model.resetFocus()
 

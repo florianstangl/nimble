@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.openSettings(tab: .guide)
         }
         clipboard.putFilesInShelf = { [weak self] urls in
-            guard let self else { return }
+            guard let self, self.store.config.modules.shelf else { NSSound.beep(); return }
             self.shelf.show(byShake: false)
             self.shelf.add(urls)
         }
@@ -159,6 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.sectionHeader(title: "Zwischenablage"))
             _ = item("Zwischenablage öffnen", #selector(openClipboard(_:)), combo: store.config.clipboard.hotKey)
             _ = item("Bildschirmfoto aufnehmen", #selector(takeScreenshot(_:)), combo: store.config.clipboard.screenshot.hotKey)
+        }
+        if mods.shelf {
+            menu.addItem(.sectionHeader(title: "Ablage"))
             let count = shelf.urls.count
             _ = item(count > 0 ? "Ablage für Dateien (\(count))" : "Ablage für Dateien", #selector(toggleShelf(_:)),
                      combo: store.config.clipboard.shelf.hotKey, state: shelf.isVisible)
@@ -278,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clipboard.sync()
         shelf.sync()
         ScreenRecorder.shared.sync()
-        FinderCut.shared.update(enabled: store.config.modules.clipboard && store.config.clipboard.finderCut)
+        FinderCut.shared.update(enabled: store.config.modules.shelf && store.config.clipboard.finderCut)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -296,7 +299,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 store: store,
                 controller: controller,
                 openDockSettings: { [weak self] in self?.openSettings(tab: .docks) },
-                onDone: { [weak self] in self?.welcomeWindow?.close() }
+                onDone: { [weak self] in self?.welcomeWindow?.close() },
+                clips: ClipboardStore.shared
             ))
             let window = NSWindow(contentViewController: host)
             window.title = "Nimble"

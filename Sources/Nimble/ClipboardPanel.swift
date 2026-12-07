@@ -83,6 +83,8 @@ final class ClipPanelModel: ObservableObject {
     var onRecognizeText: ((ClipItem) -> Void)?
     var onEditImage: ((ClipItem) -> Void)?
     var onToShelf: ((ClipItem) -> Void)?
+    /// Modul „Ablage“ an? Sonst fehlt „In die Ablage legen“
+    @Published var shelfAvailable = true
     var onOpenSettings: (() -> Void)?
     /// Verlauf leeren nach Rückfrage: `true` = Bilder & Videos, `false` = Texte
     var onClearHistory: ((Bool) -> Void)?
@@ -763,7 +765,9 @@ struct ClipListView: View {
             Button("Bearbeiten …") { model.onEditImage?(item) }
             Divider()
             Button("Text erkennen und kopieren") { model.onRecognizeText?(item) }
-            Button("In die Ablage legen") { model.onToShelf?(item) }
+            if model.shelfAvailable {
+                Button("In die Ablage legen") { model.onToShelf?(item) }
+            }
             Divider()
         }
         Button("Einfügen") { onActivate(item) }

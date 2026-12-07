@@ -104,7 +104,9 @@ nicht wieder in Nimble einbauen.
   Papierkorb-Menü in der Fußzeile → `confirmClear` → `ClipboardStore.clearHistory(pictures:)` (Pins bleiben).
   Prüfprogramm: `ClipboardController(dockStore:store:testMode: true)` mit Testordner – `open()` ohne `sync()`,
   also ohne Abhören der echten Zwischenablage, ohne Kürzel und globale Tasten-Beobachtung.
-- `FileShelf.swift` – Ablage für Dateien (Teil des Moduls Zwischenablage): `ShakeDetector` erkennt Schütteln beim Ziehen
+- `FileShelf.swift` – Ablage für Dateien, eigenes Modul `ModulesConfig.shelf` (ohne gespeicherten Wert = wie
+  `clipboard`, damit beim Update nichts anspringt; geht auch allein; ⌘X im Finder hängt daran, Einrichtungs-Schritt
+  `.shelf`; Einstellungen liegen weiter in `ClipboardConfig.shelf`/`finderCut`): `ShakeDetector` erkennt Schütteln beim Ziehen
   über einen globalen Maus-Monitor + `NSPasteboard(name: .drag)`; die Ablage hält nur Datei-Verweise (`ShelfConfig`).
   Aktionen (nur Rechtsklick, für die Auswahl) in `ShelfWork.swift`: ZIP per `ditto`, Bilder per ImageIO, PDF per PDFKit,
   Ergebnisse im Cache-Ordner `Ablage`, zurücknehmbar (`ShelfUndoStep`, löscht nur im Cache-Ordner). Herausziehen nach

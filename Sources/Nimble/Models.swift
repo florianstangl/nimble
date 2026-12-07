@@ -464,17 +464,20 @@ struct ModulesConfig: Codable, Equatable {
     var docks: Bool = true
     var system: Bool = true      // Systemwerte in der Menüleiste
     var clipboard: Bool = true
+    var shelf: Bool = true       // Ablage für Dateien (mit ⌘X im Finder) – eigenes Modul, geht auch allein
     var recorder: Bool = false   // Bildschirmaufnahme (ab macOS 15), anfangs aus
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case docks, system, clipboard, recorder }
+    enum CodingKeys: String, CodingKey { case docks, system, clipboard, shelf, recorder }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         docks = try c.decodeIfPresent(Bool.self, forKey: .docks) ?? true
         system = try c.decodeIfPresent(Bool.self, forKey: .system) ?? true
         clipboard = try c.decodeIfPresent(Bool.self, forKey: .clipboard) ?? true
+        // Früher Teil der Zwischenablage: ohne eigenen Wert so wie die Zwischenablage (nichts springt beim Update an)
+        shelf = try c.decodeIfPresent(Bool.self, forKey: .shelf) ?? clipboard
         recorder = try c.decodeIfPresent(Bool.self, forKey: .recorder) ?? false
     }
 }

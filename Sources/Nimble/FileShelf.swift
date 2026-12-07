@@ -101,7 +101,7 @@ final class FileShelf: NSObject, NSDraggingSource {
             cleanedWorkFolder = true
             ShelfWork.clearWorkFolder()
         }
-        let moduleOn = store.config.modules.clipboard
+        let moduleOn = store.config.modules.shelf
         let watch = moduleOn && cfg.shake
         if watch, monitor == nil {
             dragBaseline = NSPasteboard(name: .drag).changeCount
@@ -158,7 +158,7 @@ final class FileShelf: NSObject, NSDraggingSource {
 
     /// Symbol zeigt, ob etwas in der Ablage liegt (mit Anzahl) und ob sie offen ist
     private func updateStatusItem() {
-        let dot = store.config.modules.clipboard && cfg.indicator == .dot && !urls.isEmpty
+        let dot = store.config.modules.shelf && cfg.indicator == .dot && !urls.isEmpty
         onIndicator?(dot ? urls.count : 0)
         guard let button = statusItem?.button else { return }
         let symbol = urls.isEmpty ? "tray" : "tray.full"

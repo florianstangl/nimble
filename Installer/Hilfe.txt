@@ -28,7 +28,8 @@ Der Befehl beendet einen hängenden Startversuch und entfernt nur den Vermerk
 
 3. NACH DEM START
 • Eine kurze Einrichtung fragt, welche Module du nutzen willst (Docks,
-  Zwischenablage mit Ablage, Systemwerte), und die wichtigsten Einstellungen.
+  Zwischenablage, Ablage für Dateien, Systemwerte, Bildschirmaufnahme – auch
+  nur ein einziges), und die wichtigsten Einstellungen.
   Jeder Schritt lässt sich überspringen.
 • Im Schritt „Berechtigungen“ gibst du direkt „Bedienungshilfen“ frei (für
   direktes Einfügen, #Kürzel, Hinweis-Punkte) – alles freiwillig.

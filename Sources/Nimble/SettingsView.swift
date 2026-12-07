@@ -61,6 +61,8 @@ struct SettingsView: View {
             p.append(SettingsPage(.clipboard, "Zwischenablage") {
                 AnyView(ClipboardSettingsView(store: store, clips: ClipboardStore.shared, controller: controller))
             })
+        }
+        if m.shelf {
             p.append(SettingsPage(.shelf, "Ablage") { AnyView(ShelfSettingsView(store: store, controller: controller)) })
         }
         if m.recorder && ScreenRecorder.isSupported {
