@@ -132,7 +132,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     func takeScreenshot() {
         guard enabled else { return }
         if panel?.isVisible == true { close(paste: nil) }
-        ScreenCapture.captureArea { [weak self] image in
+        ScreenCapture.captureArea(freeze: cfg.screenshot.freeze) { [weak self] image in
             guard let self, let image else { return }
             if self.cfg.screenshot.openEditor {
                 ImageEditorWindow.open(image: image, title: "Bildschirmfoto") { [weak self] rep in self?.copyImage(rep) }

@@ -107,7 +107,8 @@ enum GuideContent {
             id: "bildschirmfoto", title: "Bildschirmfotos", symbol: "camera.viewfinder",
             intro: "Nimble nimmt selbst Bildschirmfotos auf und übernimmt die von macOS.",
             points: [
-                ("Aufnehmen", "Kürzel (Standard ⌘⇧2) oder Menüleiste → „Bildschirmfoto aufnehmen“. Bereich mit der Maus aufziehen, Leertaste nimmt ein ganzes Fenster, esc bricht ab."),
+                ("Aufnehmen", "Kürzel (Standard ⌘⇧2) oder Menüleiste → „Bildschirmfoto aufnehmen“. Bereich mit der Maus aufziehen, Leertaste nimmt ein ganzes Fenster, esc oder Rechtsklick bricht ab."),
+                ("Eingefroren", "Im Moment des Kürzels hält Nimble den Bildschirm fest (leicht abgedunkelt). So erwischst du auch offene Menüs, Hover-Effekte oder ein bestimmtes Videobild. Abschaltbar: Einstellungen → Zwischenablage → „Bildschirm beim Auswählen einfrieren“ – dann wählst du wie bei macOS auf dem laufenden Bildschirm."),
                 ("Danach", "Das Bild öffnet sich im Bearbeitungsfenster. „OK“ legt es in die Zwischenablage. Ohne Bearbeiten geht es direkt in die Zwischenablage (einstellbar)."),
                 ("Freigabe", "Beim ersten Mal fragt macOS nach „Bildschirmaufnahme“. Ohne diese Freigabe zeigt das Bild nur den Schreibtisch."),
                 ("macOS-Bildschirmfotos", "Mit ⌘⇧3, ⌘⇧4 oder ⌘⇧5 aufgenommene Bilder erscheinen automatisch unter „Bilder“ in der Zwischenablage (abschaltbar)."),

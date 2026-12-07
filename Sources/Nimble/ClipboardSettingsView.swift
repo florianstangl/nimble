@@ -156,6 +156,8 @@ struct ClipboardSettingsView: View {
 
             Section {
                 LabeledContent("Kürzel") { HotKeyRecorder(combo: cfg.screenshot.hotKey, controller: controller) }
+                Toggle("Bildschirm beim Auswählen einfrieren", isOn: cfg.screenshot.freeze)
+                    .help("Nimble hält den Bildschirm im Moment des Kürzels fest – offene Menüs, Hover-Effekte und laufende Videos bleiben stehen, während du den Bereich wählst.")
                 Toggle("Danach im Bearbeitungsfenster öffnen", isOn: cfg.screenshot.openEditor)
                 Toggle("Bildschirmfotos von macOS (⌘⇧3/4/5) übernehmen", isOn: cfg.screenshot.parkSystemScreenshots)
                 if !ScreenCapture.hasPermission {

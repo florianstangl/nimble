@@ -20,11 +20,23 @@ enum ScreenCapture {
         }
     }
 
-    /// Nimmt einen Bereich auf; `completion` bekommt das Bild (nil = abgebrochen)
-    static func captureArea(completion: @escaping @MainActor (NSImage?) -> Void) {
+    /// Nimmt einen Bereich auf; `completion` bekommt das Bild (nil = abgebrochen).
+    /// `freeze`: erst ein Standbild aller Bildschirme, die Auswahl geschieht darauf (`FrozenSelection`).
+    /// Ohne Freigabe oder wenn das Standbild nicht klappt: Auswahl von macOS (`screencapture -i`).
+    static func captureArea(freeze: Bool = false, completion: @escaping @MainActor (NSImage?) -> Void) {
         guard !running else { return }
         if !hasPermission { requestPermission() }
         running = true
+        if freeze && hasPermission {
+            FrozenSelection.start(completion: { image in
+                running = false
+                completion(image)
+            }, fallback: {
+                running = false
+                captureArea(freeze: false, completion: completion)
+            })
+            return
+        }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("nimble-aufnahme-\(UUID().uuidString).png")
         Task.detached(priority: .userInitiated) {
             let p = Process()

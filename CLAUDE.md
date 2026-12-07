@@ -125,6 +125,10 @@ nicht wieder in Nimble einbauen.
   der Radiergummi (`.eraser`) zeichnet dort mit `.destinationOut` und Deckkraft = wie stark radiert wird – das Bild
   selbst wird nie verändert, ⌘Z nimmt einen Radier-Strich zurück. Markierung mit Deckkraft < 1 in eigener Ebene
   (Überlappungen in einer Markierung bleiben gleich hell). Markierungen in Bildpixeln, Export in Originalauflösung mit gleicher DPI.
+- `FrozenScreenshot.swift` – Bildschirmfoto auf eingefrorenem Bildschirm (`ScreenshotConfig.freeze`, Standard an):
+  Standbild je Bildschirm per `SCScreenshotManager`, darüber `FrozenWindow` (Bild als Ebene, nur die Auswahl zeichnet
+  neu), Auswahl/Leertaste-Fenster/esc in `FrozenSelection`, Ausschnitt in voller Auflösung (`FrozenScreen.crop`).
+  Ohne Freigabe oder bei Fehler Rückfall auf `screencapture -i`.
 - `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
   (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.
 - Ordnersymbole in Docks nehmen Dateien auf (`IconView.folderDrop`), sonst geht ein Drop ans Dock.

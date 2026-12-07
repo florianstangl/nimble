@@ -630,10 +630,11 @@ struct ScreenshotConfig: Codable, Equatable {
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_2, modifiers: cmdKey | shiftKey, keyLabel: "2")
     var openEditor: Bool = true            // nach der Aufnahme im Bearbeitungsfenster öffnen
     var parkSystemScreenshots: Bool = true // Bildschirmfotos von macOS (⌘⇧3/4/5) in die Zwischenablage übernehmen
+    var freeze: Bool = true                // Bildschirm beim Auswählen einfrieren (Standbild, dann Bereich wählen)
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case hotKey, openEditor, parkSystemScreenshots }
+    enum CodingKeys: String, CodingKey { case hotKey, openEditor, parkSystemScreenshots, freeze }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -641,6 +642,7 @@ struct ScreenshotConfig: Codable, Equatable {
         hotKey = c.contains(.hotKey) ? try c.decodeIfPresent(HotKeyCombo.self, forKey: .hotKey) : d.hotKey
         openEditor = try c.decodeIfPresent(Bool.self, forKey: .openEditor) ?? d.openEditor
         parkSystemScreenshots = try c.decodeIfPresent(Bool.self, forKey: .parkSystemScreenshots) ?? d.parkSystemScreenshots
+        freeze = try c.decodeIfPresent(Bool.self, forKey: .freeze) ?? d.freeze
     }
 
     func encode(to encoder: Encoder) throws {
@@ -648,6 +650,7 @@ struct ScreenshotConfig: Codable, Equatable {
         try c.encode(hotKey, forKey: .hotKey)          // nil bewusst speichern (Kürzel entfernt)
         try c.encode(openEditor, forKey: .openEditor)
         try c.encode(parkSystemScreenshots, forKey: .parkSystemScreenshots)
+        try c.encode(freeze, forKey: .freeze)
     }
 }
 
