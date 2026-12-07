@@ -117,7 +117,12 @@ nicht wieder in Nimble einbauen.
   eigene Bilder in `~/Library/Application Support/Nimble/icons`, Editor (`LinkEditorView`, `LinkEditing.shared`).
 - `TextTools.swift` – Text-Aktionen (`TextAction`) und Texterkennung (`TextRecognizer`, Vision, offline)
 - `ImageEditor.swift` – Bildbearbeitung (`ImageEditorWindow`, `EditorCanvas`, `MarkRenderer`), angeheftete Bilder
-  (`PinnedImageWindow`). Markierungen in Bildpixeln, Export in Originalauflösung mit gleicher DPI.
+  (`PinnedImageWindow`). Werkzeuge mit Einstellungen (`EditTool.hasStyle`) haben ▾ am Knopf (`EditorToolButton.setMenu`: Klick auf ▾, zweiter
+  Klick, Rechtsklick → `toolMenu`). Stärke-Stufe + Deckkraft je Werkzeug in `ToolStyle` (UserDefaults
+  `editor.style.<tool>`). Alle Markierungen liegen in `MarkRenderer.draw` auf einer Transparenz-Ebene über dem Bild;
+  der Radiergummi (`.eraser`) zeichnet dort mit `.destinationOut` und Deckkraft = wie stark radiert wird – das Bild
+  selbst wird nie verändert, ⌘Z nimmt einen Radier-Strich zurück. Markierung mit Deckkraft < 1 in eigener Ebene
+  (Überlappungen in einer Markierung bleiben gleich hell). Markierungen in Bildpixeln, Export in Originalauflösung mit gleicher DPI.
 - `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
   (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.
 - Ordnersymbole in Docks nehmen Dateien auf (`IconView.folderDrop`), sonst geht ein Drop ans Dock.

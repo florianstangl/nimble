@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 // MARK: - Modell
 
-enum EditTool: CaseIterable {
-    case rect, ellipse, line, arrow, marker, pixelate, text
+enum EditTool: String, CaseIterable {
+    case rect, ellipse, line, arrow, pen, eraser, pixelate, text
 
     var symbol: String {
         switch self {
@@ -13,7 +13,8 @@ enum EditTool: CaseIterable {
         case .ellipse: return "circle"
         case .line: return "line.diagonal"
         case .arrow: return "arrow.up.right"
-        case .marker: return "highlighter"
+        case .pen: return "pencil.tip"
+        case .eraser: return "eraser"
         case .pixelate: return "checkerboard.rectangle"
         case .text: return "textformat"
         }
@@ -25,7 +26,8 @@ enum EditTool: CaseIterable {
         case .ellipse: return "Ellipse (O)"
         case .line: return "Linie (L)"
         case .arrow: return "Pfeil (A)"
-        case .marker: return "Textmarker (M)"
+        case .pen: return "Stift (S) – breit und durchscheinend wird er zum Textmarker"
+        case .eraser: return "Radiergummi (E) – radiert Markierungen ganz oder nur teilweise weg, das Bild bleibt"
         case .pixelate: return "Verpixeln (P)"
         case .text: return "Text (T)"
         }
@@ -37,10 +39,61 @@ enum EditTool: CaseIterable {
         case .ellipse: return "o"
         case .line: return "l"
         case .arrow: return "a"
-        case .marker: return "m"
+        case .pen: return "s"
+        case .eraser: return "e"
         case .pixelate: return "p"
         case .text: return "t"
         }
+    }
+
+    /// Hat das Werkzeug ein Menü mit Stärke und Deckkraft (kleiner Pfeil am Knopf)?
+    var hasStyle: Bool { self != .pixelate }
+    var isFreehand: Bool { self == .pen || self == .eraser }
+
+    /// Stärke in Fensterpunkten, je Stufe (Text: Schriftgröße, Radiergummi: Durchmesser)
+    var sizes: [CGFloat] {
+        switch self {
+        case .text: return [12, 16, 24, 36, 54]
+        case .eraser: return [10, 20, 34, 56, 90]
+        default: return [2, 3, 6, 10, 22]
+        }
+    }
+
+    var sizeNames: [String] {
+        switch self {
+        case .text, .eraser: return ["Sehr klein", "Klein", "Mittel", "Groß", "Sehr groß"]
+        default: return ["Fein", "Dünn", "Mittel", "Dick", "Breit"]
+        }
+    }
+
+    var sizeHeader: String {
+        switch self {
+        case .text: return "Schriftgröße"
+        case .eraser: return "Größe"
+        default: return "Stärke"
+        }
+    }
+
+    var opacityHeader: String { self == .eraser ? "Radiert" : "Deckkraft" }
+}
+
+/// Stärke-Stufe (0 … 4) und Deckkraft eines Werkzeugs – bleibt je Werkzeug gespeichert
+struct ToolStyle: Codable, Equatable {
+    var level = 2
+    var opacity: CGFloat = 1
+
+    static let opacities: [CGFloat] = [1, 0.8, 0.6, 0.4, 0.2]
+
+    static func load(_ tool: EditTool) -> ToolStyle {
+        guard let data = UserDefaults.standard.data(forKey: "editor.style." + tool.rawValue),
+              var style = try? JSONDecoder().decode(ToolStyle.self, from: data) else { return ToolStyle() }
+        style.level = min(max(style.level, 0), tool.sizes.count - 1)
+        style.opacity = min(max(style.opacity, 0.05), 1)
+        return style
+    }
+
+    func save(_ tool: EditTool) {
+        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: "editor.style." + tool.rawValue) }
     }
 }
 
@@ -52,6 +105,7 @@ struct Mark {
     var points: [CGPoint] = []
     var color: NSColor
     var width: CGFloat
+    var opacity: CGFloat = 1
     var text = ""
     var fontSize: CGFloat = 0
 
@@ -61,7 +115,7 @@ struct Mark {
 
     var isMeaningful: Bool {
         switch tool {
-        case .marker: return points.count > 1
+        case .pen, .eraser: return !points.isEmpty
         case .text: return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         default: return hypot(a.x - b.x, a.y - b.y) > 3
         }
@@ -72,9 +126,48 @@ struct Mark {
 
 @MainActor
 enum MarkRenderer {
-    /// Zeichnet die Markierungen im aktuellen Grafikkontext (Koordinaten = Bildpixel)
+    /// Zeichnet die Markierungen im aktuellen Grafikkontext (Koordinaten = Bildpixel).
+    /// Alle Markierungen liegen auf einer eigenen Ebene über dem Bild: Der Radiergummi nimmt dort
+    /// Farbe weg (ganz oder teilweise) und lässt das Bild darunter unberührt.
     static func draw(_ marks: [Mark], pixelated: CGImage?, imageSize: CGSize) {
-        for mark in marks { draw(mark, pixelated: pixelated, imageSize: imageSize) }
+        guard !marks.isEmpty, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        for mark in marks {
+            if mark.tool == .eraser {
+                erase(mark, in: ctx)
+            } else if mark.opacity < 1 {
+                // eigene Ebene: Überlappungen innerhalb einer Markierung (Pfeilspitze, Kontur) bleiben gleich hell
+                ctx.saveGState()
+                ctx.setAlpha(mark.opacity)
+                ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+                draw(mark, pixelated: pixelated, imageSize: imageSize)
+                ctx.endTransparencyLayer()
+                ctx.restoreGState()
+            } else {
+                draw(mark, pixelated: pixelated, imageSize: imageSize)
+            }
+        }
+        ctx.endTransparencyLayer()
+    }
+
+    private static func freehandPath(_ m: Mark) -> NSBezierPath {
+        let path = NSBezierPath()
+        path.move(to: m.points[0])
+        if m.points.count == 1 { path.line(to: m.points[0]) }      // Klick ohne Ziehen = Punkt
+        for p in m.points.dropFirst() { path.line(to: p) }
+        path.lineWidth = m.width
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        return path
+    }
+
+    private static func erase(_ m: Mark, in ctx: CGContext) {
+        guard !m.points.isEmpty else { return }
+        ctx.saveGState()
+        ctx.setBlendMode(.destinationOut)
+        NSColor.black.withAlphaComponent(m.opacity).setStroke()
+        freehandPath(m).stroke()
+        ctx.restoreGState()
     }
 
     static func draw(_ m: Mark, pixelated: CGImage?, imageSize: CGSize) {
@@ -95,16 +188,12 @@ enum MarkRenderer {
             path.stroke()
         case .arrow:
             drawArrow(m)
-        case .marker:
-            guard m.points.count > 1 else { return }
-            let path = NSBezierPath()
-            path.move(to: m.points[0])
-            for p in m.points.dropFirst() { path.line(to: p) }
-            path.lineWidth = m.width * 4
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            m.color.withAlphaComponent(0.38).setStroke()
-            path.stroke()
+        case .pen:
+            guard !m.points.isEmpty else { return }
+            m.color.setStroke()
+            freehandPath(m).stroke()
+        case .eraser:
+            break   // wirkt nur auf der Ebene der Markierungen (siehe oben)
         case .pixelate:
             guard let pixelated, let ctx = NSGraphicsContext.current?.cgContext else {
                 // Vorschau beim Ziehen, solange das verpixelte Bild noch fehlt
@@ -312,7 +401,16 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
 
     var tool: EditTool = .arrow { didSet { endTextEditing(commit: true); window?.invalidateCursorRects(for: self) } }
     var color: NSColor = NSColor(hex: "#FF3B30") ?? .systemRed
-    var widthLevel = 1                       // 0 dünn, 1 mittel, 2 dick
+    /// Stärke und Deckkraft je Werkzeug (gespeichert, gelten für neue Markierungen)
+    private(set) var styles: [EditTool: ToolStyle] = Dictionary(uniqueKeysWithValues: EditTool.allCases.map { ($0, ToolStyle.load($0)) })
+    var style: ToolStyle { styles[tool] ?? ToolStyle() }
+
+    func setStyle(_ style: ToolStyle, for tool: EditTool) {
+        styles[tool] = style
+        style.save(tool)
+        if tool == self.tool { window?.invalidateCursorRects(for: self) }
+        onChange?()
+    }
     var framed = false { didSet { needsLayout = true; needsDisplay = true; onChange?() } }
     /// Hintergrund und Abstand des Rahmens (zuletzt gewählte Werte bleiben gespeichert)
     var backdrop: [NSColor] = EditorBackdrop.saved { didSet { EditorBackdrop.saved = backdrop; needsDisplay = true; onChange?() } }
@@ -342,8 +440,8 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
 
     /// Stärke und Schriftgröße so, wie man sie im Fenster sieht (Punkte), umgerechnet in Bildpixel –
     /// sonst wären Striche auf großen, verkleinert angezeigten Bildern kaum zu sehen
-    var strokeWidth: CGFloat { [3.0, 6.0, 10.0][widthLevel] / max(scale, 0.01) }
-    var fontSize: CGFloat { [16.0, 24.0, 36.0][widthLevel] / max(scale, 0.01) }
+    var strokeWidth: CGFloat { tool.sizes[style.level] / max(scale, 0.01) }
+    var fontSize: CGFloat { EditTool.text.sizes[styles[.text]?.level ?? 2] / max(scale, 0.01) }
 
     var hasChanges: Bool { !marks.isEmpty || framed }
 
@@ -410,7 +508,29 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
     }
 
     override func resetCursorRects() {
-        addCursorRect(imageRect, cursor: tool == .text ? .iBeam : .crosshair)
+        let cursor: NSCursor
+        switch tool {
+        case .text: cursor = .iBeam
+        case .eraser: cursor = Self.circleCursor(diameter: tool.sizes[style.level])
+        default: cursor = .crosshair
+        }
+        addCursorRect(imageRect, cursor: cursor)
+    }
+
+    /// Kreis in Größe des Radiergummis – man sieht, was er erfasst
+    private static func circleCursor(diameter: CGFloat) -> NSCursor {
+        let d = min(max(diameter, 8), 120), side = d + 4
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { r in
+            let circle = NSBezierPath(ovalIn: r.insetBy(dx: 2, dy: 2))
+            circle.lineWidth = 2.5
+            NSColor.black.withAlphaComponent(0.55).setStroke()
+            circle.stroke()
+            circle.lineWidth = 1.2
+            NSColor.white.setStroke()
+            circle.stroke()
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: side / 2, y: side / 2))
     }
 
     // MARK: Maus
@@ -424,7 +544,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
             return
         }
         if tool == .pixelate && pixelated == nil { pixelated = MarkRenderer.pixelate(base) }
-        current = Mark(tool: tool, a: p, b: p, points: [p], color: color, width: strokeWidth)
+        current = Mark(tool: tool, a: p, b: p, points: [p], color: color, width: strokeWidth, opacity: style.opacity)
         needsDisplay = true
     }
 
@@ -447,7 +567,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
             }
         }
         m.b = p
-        if m.tool == .marker { m.points.append(p) }
+        if m.tool.isFreehand { m.points.append(p) }
         current = m
         needsDisplay = true
     }
@@ -490,7 +610,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
         field.drawsBackground = true
         field.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.75)
         field.focusRingType = .none
-        field.textColor = color
+        field.textColor = color.withAlphaComponent(styles[.text]?.opacity ?? 1)
         field.font = .systemFont(ofSize: fontSize * scale, weight: .semibold)
         field.placeholderString = "Text"
         field.delegate = self
@@ -526,7 +646,8 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
         field.removeFromSuperview()
         window?.makeFirstResponder(self)
         guard commit else { return }
-        let m = Mark(tool: .text, a: textAnchor, b: textAnchor, color: color, width: strokeWidth, text: text, fontSize: fontSize)
+        let m = Mark(tool: .text, a: textAnchor, b: textAnchor, color: color, width: strokeWidth,
+                     opacity: styles[.text]?.opacity ?? 1, text: text, fontSize: fontSize)
         if m.isMeaningful { add(m) }
     }
 
@@ -552,7 +673,38 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
 @MainActor
 final class EditorToolButton: NSButton {
     private var handler: (() -> Void)?
+    /// Werkzeug mit Einstellungen: kleiner Pfeil unten rechts; Klick auf den Pfeil oder Rechtsklick öffnet das Menü
+    private var menuHandler: (() -> Void)?
+    private var chevron: NSImageView?
     var isActive = false { didSet { updateLook() } }
+
+    func setMenu(_ action: @escaping () -> Void) {
+        menuHandler = action
+        let v = NSImageView(image: NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "Einstellungen")?
+            .withSymbolConfiguration(.init(pointSize: 6.5, weight: .bold)) ?? NSImage())
+        v.frame = NSRect(x: 24, y: 2, width: 9, height: 7)
+        v.imageScaling = .scaleProportionallyDown
+        addSubview(v)
+        chevron = v
+        constraints.first { $0.firstAttribute == .width }?.constant = 36
+        imageHugsTitle = false
+        updateLook()
+    }
+
+    /// Klick rechts im Pfeil-Bereich öffnet das Menü statt das Werkzeug zu wählen
+    private var clickedChevron: Bool {
+        guard menuHandler != nil, let event = NSApp.currentEvent, event.window === window else { return false }
+        return convert(event.locationInWindow, from: nil).x >= bounds.width - 12
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if let menuHandler { menuHandler() } else { super.rightMouseDown(with: event) }
+    }
+
+    override func layout() {
+        super.layout()
+        chevron?.frame.origin = NSPoint(x: bounds.width - 11, y: isFlipped ? bounds.height - 9 : 2)
+    }
 
     convenience init(symbol: String, help: String, action: @escaping () -> Void) {
         self.init(image: NSImage(systemSymbolName: symbol, accessibilityDescription: help)?
@@ -579,9 +731,12 @@ final class EditorToolButton: NSButton {
     private func updateLook() {
         layer?.backgroundColor = isActive ? NSColor.controlAccentColor.withAlphaComponent(0.25).cgColor : NSColor.clear.cgColor
         contentTintColor = isActive ? .controlAccentColor : .labelColor
+        chevron?.contentTintColor = isActive ? .controlAccentColor : .secondaryLabelColor
     }
 
-    @objc private func fire() { handler?() }
+    @objc private func fire() {
+        if clickedChevron, let menuHandler { menuHandler() } else { handler?() }
+    }
 }
 
 // MARK: - Fenster
@@ -593,7 +748,6 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
     let canvas: EditorCanvas
     private var toolButtons: [EditTool: EditorToolButton] = [:]
     private var frameButton: EditorToolButton?
-    private var widthButtons: [EditorToolButton] = []
     private enum ColorTarget { case stroke, backdrop }
     private var colorTarget = ColorTarget.stroke
     private var colorButton: NSButton?
@@ -662,13 +816,21 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         bar.addArrangedSubview(EditorToolButton(symbol: "xmark.circle.fill", help: "Verwerfen (esc)") { [weak self] in self?.cancel() })
         bar.addArrangedSubview(divider())
         for tool in EditTool.allCases {
-            let b = EditorToolButton(symbol: tool.symbol, help: tool.title) { [weak self] in self?.select(tool) }
+            var help = tool.title
+            if tool.hasStyle { help += "\nKlick auf ▾, erneuter Klick oder Rechtsklick: \(tool.sizeHeader) und \(tool.opacityHeader)" }
+            let b = EditorToolButton(symbol: tool.symbol, help: help) { [weak self] in
+                guard let self else { return }
+                // Schon gewählt → zweiter Klick öffnet die Einstellungen
+                if tool.hasStyle && self.canvas.tool == tool { self.showToolMenu(tool) } else { self.select(tool) }
+            }
+            if tool.hasStyle { b.setMenu { [weak self] in self?.select(tool); self?.showToolMenu(tool) } }
             toolButtons[tool] = b
             bar.addArrangedSubview(b)
         }
         let frame = EditorToolButton(symbol: "photo.artframe", help: "Rahmen: Hintergrund und Abstand wählen") { }
         frame.target = self
         frame.action = #selector(showFrameMenu(_:))
+        frame.setMenu { [weak self, weak frame] in if let frame { self?.showFrameMenu(frame) } }
         frameButton = frame
         bar.addArrangedSubview(frame)
         bar.addArrangedSubview(divider())
@@ -683,13 +845,6 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         color.widthAnchor.constraint(equalToConstant: 30).isActive = true
         colorButton = color
         bar.addArrangedSubview(color)
-        for level in 0..<3 {
-            let b = EditorToolButton(image: Self.widthIcon(level), help: ["Dünn (1)", "Mittel (2)", "Dick (3)"][level]) { [weak self] in
-                self?.setWidth(level)
-            }
-            widthButtons.append(b)
-            bar.addArrangedSubview(b)
-        }
         bar.addArrangedSubview(EditorToolButton(symbol: "arrow.uturn.backward", help: "Rückgängig (⌘Z)") { [weak self] in self?.canvas.undo() })
         bar.addArrangedSubview(divider())
         bar.addArrangedSubview(EditorToolButton(symbol: "text.viewfinder", help: "Text erkennen und kopieren") { [weak self] in self?.recognizeText() })
@@ -750,7 +905,6 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         for (tool, b) in toolButtons { b.isActive = tool == canvas.tool }
         frameButton?.isActive = canvas.framed
         colorButton?.image = Self.swatch(canvas.color, level: 1)
-        for (i, b) in widthButtons.enumerated() { b.isActive = i == canvas.widthLevel }
     }
 
     private static func swatch(_ color: NSColor, level: Int) -> NSImage {
@@ -794,25 +948,115 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         updateButtons()
     }
 
+    /// Stärke-Stufe des gewählten Werkzeugs (Tasten 1 … 5)
     private func setWidth(_ level: Int) {
-        canvas.widthLevel = level
-        updateButtons()
+        let tool = canvas.tool
+        guard tool.hasStyle else { NSSound.beep(); return }
+        var style = canvas.style
+        style.level = min(max(level, 0), tool.sizes.count - 1)
+        canvas.setStyle(style, for: tool)
+        showToast("\(tool.sizeHeader): \(tool.sizeNames[style.level])")
     }
 
-    /// Strich in drei Stärken als Symbol
-    private static func widthIcon(_ level: Int) -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
-            let path = NSBezierPath()
-            path.move(to: NSPoint(x: 3, y: r.midY))
-            path.line(to: NSPoint(x: r.width - 3, y: r.midY))
-            path.lineWidth = [1.5, 3, 5.5][level]
-            path.lineCapStyle = .round
-            NSColor.black.setStroke()
-            path.stroke()
+    // MARK: Einstellungen am Werkzeug
+
+    /// Menü unter dem Werkzeug-Knopf: Stärke (bzw. Größe) und Deckkraft
+    func showToolMenu(_ tool: EditTool) {
+        guard let button = toolButtons[tool] else { return }
+        let menu = toolMenu(tool)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+
+    func toolMenu(_ tool: EditTool) -> NSMenu {
+        let style = canvas.styles[tool] ?? ToolStyle()
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem.sectionHeader(title: tool.sizeHeader))
+        for (i, name) in tool.sizeNames.enumerated() {
+            let item = NSMenuItem(title: name, action: #selector(pickSize(_:)), keyEquivalent: "\(i + 1)")
+            item.keyEquivalentModifierMask = []
+            item.target = self
+            item.representedObject = tool.rawValue
+            item.tag = i
+            item.image = Self.sizeIcon(tool, level: i)
+            item.state = style.level == i ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem.sectionHeader(title: tool.opacityHeader))
+        for (i, value) in ToolStyle.opacities.enumerated() {
+            let percent = "\(Int((value * 100).rounded())) %"
+            let title: String
+            if tool == .eraser {
+                title = i == 0 ? "\(percent) – ganz weg" : (i == ToolStyle.opacities.count - 1 ? "\(percent) – nur ein Hauch" : percent)
+            } else {
+                title = i == 0 ? "\(percent) – deckend" : percent
+            }
+            let item = NSMenuItem(title: title, action: #selector(pickOpacity(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = tool.rawValue
+            item.tag = i
+            item.image = Self.opacityIcon(tool == .eraser ? nil : canvas.color, value: value)
+            item.state = abs(style.opacity - value) < 0.01 ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func pickSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let tool = EditTool(rawValue: raw) else { return }
+        var style = canvas.styles[tool] ?? ToolStyle()
+        style.level = sender.tag
+        canvas.setStyle(style, for: tool)
+    }
+
+    @objc private func pickOpacity(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let tool = EditTool(rawValue: raw) else { return }
+        var style = canvas.styles[tool] ?? ToolStyle()
+        style.opacity = ToolStyle.opacities[sender.tag]
+        canvas.setStyle(style, for: tool)
+    }
+
+    /// Strich bzw. Kreis in der Stärke der Stufe (relativ zu den anderen Stufen)
+    private static func sizeIcon(_ tool: EditTool, level: Int) -> NSImage {
+        let image = NSImage(size: NSSize(width: 22, height: 16), flipped: false) { r in
+            let sizes = tool.sizes, t = (sizes[level] - sizes[0]) / max(sizes[sizes.count - 1] - sizes[0], 1)
+            if tool == .eraser || tool == .text {
+                let d = 4 + t * 10
+                NSBezierPath(ovalIn: NSRect(x: r.midX - d / 2, y: r.midY - d / 2, width: d, height: d)).fill()
+            } else {
+                let path = NSBezierPath()
+                path.move(to: NSPoint(x: 3, y: r.midY))
+                path.line(to: NSPoint(x: r.width - 3, y: r.midY))
+                path.lineWidth = 1.2 + t * 9
+                path.lineCapStyle = .round
+                path.stroke()
+            }
             return true
         }
         image.isTemplate = true
         return image
+    }
+
+    /// Feld in der Farbe mit der Deckkraft über einem Schachbrett (Radiergummi: grau)
+    private static func opacityIcon(_ color: NSColor?, value: CGFloat) -> NSImage {
+        NSImage(size: NSSize(width: 22, height: 14), flipped: false) { r in
+            let box = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3)
+            NSGraphicsContext.saveGraphicsState()
+            box.addClip()
+            NSColor.white.setFill(); r.fill()
+            NSColor(white: 0.78, alpha: 1).setFill()
+            for x in stride(from: 0, to: Int(r.width), by: 4) {
+                for y in stride(from: 0, to: Int(r.height), by: 4) where (x / 4 + y / 4) % 2 == 0 {
+                    NSRect(x: x, y: y, width: 4, height: 4).fill()
+                }
+            }
+            (color ?? NSColor(white: 0.25, alpha: 1)).withAlphaComponent(value).setFill()
+            r.fill()
+            NSGraphicsContext.restoreGraphicsState()
+            NSColor.labelColor.withAlphaComponent(0.3).setStroke()
+            box.stroke()
+            return true
+        }
     }
 
     @objc private func pickOtherColor() {
@@ -915,7 +1159,7 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         if event.keyCode == 53 { cancel(); return }                 // esc
         if event.keyCode == 51 || event.keyCode == 117 { canvas.undo(); return }   // ⌫ entfernt die letzte Markierung
         if !cmd, let tool = EditTool.allCases.first(where: { $0.key == chars }) { select(tool); return }
-        if !cmd, let n = Int(chars), (1...3).contains(n) { setWidth(n - 1); return }
+        if !cmd, let n = Int(chars), (1...5).contains(n) { setWidth(n - 1); return }
         super.keyDown(with: event)
     }
 

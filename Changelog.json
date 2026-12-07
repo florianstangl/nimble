@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.16",
+    "date": "2026-12",
+    "summary": "Bildbearbeitung: Stift mit einstellbarer Stärke und Deckkraft statt Stift plus Textmarker, neuer Radiergummi, Einstellungen direkt am Werkzeug.",
+    "items": [
+      { "type": "neu", "text": "Bildbearbeitung: Radiergummi (E). Er radiert Markierungen ganz oder nur teilweise weg (100 % bis 20 %), das Bild darunter bleibt unberührt – auch Verpixeltes wird so wieder sichtbar. Der Zeiger zeigt als Kreis, wie groß er ist." },
+      { "type": "neu", "text": "Bildbearbeitung: Stärke und Deckkraft stellst du direkt am Werkzeug ein – Klick auf den kleinen Pfeil ▾, erneuter Klick auf das gewählte Werkzeug oder Rechtsklick. Fünf Stärken (Tasten 1–5) und fünf Deckkraft-Stufen; jedes Werkzeug merkt sich seine Einstellung." },
+      { "type": "besser", "text": "Bildbearbeitung: Stift (S) statt Stift und Textmarker. Breit und mit 40 % Deckkraft wird der Stift zum Textmarker. Die drei losen Stärke-Knöpfe in der Leiste sind weg." }
+    ]
+  },
+  {
     "version": "1.15",
     "date": "2026-12",
     "summary": "Zwischenablage mit Datum und Tages-Überschriften, Verlauf leeren per Papierkorb und Textbefehle in der Suche. Video-Editor: nichts ragt mehr unter die Export-Leiste.",
