@@ -4,7 +4,7 @@
     "date": "2026-12",
     "summary": "Ablage für Dateien als eigenes Modul – auch ganz allein nutzbar. Bildschirmfotos auf eingefrorenem Bildschirm. Bildbearbeitung: Stift mit Stärke und Deckkraft, Radiergummi, Einstellungen am Werkzeug.",
     "items": [
-      { "type": "neu", "text": "Bildschirmfoto: Der Bildschirm friert beim Kürzel ein, und du wählst den Bereich auf dem Standbild – offene Menüs, Hover-Effekte und laufende Videos bleiben stehen. Leertaste wählt ein Fenster, esc oder Rechtsklick bricht ab, die Größe steht am Bereich. Abschaltbar unter Einstellungen → Zwischenablage → Bildschirmfoto." },
+      { "type": "neu", "text": "Bildschirmfoto: Der Bildschirm friert beim Kürzel ein, und du wählst den Bereich auf dem Standbild – offene Menüs, Hover-Effekte und laufende Videos bleiben stehen. Leertaste wählt ein Fenster, esc oder Rechtsklick bricht ab, die Größe steht am Bereich. Abschaltbar unter Einstellungen → Zwischenablage → Bildschirmfotos." },
       { "type": "neu", "text": "Ablage für Dateien ist ein eigenes Modul: unter Einstellungen → Allgemein und in der Einrichtung einzeln ein- und ausschaltbar – auch als einziges Modul, ganz ohne Zwischenablage oder Docks. ⌘X im Finder gehört jetzt zur Ablage. Wer die Zwischenablage aus hatte, behält auch die Ablage aus." },
       { "type": "besser", "text": "Einrichtung: eigener Schritt „Ablage für Dateien“ mit Kürzel, Schütteln und ⌘X im Finder; der Schritt „Zwischenablage“ zeigt nur noch die Zwischenablage." },
       { "type": "neu", "text": "Bildbearbeitung: Radiergummi (E). Er radiert Markierungen ganz oder nur teilweise weg (100 % bis 20 %), das Bild darunter bleibt unberührt – auch Verpixeltes wird so wieder sichtbar. Der Zeiger zeigt als Kreis, wie groß er ist." },
