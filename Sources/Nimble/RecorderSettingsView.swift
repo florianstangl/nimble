@@ -66,7 +66,7 @@ struct RecorderSettingsView: View {
                 }
                 Toggle("Nach der Aufnahme das Fenster zum Bearbeiten und Exportieren öffnen", isOn: cfg.openEditor)
             } header: { Text("Während und nach der Aufnahme") } footer: {
-                Hint("Aufgenommen wird in hoher Qualität, das Format wählst du beim Exportieren.", more: "Eine Minute vor der Höchstdauer kommt ein Hinweis, dann wird automatisch gesichert. Die Aufnahme braucht etwa 2–4 GB je Stunde; Format, Auflösung und Qualität wählst du danach beim Exportieren – oder nur den Ton. Im Fenster wählst du auch den Mauszeiger: Pfeil, farbiger Zeigepunkt mit Kreis bei jedem Klick (für Hilfevideos) oder keiner. Ohne das Fenster wird die Aufnahme gleich in Originalqualität gesichert, mit normalem Pfeil – praktisch für lange Meetings. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
+                Hint("Aufgenommen wird in hoher Qualität, das Format wählst du beim Exportieren.", more: "Ist die Höchstdauer erreicht, fragt die Steuerleiste, ob du weiter aufnehmen oder beenden willst – mit dem bisherigen Platzbedarf, einer Schätzung für die nächste Runde und dem freien Speicher. Ohne Antwort wird nach 5 Minuten gesichert. Die Aufnahme braucht etwa 2–4 GB je Stunde; Format, Auflösung und Qualität wählst du danach beim Exportieren – oder nur den Ton. Im Fenster wählst du auch den Mauszeiger: Pfeil, farbiger Zeigepunkt mit Kreis bei jedem Klick (für Hilfevideos) oder keiner. Ohne das Fenster wird die Aufnahme gleich in Originalqualität gesichert, mit normalem Pfeil – praktisch für lange Meetings. Bei knappem Speicherplatz (unter 2 GB) beendet Nimble die Aufnahme vorsorglich.")
             }
 
             Section {

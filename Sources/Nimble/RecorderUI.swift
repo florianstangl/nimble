@@ -837,10 +837,13 @@ final class RecordingPillModel: ObservableObject {
     /// Pegel als Welle – eigenes Objekt, ändert sich zehnmal pro Sekunde
     let levels = AudioLevels()
     @Published var note: String?
+    /// Höchstdauer erreicht: Frage „weiter aufnehmen oder beenden?“ (Aufnahme läuft dabei weiter)
+    @Published var limitQuestion: LimitQuestion?
     @Published var blink = false        // vom Zeitgeber umgeschaltet (kein @State – Makro fehlt)
     var onPause: () -> Void = {}
     var onStop: () -> Void = {}
     var onMute: (_ mic: Bool) -> Void = { _ in }
+    var onContinue: () -> Void = {}
     var onPickMic: (String) -> Void = { _ in }
     var onEdit: (URL) -> Void = { _ in }
     var onClose: () -> Void = {}
@@ -879,6 +882,9 @@ struct RecordingPillView: View {
                     Button { model.onClose() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
                 }
                 .frame(width: 300)
+            }
+            if case .recording = model.phase, let q = model.limitQuestion {
+                limitBox(q)
             }
             if let note = model.note {
                 Text(note)
@@ -933,6 +939,38 @@ struct RecordingPillView: View {
         }
     }
 
+    /// Frage bei erreichter Höchstdauer, mit Platzbedarf und freiem Speicher
+    private func limitBox(_ q: LimitQuestion) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Divider().padding(.bottom, 2)
+            Text("Höchstdauer erreicht – weiter aufnehmen?")
+                .font(.system(size: 12, weight: .semibold))
+            Text("Bisher \(LimitQuestion.bytes(q.soFar)) · weitere \(q.nextMinutes) Min. brauchen ca. \(LimitQuestion.bytes(q.estimate))")
+            if let free = q.free, let after = q.freeAfter {
+                Text("Frei auf „\(q.volume)“: \(LimitQuestion.bytes(free)) – danach noch ca. \(LimitQuestion.bytes(max(0, after)))")
+            }
+            if q.tight {
+                Text("Das wird knapp: Beim Sichern braucht die Aufnahme kurz noch einmal so viel Platz, und unter 2 GB frei beendet Nimble vorsorglich.")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("Ohne Antwort wird in \(q.autoStop) gesichert.")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button("Beenden und sichern") { model.onStop() }
+                    .fixedSize()
+                Button("Weiter aufnehmen") { model.onContinue() }
+                    .buttonStyle(.borderedProminent)
+                    .fixedSize()
+            }
+            .padding(.top, 2)
+        }
+        .font(.caption)
+        .frame(width: 340, alignment: .leading)
+    }
+
     /// ▾ neben dem Mikrofon: anderes Mikrofon wählen, ohne die Aufnahme zu unterbrechen
     private var micMenu: some View {
         Menu {
@@ -969,6 +1007,39 @@ struct RecordingPillView: View {
             Button { model.onClose() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
         }
     }
+}
+
+/// Was die Frage bei erreichter Höchstdauer zeigt
+struct LimitQuestion: Equatable {
+    /// Ohne Antwort wird nach dieser Zeit gesichert – eine vergessene Aufnahme soll nicht endlos weiterlaufen
+    static let answerTime: TimeInterval = 5 * 60
+    var nextMinutes: Int
+    /// Größe der Aufnahme bisher
+    var soFar: Int64
+    /// Geschätzter Platz für weitere `nextMinutes`, nach dem bisherigen Verbrauch je Sekunde
+    var estimate: Int64
+    /// Jetzt frei auf dem Laufwerk der Aufnahme (nil = unbekannt)
+    var free: Int64?
+    var volume: String
+    var autoStop = "5:00"
+
+    init(elapsed: TimeInterval, soFar: Int64, nextMinutes: Int, free: Int64?, volume: String) {
+        self.nextMinutes = nextMinutes
+        self.soFar = soFar
+        self.estimate = elapsed > 1 ? Int64(Double(soFar) / elapsed * Double(nextMinutes * 60)) : 0
+        self.free = free
+        self.volume = volume
+    }
+
+    var freeAfter: Int64? { free.map { $0 - estimate } }
+
+    /// Reicht der Platz nicht für weitere Minuten + kurze Kopie beim Sichern + 2 GB Reserve (dort beendet Nimble)?
+    var tight: Bool {
+        guard let free else { return false }
+        return free - estimate - (soFar + estimate) < 2_000_000_000
+    }
+
+    static func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
 }
 
 /// Symbol der Tonquelle mit kleiner Welle daneben – zeigt während der Aufnahme, dass Ton ankommt.

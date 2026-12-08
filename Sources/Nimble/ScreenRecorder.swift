@@ -38,6 +38,10 @@ final class ScreenRecorder {
     private var pausedTotal: TimeInterval = 0
     private var pausedSince: Date?
     private var lastDiskCheck = Date()
+    /// Laufzeit, bei der nach der Höchstdauer gefragt wird; „Weiter aufnehmen“ schiebt sie hinaus
+    private var limitAt: TimeInterval = 0
+    /// Seit wann die Frage nach der Höchstdauer steht
+    private var limitAskedAt: Date?
     private var stopReason: String?
     private var micName = ""
     /// Mikrofon angesteckt/abgezogen während der Aufnahme → Liste in der Leiste auffrischen
@@ -114,6 +118,7 @@ final class ScreenRecorder {
         pill.model.onPause = { [weak self] in self?.togglePause() }
         pill.model.onStop = { [weak self] in self?.stop() }
         pill.model.onMute = { [weak self] mic in self?.toggleMute(mic: mic) }
+        pill.model.onContinue = { [weak self] in self?.continuePastLimit() }
         pill.model.onPickMic = { [weak self] choice in self?.switchMicrophone(to: choice) }
         pill.model.onEdit = { [weak self] url in
             self?.pill?.close()
@@ -255,6 +260,8 @@ final class ScreenRecorder {
         pausedSince = nil
         stopReason = nil
         lastDiskCheck = Date()
+        limitAt = TimeInterval(cfg.maxMinutes * 60)
+        limitAskedAt = nil
         guard let pill else { return }
         pill.model.micOn = microphone
         pill.model.micName = micName
@@ -314,16 +321,16 @@ final class ScreenRecorder {
         pill.model.blink.toggle()
         statusItem?.button?.attributedTitle = Self.statusTitle(time, paused: isPaused)
 
-        if cfg.maxMinutes > 0 {
-            let limit = TimeInterval(cfg.maxMinutes * 60)
-            if elapsed >= limit {
-                stop(reason: "Höchstdauer von \(cfg.maxMinutes) Min. erreicht – die Aufnahme ist gesichert. Starte einfach eine neue.")
+        if let asked = limitAskedAt {
+            let left = LimitQuestion.answerTime - Date().timeIntervalSince(asked)
+            if left <= 0 {
+                stop(reason: "Höchstdauer erreicht und keine Antwort – die Aufnahme ist gesichert. Starte einfach eine neue.")
                 return
             }
-            if elapsed >= limit - 60, pill.model.note == nil {
-                pill.model.note = "Noch 1 Minute bis zur Höchstdauer (\(cfg.maxMinutes) Min.) – dann wird automatisch gesichert."
-                pill.layout()
-            }
+            let s = Int(left.rounded(.up))
+            pill.model.limitQuestion?.autoStop = String(format: "%d:%02d", s / 60, s % 60)
+        } else if cfg.maxMinutes > 0, limitAt > 0, elapsed >= limitAt {
+            askAboutLimit()
         }
         if Date().timeIntervalSince(lastDiskCheck) > 10 {
             lastDiskCheck = Date()
@@ -368,6 +375,26 @@ final class ScreenRecorder {
         pill?.model.paused = isPaused
         frame?.apply(paused: isPaused)
         statusItem?.button?.attributedTitle = Self.statusTitle(RecordingFiles.clock(elapsed), paused: isPaused)
+    }
+
+    /// Höchstdauer erreicht: fragen statt einfach aufzuhören. Die Aufnahme läuft weiter, bis eine Antwort kommt –
+    /// ohne Antwort wird nach `LimitQuestion.answerTime` gesichert.
+    private func askAboutLimit() {
+        guard #available(macOS 15.0, *), let engine, let pill else { return }
+        let size = (try? FileManager.default.attributesOfItem(atPath: engine.raw.path)[.size] as? Int64) ?? 0
+        let folder = RecordingFiles.workFolder
+        let volume = (try? folder.resourceValues(forKeys: [.volumeLocalizedNameKey]))?.volumeLocalizedName ?? "Mac"
+        pill.model.limitQuestion = LimitQuestion(elapsed: elapsed, soFar: size, nextMinutes: cfg.maxMinutes,
+                                                 free: RecordingFiles.freeBytes(at: folder), volume: volume)
+        limitAskedAt = Date()
+    }
+
+    /// „Weiter aufnehmen“: nach weiteren `maxMinutes` wieder fragen
+    func continuePastLimit() {
+        guard state == .recording, limitAskedAt != nil else { return }
+        limitAskedAt = nil
+        limitAt = elapsed + TimeInterval(max(cfg.maxMinutes, 1) * 60)
+        pill?.model.limitQuestion = nil
     }
 
     /// Mikrofon oder Systemton während der Aufnahme stumm schalten und wieder ein

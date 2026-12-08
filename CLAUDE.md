@@ -167,6 +167,9 @@ nicht wieder in Nimble einbauen.
   (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht Vorlage + `.zeiger`, ohne Export wird gefragt
   (weiter bearbeiten/verwerfen – kein „Original sichern“, die Vorlage hat keinen Zeiger). Beim Start öffnet das
   Wiederherstellen Vorlagen mit `.zeiger` wieder im Fenster, übrige legt es in den Zielordner.
+  Höchstdauer: `ScreenRecorder.askAboutLimit` zeigt `LimitQuestion` in der Leiste (Größe der Roh-Datei, Schätzung nach
+  Verbrauch je Sekunde, freier Platz); Aufnahme läuft weiter, „Weiter“ schiebt `limitAt` um `maxMinutes`, ohne Antwort
+  nach `LimitQuestion.answerTime` (5 Min.) sichern. Keine modale Abfrage – die stünde im Video und hielte die Zeitgeber an.
   Stumm während der Aufnahme (`RecordingEngine.setMuted`): Stücke werden durch Stille gleicher Länge ersetzt
   (`AudioSamples.silence`), nie weggelassen. Mikrofonwechsel per `stream.updateConfiguration`; Stücke in anderem Format
   rechnet `normalizedMic` auf das Format des ersten Stücks um, Lücken > 0,1 s füllt `fillSilence` mit Stille.
