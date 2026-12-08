@@ -96,11 +96,17 @@ final class FrozenSelection {
                 return self.key(event.keyCode) ? nil : event
             }
         }
-        NSApp.activate(ignoringOtherApps: true)
+        // Nicht die App aktivieren (macOS ab 14 lehnt das aus dem Hintergrund oft ab), sondern ein Panel, das ohne
+        // Aktivierung Tastatur und Zeiger bekommt – sonst bleibt der Zeiger der vorderen App (Pfeil oder unsichtbar)
         mouse = NSEvent.mouseLocation
         let main = windows.first { $0.frame.contains(mouse) } ?? windows.first
         main?.makeKey()
         main?.makeFirstResponder(main?.contentView?.subviews.first)
+        NSCursor.crosshair.set()
+        // Erst wenn der Fensterserver die Fenster zeigt, bleibt das Fadenkreuz stehen (vorher setzt er den Pfeil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            MainActor.assumeIsolated { if self?.windows.isEmpty == false { NSCursor.crosshair.set() } }
+        }
         updateHover()
     }
 
@@ -170,9 +176,11 @@ final class FrozenSelection {
     private func redraw() { windows.forEach { $0.contentView?.needsDisplay = true } }
 }
 
-final class FrozenWindow: NSWindow {
+final class FrozenWindow: NSPanel {
     init(screen: FrozenScreen, selection: FrozenSelection) {
-        super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        becomesKeyOnlyIfNeeded = false
+        hidesOnDeactivate = false
         isOpaque = true
         backgroundColor = .black
         level = .screenSaver
@@ -222,7 +230,10 @@ final class FrozenSelectionView: NSView {
         return CGPoint(x: p.x + screen.frame.minX, y: p.y + screen.frame.minY)
     }
 
-    override func mouseMoved(with event: NSEvent) { MainActor.assumeIsolated { selection?.mouseMoved(to: global(event)) } }
+    override func mouseMoved(with event: NSEvent) {
+        NSCursor.crosshair.set()
+        MainActor.assumeIsolated { selection?.mouseMoved(to: global(event)) }
+    }
     override func mouseDown(with event: NSEvent) { MainActor.assumeIsolated { selection?.mouseDown(at: global(event)) } }
     override func mouseDragged(with event: NSEvent) { MainActor.assumeIsolated { selection?.mouseDragged(to: global(event)) } }
     override func mouseUp(with event: NSEvent) { MainActor.assumeIsolated { selection?.mouseUp() } }

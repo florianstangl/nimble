@@ -120,14 +120,15 @@ nicht wieder in Nimble einbauen.
 - `TextTools.swift` – Text-Aktionen (`TextAction`) und Texterkennung (`TextRecognizer`, Vision, offline)
 - `ImageEditor.swift` – Bildbearbeitung (`ImageEditorWindow`, `EditorCanvas`, `MarkRenderer`), angeheftete Bilder
   (`PinnedImageWindow`). Werkzeuge mit Einstellungen (`EditTool.hasStyle`) haben ▾ am Knopf (`EditorToolButton.setMenu`: Klick auf ▾, zweiter
-  Klick, Rechtsklick → `toolMenu`). Stärke-Stufe + Deckkraft je Werkzeug in `ToolStyle` (UserDefaults
-  `editor.style.<tool>`). Alle Markierungen liegen in `MarkRenderer.draw` auf einer Transparenz-Ebene über dem Bild;
+  Klick, Rechtsklick → `toolMenu`). Stärke-Stufe + Deckkraft in `ToolStyle` – wie die Farbe gemeinsam für alle
+  Zeichenwerkzeuge (UserDefaults `editor.style.shared`), nur der Radiergummi eigen (`editor.style.eraser`); Knopf neben
+  der Farbe (`styleButton`) zeigt Strich in Farbe/Stärke/Deckkraft. Alle Markierungen liegen in `MarkRenderer.draw` auf einer Transparenz-Ebene über dem Bild;
   der Radiergummi (`.eraser`) zeichnet dort mit `.destinationOut` und Deckkraft = wie stark radiert wird – das Bild
   selbst wird nie verändert, ⌘Z nimmt einen Radier-Strich zurück. Markierung mit Deckkraft < 1 in eigener Ebene
   (Überlappungen in einer Markierung bleiben gleich hell). Markierungen in Bildpixeln, Export in Originalauflösung mit gleicher DPI.
 - `FrozenScreenshot.swift` – Bildschirmfoto auf eingefrorenem Bildschirm (`ScreenshotConfig.freeze`, Standard an):
-  Standbild je Bildschirm per `SCScreenshotManager`, darüber `FrozenWindow` (Bild als Ebene, nur die Auswahl zeichnet
-  neu), Auswahl/Leertaste-Fenster/esc in `FrozenSelection`, Ausschnitt in voller Auflösung (`FrozenScreen.crop`).
+  Standbild je Bildschirm per `SCScreenshotManager`, darüber `FrozenWindow` (`NSPanel` mit `.nonactivatingPanel`: wird ohne App-Aktivierung
+  Schlüsselfenster – nur so greifen Fadenkreuz und esc; Bild als Ebene, nur die Auswahl zeichnet neu), Auswahl/Leertaste-Fenster/esc in `FrozenSelection`, Ausschnitt in voller Auflösung (`FrozenScreen.crop`).
   Ohne Freigabe oder bei Fehler Rückfall auf `screencapture -i`.
 - `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
   (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.

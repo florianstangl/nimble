@@ -125,7 +125,7 @@ enum GuideContent {
                 ("Text (T)", "Ins Bild klicken, tippen, ↩ übernimmt, esc bricht ab."),
                 ("Rahmen", "Menü mit Hintergrund (Verläufe, Hellgrau, Weiß, Dunkel oder eigene Farbe) und Abstand (schmal, mittel, breit). Das Bild bekommt runde Ecken und einen weichen Schatten – schön für Präsentationen. „Ohne Rahmen“ schaltet ihn ab."),
                 ("Farbe", "Der Farbkreis öffnet die Farben, „Andere Farbe …“ jede beliebige."),
-                ("Stärke und Deckkraft", "Werkzeuge mit kleinem Pfeil ▾ haben Einstellungen: Klick auf den Pfeil, noch ein Klick auf das gewählte Werkzeug oder Rechtsklick öffnet das Menü. Fünf Stärken (Tasten 1–5; beim Text die Schriftgröße, beim Radiergummi die Größe) und fünf Stufen Deckkraft. Jedes Werkzeug merkt sich seine Einstellung."),
+                ("Stärke und Deckkraft", "Gelten wie die Farbe für alle Werkzeuge: Der Knopf neben der Farbe zeigt den Strich so, wie er gerade gezeichnet wird – Klick öffnet fünf Stärken (Tasten 1–5; beim Text die Schriftgröße) und fünf Stufen Deckkraft. Dasselbe Menü öffnet der kleine Pfeil ▾ an einem Werkzeug, noch ein Klick auf das gewählte Werkzeug oder ein Rechtsklick. Nur der Radiergummi hat eigene Werte (Größe und wie stark er radiert)."),
                 ("Rückgängig", "Nimmt die letzte Markierung zurück (auch ⌘Z oder ⌫); ⌘⇧Z stellt sie wieder her."),
                 ("Text erkennen", "Liest den Text im Bild (offline) und kopiert ihn in die Zwischenablage."),
                 ("Anheften", "Das fertige Bild schwebt danach als kleines Fenster über allen anderen Fenstern – praktisch zum Abtippen oder Vergleichen. Verschieben durch Ziehen, Größe am Rand ändern, schließen mit × oder Doppelklick, Rechtsklick → Kopieren."),

@@ -77,15 +77,21 @@ enum EditTool: String, CaseIterable {
     var opacityHeader: String { self == .eraser ? "Radiert" : "Deckkraft" }
 }
 
-/// Stärke-Stufe (0 … 4) und Deckkraft eines Werkzeugs – bleibt je Werkzeug gespeichert
+/// Stärke-Stufe (0 … 4) und Deckkraft. Gilt wie die Farbe für alle Zeichenwerkzeuge gemeinsam (Stufe 3 ist beim
+/// Rechteck, Stift und Text jeweils „Mittel“); nur der Radiergummi hat eigene Werte, dort heißt Deckkraft „wie stark radiert“.
 struct ToolStyle: Codable, Equatable {
     var level = 2
     var opacity: CGFloat = 1
 
     static let opacities: [CGFloat] = [1, 0.8, 0.6, 0.4, 0.2]
 
+    /// Welche Werkzeuge sich die Werte teilen: alle außer dem Radiergummi
+    static func group(_ tool: EditTool) -> EditTool { tool == .eraser ? .eraser : .pen }
+
+    private static func key(_ tool: EditTool) -> String { group(tool) == .eraser ? "editor.style.eraser" : "editor.style.shared" }
+
     static func load(_ tool: EditTool) -> ToolStyle {
-        guard let data = UserDefaults.standard.data(forKey: "editor.style." + tool.rawValue),
+        guard let data = UserDefaults.standard.data(forKey: key(tool)),
               var style = try? JSONDecoder().decode(ToolStyle.self, from: data) else { return ToolStyle() }
         style.level = min(max(style.level, 0), tool.sizes.count - 1)
         style.opacity = min(max(style.opacity, 0.05), 1)
@@ -93,7 +99,7 @@ struct ToolStyle: Codable, Equatable {
     }
 
     func save(_ tool: EditTool) {
-        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: "editor.style." + tool.rawValue) }
+        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key(tool)) }
     }
 }
 
@@ -401,14 +407,16 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
 
     var tool: EditTool = .arrow { didSet { endTextEditing(commit: true); window?.invalidateCursorRects(for: self) } }
     var color: NSColor = NSColor(hex: "#FF3B30") ?? .systemRed
-    /// Stärke und Deckkraft je Werkzeug (gespeichert, gelten für neue Markierungen)
-    private(set) var styles: [EditTool: ToolStyle] = Dictionary(uniqueKeysWithValues: EditTool.allCases.map { ($0, ToolStyle.load($0)) })
-    var style: ToolStyle { styles[tool] ?? ToolStyle() }
+    /// Stärke und Deckkraft (gespeichert, gelten für neue Markierungen): eine für alle Zeichenwerkzeuge, eine für den Radiergummi
+    private var drawStyle = ToolStyle.load(.pen)
+    private var eraserStyle = ToolStyle.load(.eraser)
+    func style(for tool: EditTool) -> ToolStyle { ToolStyle.group(tool) == .eraser ? eraserStyle : drawStyle }
+    var style: ToolStyle { style(for: tool) }
 
     func setStyle(_ style: ToolStyle, for tool: EditTool) {
-        styles[tool] = style
+        if ToolStyle.group(tool) == .eraser { eraserStyle = style } else { drawStyle = style }
         style.save(tool)
-        if tool == self.tool { window?.invalidateCursorRects(for: self) }
+        if ToolStyle.group(tool) == ToolStyle.group(self.tool) { window?.invalidateCursorRects(for: self) }
         onChange?()
     }
     var framed = false { didSet { needsLayout = true; needsDisplay = true; onChange?() } }
@@ -441,7 +449,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
     /// Stärke und Schriftgröße so, wie man sie im Fenster sieht (Punkte), umgerechnet in Bildpixel –
     /// sonst wären Striche auf großen, verkleinert angezeigten Bildern kaum zu sehen
     var strokeWidth: CGFloat { tool.sizes[style.level] / max(scale, 0.01) }
-    var fontSize: CGFloat { EditTool.text.sizes[styles[.text]?.level ?? 2] / max(scale, 0.01) }
+    var fontSize: CGFloat { EditTool.text.sizes[style(for: .text).level] / max(scale, 0.01) }
 
     var hasChanges: Bool { !marks.isEmpty || framed }
 
@@ -610,7 +618,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
         field.drawsBackground = true
         field.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.75)
         field.focusRingType = .none
-        field.textColor = color.withAlphaComponent(styles[.text]?.opacity ?? 1)
+        field.textColor = color.withAlphaComponent(style(for: .text).opacity)
         field.font = .systemFont(ofSize: fontSize * scale, weight: .semibold)
         field.placeholderString = "Text"
         field.delegate = self
@@ -647,7 +655,7 @@ final class EditorCanvas: NSView, NSTextFieldDelegate {
         window?.makeFirstResponder(self)
         guard commit else { return }
         let m = Mark(tool: .text, a: textAnchor, b: textAnchor, color: color, width: strokeWidth,
-                     opacity: styles[.text]?.opacity ?? 1, text: text, fontSize: fontSize)
+                     opacity: style(for: .text).opacity, text: text, fontSize: fontSize)
         if m.isMeaningful { add(m) }
     }
 
@@ -751,6 +759,7 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
     private enum ColorTarget { case stroke, backdrop }
     private var colorTarget = ColorTarget.stroke
     private var colorButton: NSButton?
+    private var styleButton: NSButton?
     private let toast = NSTextField(labelWithString: "")
     private var toastTask: Task<Void, Never>?
     private let onDone: (NSBitmapImageRep) -> Void
@@ -845,6 +854,16 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         color.widthAnchor.constraint(equalToConstant: 30).isActive = true
         colorButton = color
         bar.addArrangedSubview(color)
+        let width = NSButton(frame: NSRect(x: 0, y: 0, width: 34, height: 28))
+        width.isBordered = false
+        width.imagePosition = .imageOnly
+        width.toolTip = "Stärke und Deckkraft (Tasten 1–5) – gelten wie die Farbe für alle Werkzeuge"
+        width.target = self
+        width.action = #selector(showStyleButtonMenu(_:))
+        width.translatesAutoresizingMaskIntoConstraints = false
+        width.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        styleButton = width
+        bar.addArrangedSubview(width)
         bar.addArrangedSubview(EditorToolButton(symbol: "arrow.uturn.backward", help: "Rückgängig (⌘Z)") { [weak self] in self?.canvas.undo() })
         bar.addArrangedSubview(divider())
         bar.addArrangedSubview(EditorToolButton(symbol: "text.viewfinder", help: "Text erkennen und kopieren") { [weak self] in self?.recognizeText() })
@@ -905,6 +924,37 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
         for (tool, b) in toolButtons { b.isActive = tool == canvas.tool }
         frameButton?.isActive = canvas.framed
         colorButton?.image = Self.swatch(canvas.color, level: 1)
+        let tool = styleTool
+        styleButton?.image = Self.styleIcon(tool, style: canvas.style(for: tool), color: canvas.color)
+    }
+
+    /// Werkzeug, dessen Werte der Knopf neben der Farbe zeigt: das gewählte (Verpixeln hat keine → Zeichenwerte)
+    private var styleTool: EditTool { canvas.tool.hasStyle ? canvas.tool : .pen }
+
+    @objc private func showStyleButtonMenu(_ sender: NSButton) {
+        toolMenu(styleTool).popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    /// Knopfbild: Strich in Farbe, Stärke und Deckkraft (Radiergummi: grauer Kreis in seiner Größe)
+    private static func styleIcon(_ tool: EditTool, style: ToolStyle, color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 26, height: 18), flipped: false) { r in
+            let sizes = tool.sizes, t = (sizes[style.level] - sizes[0]) / max(sizes[sizes.count - 1] - sizes[0], 1)
+            let ink = tool == .eraser ? NSColor.labelColor.withAlphaComponent(0.25 + 0.6 * style.opacity)
+                                      : color.withAlphaComponent(style.opacity)
+            ink.set()
+            if tool == .eraser {
+                let d = 5 + t * 11
+                NSBezierPath(ovalIn: NSRect(x: r.midX - d / 2, y: r.midY - d / 2, width: d, height: d)).fill()
+            } else {
+                let path = NSBezierPath()
+                path.move(to: NSPoint(x: 4, y: r.midY))
+                path.line(to: NSPoint(x: r.width - 4, y: r.midY))
+                path.lineWidth = 1.5 + t * 9
+                path.lineCapStyle = .round
+                path.stroke()
+            }
+            return true
+        }
     }
 
     private static func swatch(_ color: NSColor, level: Int) -> NSImage {
@@ -968,7 +1018,7 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
     }
 
     func toolMenu(_ tool: EditTool) -> NSMenu {
-        let style = canvas.styles[tool] ?? ToolStyle()
+        let style = canvas.style(for: tool)
         let menu = NSMenu()
         menu.addItem(NSMenuItem.sectionHeader(title: tool.sizeHeader))
         for (i, name) in tool.sizeNames.enumerated() {
@@ -1004,14 +1054,14 @@ final class ImageEditorWindow: NSWindow, NSWindowDelegate {
 
     @objc private func pickSize(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let tool = EditTool(rawValue: raw) else { return }
-        var style = canvas.styles[tool] ?? ToolStyle()
+        var style = canvas.style(for: tool)
         style.level = sender.tag
         canvas.setStyle(style, for: tool)
     }
 
     @objc private func pickOpacity(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let tool = EditTool(rawValue: raw) else { return }
-        var style = canvas.styles[tool] ?? ToolStyle()
+        var style = canvas.style(for: tool)
         style.opacity = ToolStyle.opacities[sender.tag]
         canvas.setStyle(style, for: tool)
     }

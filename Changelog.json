@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.18",
+    "date": "2026-12",
+    "summary": "Bildschirmfoto: Das Fadenkreuz ist zurück. Bildbearbeitung: Stärke und Deckkraft wählst du wieder für alle Werkzeuge auf einmal – mit eigenem Knopf neben der Farbe.",
+    "items": [
+      { "type": "behoben", "text": "Bildschirmfoto: Beim Aufziehen eines Bereichs auf dem eingefrorenen Bildschirm erscheint wieder das Fadenkreuz. Vorher blieb der Zeiger der App davor – ein Pfeil oder gar nichts." },
+      { "type": "besser", "text": "Bildbearbeitung: Stärke und Deckkraft gelten wieder für alle Werkzeuge, genau wie die Farbe. Ein neuer Knopf neben der Farbe zeigt den Strich so, wie er gezeichnet wird, und öffnet beides; die Tasten 1–5 wirken wie bisher. Nur der Radiergummi behält eigene Werte." }
+    ]
+  },
+  {
     "version": "1.17",
     "date": "2026-12",
     "summary": "Bildschirmaufnahme: Mikrofon und Systemton während der Aufnahme stumm schalten, Mikrofon wechseln, ohne anzuhalten. Bei der Höchstdauer fragt Nimble, statt einfach aufzuhören. Nach Calls: sofort sichern und Transkript als Text für ein Protokoll.",
