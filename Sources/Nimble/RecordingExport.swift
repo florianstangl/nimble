@@ -165,21 +165,33 @@ enum RecordingExport {
             reader.add(output)
             writer.add(input)
         }
+        try Task.checkCancellation()
         guard reader.startReading() else { throw reader.error ?? RecorderError.message("Aufnahme nicht lesbar.") }
         guard writer.startWriting() else { throw writer.error ?? RecorderError.message("Datei lässt sich nicht schreiben.") }
         writer.startSession(atSourceTime: .zero)
+        // Abbrechen: Lesen beenden – dann liefert jede Spur nichts mehr, die Pumpen laufen aus
+        let cancel = { reader.cancelReading() }
 
         // Fortschritt an der ersten Spur (Bild, sonst Ton) ablesen
         let report: @Sendable (Double) -> Void = { t in
             if duration > 0 { progress(min(1, t / duration)) }
         }
-        await withTaskGroup(of: Void.self) { group in
-            for (i, (output, input)) in pairs.enumerated() {
-                let onTime: (@Sendable (Double) -> Void)? = i == 0 ? report : nil
-                group.addTask {
-                    await RecordingFiles.pump(output, into: input, label: "nimble.export.\(i)", onTime: onTime)
+        await withTaskCancellationHandler {
+            await withTaskGroup(of: Void.self) { group in
+                for (i, (output, input)) in pairs.enumerated() {
+                    let onTime: (@Sendable (Double) -> Void)? = i == 0 ? report : nil
+                    group.addTask {
+                        await RecordingFiles.pump(output, into: input, label: "nimble.export.\(i)", onTime: onTime)
+                    }
                 }
             }
+        } onCancel: {
+            cancel()
+        }
+        if Task.isCancelled {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: target)
+            throw CancellationError()
         }
         if reader.status == .failed {
             writer.cancelWriting()

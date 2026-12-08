@@ -61,6 +61,17 @@ struct VideoEditorView: View {
                     Text("\(Int(p * 100)) %").monospacedDigit().foregroundStyle(.secondary)
                 }
                 .padding(22)
+                .overlay(alignment: .topTrailing) {
+                    Button { model.cancelExport() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Export abbrechen (esc)")
+                    .padding(8)
+                }
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
         }

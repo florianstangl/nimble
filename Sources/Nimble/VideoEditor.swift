@@ -58,6 +58,7 @@ final class VideoEditModel: ObservableObject {
     @Published var waves: [Int: [Float]] = [:]
     private(set) var waveRate: Double = 40
     @Published var exportProgress: Double?
+    private var exportTask: Task<Void, Never>?
     @Published var message: String?
     @Published var loaded = false
     @Published var options = ExportOptions()
@@ -531,7 +532,8 @@ final class VideoEditModel: ObservableObject {
         playing = false
         let target = targetURL()
         exportProgress = 0
-        Task {
+        exportTask = Task {
+            defer { exportTask = nil }
             do {
                 let (comp, ids) = try makeComposition(includeSilent: false)
                 try await RecordingExport.run(composition: comp, audioMix: audioMix(for: comp, ids: ids),
@@ -546,9 +548,14 @@ final class VideoEditModel: ObservableObject {
             } catch {
                 exportProgress = nil
                 try? FileManager.default.removeItem(at: target)
-                message = "Export fehlgeschlagen: \(error.localizedDescription)"
+                message = error is CancellationError ? "Export abgebrochen." : "Export fehlgeschlagen: \(error.localizedDescription)"
             }
         }
+    }
+
+    /// Laufenden Export abbrechen – die halb geschriebene Datei wird gelöscht, die Bearbeitung bleibt
+    func cancelExport() {
+        exportTask?.cancel()
     }
 
     func close() {
@@ -623,10 +630,14 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
     }
 
     /// Tasten: Leertaste spielt, S (oder ⌘B) schneidet, ⌫ löscht den Teil, F hält das Bild an (Standbild), ⌘Z/⇧⌘Z, ←/→ ein Bild (mit ⇧ eine Sekunde),
-    /// ↑/↓ zur vorigen/nächsten Naht, Pos1/Ende, ⌘+/⌘− Zoom, ⌘E exportiert, esc hebt die Auswahl auf
+    /// ↑/↓ zur vorigen/nächsten Naht, Pos1/Ende, ⌘+/⌘− Zoom, ⌘E exportiert, esc hebt die Auswahl auf (beim Export: bricht ihn ab)
     private func handle(_ event: NSEvent) -> Bool {
         let cmd = event.modifierFlags.contains(.command)
         let shift = event.modifierFlags.contains(.shift)
+        if event.keyCode == 53, model.exportProgress != nil {
+            model.cancelExport()
+            return true
+        }
         switch (event.keyCode, cmd) {
         case (49, false): model.togglePlay()
         case (1, false), (11, true): model.cut()

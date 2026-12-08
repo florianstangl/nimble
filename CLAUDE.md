@@ -162,7 +162,7 @@ nicht wieder in Nimble einbauen.
   dehnt genau ein Bild (Lage per `makeSampleCursor`, Bildzeiten sind unregelmäßig) – Ton läuft weiter. Ton: ⌫ (oder Rechtsklick) macht
   nur diese Tonspur still – bewusst ohne Knopf; ganz stumm über das Lautsprecher-Symbol an der Spur.
   Die Linie folgt dem Player nur beim Abspielen (`playerMoved`).
-  `RecordingExport` (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
+  `RecordingExport` (abbrechbar: Task-Abbruch → `reader.cancelReading()`, Ziel wird gelöscht; × im Fortschritt/esc → `cancelExport`) (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
   keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner
   (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht Vorlage + `.zeiger`, ohne Export wird gefragt
   (weiter bearbeiten/verwerfen – kein „Original sichern“, die Vorlage hat keinen Zeiger). Beim Start öffnet das

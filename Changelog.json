@@ -6,7 +6,8 @@
     "items": [
       { "type": "neu", "text": "Bildschirmaufnahme: Klick auf das Mikrofon- oder Lautsprecher-Symbol in der Steuerleiste schaltet die Quelle stumm und wieder ein. Stumm heißt Stille in der Datei – nichts davon wird aufgenommen, Bild und Ton bleiben gleich lang." },
       { "type": "neu", "text": "Bildschirmaufnahme: Über den kleinen Pfeil ▾ neben dem Mikrofon wählst du während der Aufnahme ein anderes Mikrofon, z. B. wenn sich ein Headset verbindet. Die nächste Aufnahme startet mit diesem Mikrofon." },
-      { "type": "besser", "text": "Bildschirmaufnahme: Bei erreichter Höchstdauer hört die Aufnahme nicht mehr einfach auf. Die Steuerleiste fragt „weiter aufnehmen oder beenden?“ und zeigt den bisherigen Platzbedarf, eine Schätzung für die nächste Runde und den danach freien Speicher. Ohne Antwort wird nach 5 Minuten gesichert." }
+      { "type": "besser", "text": "Bildschirmaufnahme: Bei erreichter Höchstdauer hört die Aufnahme nicht mehr einfach auf. Die Steuerleiste fragt „weiter aufnehmen oder beenden?“ und zeigt den bisherigen Platzbedarf, eine Schätzung für die nächste Runde und den danach freien Speicher. Ohne Antwort wird nach 5 Minuten gesichert." },
+      { "type": "neu", "text": "Video-Editor: Ein laufender Export lässt sich abbrechen – mit dem × im Fortschritt oder mit esc. Die halb geschriebene Datei wird gelöscht, deine Schnitte bleiben." }
     ]
   },
   {
