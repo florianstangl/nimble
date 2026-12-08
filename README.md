@@ -57,7 +57,7 @@ Jede Version ist mit dem Zertifikat „Nimble Signatur“ signiert. Nimble insta
 ## Datenschutz
 
 - Alles bleibt auf deinem Mac (`~/Library/Application Support/Nimble`). Kein Account, keine Werbung, kein Tracking, keine Analyse.
-- Die einzige Verbindung ins Internet ist die Update-Suche: eine Anfrage an die öffentliche GitHub-Schnittstelle, ohne Daten über dich, deinen Mac oder deine Inhalte. Sie lässt sich abschalten. (Fehlt für die Mitschrift ein Sprachmodell, lädt es macOS nach deiner Zustimmung einmalig von Apple – Nimble sendet dabei nichts.)
+- Die einzige Verbindung ins Internet ist die Update-Suche: eine Anfrage an die öffentliche GitHub-Schnittstelle, ohne Daten über dich, deinen Mac oder deine Inhalte. Sie lässt sich abschalten. (Fehlt für das Transkript ein Sprachmodell, lädt es macOS nach deiner Zustimmung einmalig von Apple – Nimble sendet dabei nichts.)
 - Passwörter aus Passwortmanagern und als vertraulich markierte Inhalte zeichnet die Zwischenablage nie auf. Einzelne Apps lassen sich zusätzlich ausschließen.
 
 ### Berechtigungen

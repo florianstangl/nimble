@@ -326,7 +326,7 @@ struct ExportSidebar: View {
                 .labelsHidden()
                 if model.options.format.isText {
                     Hint("Schreibt ab, was gesagt wird – auf deinem Mac, nichts wird gesendet.",
-                         more: "Die Textdatei ziehst du z. B. in Claude oder ChatGPT und lässt dir daraus ein Protokoll machen. Mit Mikrofon und Systemton steht „Ich“ bzw. „Andere“ vor jedem Absatz, dazu die Zeit. Schnitte und stumme Stellen gelten auch für die Mitschrift.")
+                         more: "Die Textdatei ziehst du z. B. in Claude oder ChatGPT und lässt dir daraus ein Protokoll machen. Mit Mikrofon und Systemton steht „Ich“ bzw. „Andere“ vor jedem Absatz, dazu die Zeit. Schnitte und stumme Stellen gelten auch für das Transkript.")
                 } else if !model.options.format.isVideo {
                     Hint(model.options.format == .m4a ? "M4A spielt überall (auch Windows und Handy) und ist kleiner als MP3 bei gleicher Qualität."
                                                       : "WAV ist unkomprimiert – ideal zum Weiterbearbeiten, aber groß.")
@@ -365,7 +365,7 @@ struct ExportSidebar: View {
                 Button {
                     model.export()
                 } label: {
-                    Label(model.options.format.isText ? "Mitschrift erstellen" : model.options.format.isVideo ? "Video exportieren" : "Ton exportieren",
+                    Label(model.options.format.isText ? "Transkribieren" : model.options.format.isVideo ? "Video exportieren" : "Ton exportieren",
                           systemImage: model.options.format.isText ? "text.quote" : "square.and.arrow.up")
                         .frame(maxWidth: .infinity)
                 }

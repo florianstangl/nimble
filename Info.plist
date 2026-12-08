@@ -23,7 +23,7 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Nimble schreibt deine Aufnahmen auf Wunsch ab (Mitschrift) – ganz auf deinem Mac, nichts wird gesendet.</string>
+	<string>Nimble schreibt deine Aufnahmen auf Wunsch ab (Transkript) – ganz auf deinem Mac, nichts wird gesendet.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nimble nimmt bei Bildschirmaufnahmen deine Stimme auf, wenn du das Mikrofon einschaltest.</string>
 	<key>LSUIElement</key>

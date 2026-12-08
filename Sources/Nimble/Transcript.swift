@@ -1,8 +1,8 @@
 import AVFoundation
 import Speech
 
-/// Mitschrift einer Aufnahme: schreibt ab, was gesagt wird – mit der Spracherkennung von macOS, ganz auf dem Mac
-/// (ab macOS 26). Mikrofon und Systemton liegen als getrennte Spuren vor, deshalb weiß die Mitschrift, wer spricht:
+/// Transkript einer Aufnahme: schreibt ab, was gesagt wird – mit der Spracherkennung von macOS, ganz auf dem Mac
+/// (ab macOS 26). Mikrofon und Systemton liegen als getrennte Spuren vor, deshalb weiß das Transkript, wer spricht:
 /// „Ich“ (Mikrofon) und „Andere“ (Ton vom Mac, z. B. die anderen im Call).
 enum Transcript {
     struct Line: Equatable {
@@ -59,10 +59,10 @@ enum Transcript {
         let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")
         f.dateFormat = "d. MMMM yyyy 'um' HH:mm 'Uhr'"
-        var text = "Mitschrift der Aufnahme vom \(f.string(from: recordedAt)) · Länge \(stamp(length))\n"
+        var text = "Transkript der Aufnahme vom \(f.string(from: recordedAt)) · Länge \(stamp(length))\n"
         if speakers { text += "Ich = Mikrofon · Andere = Ton vom Mac (z. B. die anderen im Call)\n" }
         let name = languages.first { $0.id == language }?.name ?? language
-        text += "Automatisch abgeschrieben (\(name)) – Namen und Fachwörter können falsch geschrieben sein.\n\n"
+        text += "Automatisch transkribiert (\(name)) – Namen und Fachwörter können falsch geschrieben sein.\n\n"
         let paras = paragraphs(lines)
         if paras.isEmpty { text += "(Keine Sprache erkannt.)\n" }
         for p in paras {
