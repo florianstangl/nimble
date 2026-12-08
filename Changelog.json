@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.17",
+    "date": "2026-12",
+    "summary": "Bildschirmaufnahme: Mikrofon und Systemton während der Aufnahme stumm schalten, Mikrofon wechseln, ohne anzuhalten.",
+    "items": [
+      { "type": "neu", "text": "Bildschirmaufnahme: Klick auf das Mikrofon- oder Lautsprecher-Symbol in der Steuerleiste schaltet die Quelle stumm und wieder ein. Stumm heißt Stille in der Datei – nichts davon wird aufgenommen, Bild und Ton bleiben gleich lang." },
+      { "type": "neu", "text": "Bildschirmaufnahme: Über den kleinen Pfeil ▾ neben dem Mikrofon wählst du während der Aufnahme ein anderes Mikrofon, z. B. wenn sich ein Headset verbindet. Die nächste Aufnahme startet mit diesem Mikrofon." }
+    ]
+  },
+  {
     "version": "1.16",
     "date": "2026-12",
     "summary": "Ablage für Dateien als eigenes Modul – auch ganz allein nutzbar. Bildschirmfotos auf eingefrorenem Bildschirm. Bildbearbeitung: Stift mit Stärke und Deckkraft, Radiergummi, Einstellungen am Werkzeug.",

@@ -40,12 +40,19 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     private var offset = CMTime.zero
     private var resumeAt = CMTime.zero
     private var lastVideoTime = CMTime.invalid      // in der Zeitachse der Datei
+    /// Ende des zuletzt geschriebenen Ton-Stücks je Quelle (true = Mikrofon), Zeitachse der Datei
+    private var audioEnd: [Bool: CMTime] = [:]
+    /// Format des ersten Mikrofon-Stücks – nach einem Mikrofonwechsel wird darauf umgerechnet
+    private var micFormat: AVAudioFormat?
+    private var micConverter: AVAudioConverter?
+    private var streamConfig: SCStreamConfiguration?
 
     // über `lock` von außen erreichbar
     private let lock = NSLock()
     private var _captureRect: CGRect
     private var _sessionStart: Double?
     private var _levels: (system: Float, mic: Float) = (0, 0)
+    private var _muted: (system: Bool, mic: Bool) = (false, false)
 
     init(filter: SCContentFilter?, options: Options, captureRect: CGRect, raw: URL) {
         self.filter = filter
@@ -68,6 +75,21 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             _levels = (0, 0)
             return l
         }
+    }
+
+    /// Quelle stumm schalten: Es wird weiter geschrieben, aber Stille – so bleiben Bild und Ton gleich lang,
+    /// und vom stummen Teil landet nichts in der Datei
+    func setMuted(_ muted: Bool, mic: Bool) {
+        lock.withLock { if mic { _muted.mic = muted } else { _muted.system = muted } }
+    }
+
+    func isMuted(mic: Bool) -> Bool { lock.withLock { mic ? _muted.mic : _muted.system } }
+
+    /// Anderes Mikrofon während der Aufnahme (nil = Standard von macOS)
+    func switchMicrophone(to id: String?) async throws {
+        guard let stream, let streamConfig, options.microphone else { throw RecorderError.message("Die Aufnahme läuft ohne Mikrofon.") }
+        streamConfig.microphoneCaptureDeviceID = id ?? AVCaptureDevice.default(for: .audio)?.uniqueID
+        try await stream.updateConfiguration(streamConfig)
     }
 
     /// Rechnerzeit (Sekunden) des ersten Bilds = Zeit 0 der Datei; nil, solange noch kein Bild kam
@@ -145,6 +167,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         if options.systemAudio { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
         if options.microphone { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
         self.stream = stream
+        streamConfig = config
         try await stream.startCapture()
     }
 
@@ -261,17 +284,85 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     }
 
     private func append(audio sample: CMSampleBuffer, to input: AVAssetWriterInput?, mic: Bool) {
-        let peak = AudioPeak.of(sample)
+        let muted = isMuted(mic: mic)
+        let peak = muted ? 0 : AudioPeak.of(sample)
         lock.withLock {
             if mic { _levels.mic = max(_levels.mic, peak) } else { _levels.system = max(_levels.system, peak) }
         }
         let time = sample.presentationTimeStamp
         guard keeps(time), time >= sessionStart, let input, input.isReadyForMoreMediaData else { return }
-        if offset == .zero {
-            input.append(sample)
-        } else if let shifted = Self.shift(sample, by: offset) {
-            input.append(shifted)
+        var piece: CMSampleBuffer? = mic ? normalizedMic(sample) : sample
+        // Stumm: echtes Stück durch Stille gleicher Länge ersetzen. Geht das nicht, lieber gar nichts schreiben
+        // (die Lücke füllt das nächste Stück mit Stille) – nie den echten Ton.
+        if muted, let p = piece, let desc = p.formatDescription {
+            piece = AudioSamples.silence(format: desc, frames: CMSampleBufferGetNumSamples(p), at: p.presentationTimeStamp)
+        } else if muted {
+            piece = nil
         }
+        guard let piece else { return }
+        var t = time - offset
+        if let end = audioEnd[mic] {
+            if t - end > Self.gapLimit {
+                // Lücke (z. B. beim Mikrofonwechsel) mit Stille füllen – AAC hängt Stücke sonst aneinander,
+                // und der Ton liefe dem Bild davon
+                fillSilence(from: end, to: t, like: piece, into: input)
+            } else if piece !== sample, t < end {
+                t = end      // umgerechnete Stücke dürfen sich nicht überlappen
+            }
+        }
+        let out = piece.presentationTimeStamp == t ? piece : Self.shift(piece, by: piece.presentationTimeStamp - t)
+        guard let out, input.isReadyForMoreMediaData, input.append(out) else { return }
+        audioEnd[mic] = t + Self.duration(of: out)
+    }
+
+    /// Ab dieser Lücke zwischen zwei Ton-Stücken wird Stille eingefügt
+    static let gapLimit = CMTime(value: 1, timescale: 10)
+
+    private func fillSilence(from start: CMTime, to end: CMTime, like piece: CMSampleBuffer, into input: AVAssetWriterInput) {
+        guard let desc = piece.formatDescription,
+              let rate = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee.mSampleRate, rate > 0,
+              (end - start).seconds < 30 else { return }   // so große Lücken gibt es nicht – lieber nichts erfinden
+        var frames = Int(((end - start).seconds * rate).rounded())
+        var at = start
+        while frames > 0 {
+            let n = min(frames, Int(rate) / 10)
+            guard input.isReadyForMoreMediaData, let quiet = AudioSamples.silence(format: desc, frames: n, at: at),
+                  input.append(quiet) else { return }
+            at = at + CMTime(value: CMTimeValue(n), timescale: CMTimeScale(rate))
+            frames -= n
+        }
+    }
+
+    private static func duration(of sample: CMSampleBuffer) -> CMTime {
+        let d = CMSampleBufferGetDuration(sample)
+        if d.isValid, d > .zero { return d }
+        guard let desc = sample.formatDescription,
+              let rate = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee.mSampleRate, rate > 0 else { return .zero }
+        return CMTime(value: CMTimeValue(CMSampleBufferGetNumSamples(sample)), timescale: CMTimeScale(rate))
+    }
+
+    /// Mikrofon-Stück im Format des ersten Stücks: Ein anderes Mikrofon kann ein anderes Format liefern,
+    /// die Tonspur der Datei bleibt aber bei einem. nil = ließ sich nicht umrechnen (die Lücke wird Stille).
+    private func normalizedMic(_ sample: CMSampleBuffer) -> CMSampleBuffer? {
+        guard let desc = sample.formatDescription,
+              CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee.mFormatID == kAudioFormatLinearPCM else { return sample }
+        let format = AVAudioFormat(cmAudioFormatDescription: desc)
+        guard let target = micFormat else { micFormat = format; return sample }
+        if format == target { micConverter = nil; return sample }
+        if micConverter?.inputFormat != format { micConverter = AVAudioConverter(from: format, to: target) }
+        guard let converter = micConverter, let input = AudioSamples.pcm(from: sample, format: format) else { return nil }
+        let capacity = AVAudioFrameCount(Double(input.frameLength) * target.sampleRate / format.sampleRate) + 256
+        guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
+        var given = false
+        var error: NSError?
+        converter.convert(to: output, error: &error) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true
+            status.pointee = .haveData
+            return input
+        }
+        guard error == nil, output.frameLength > 0 else { return nil }
+        return AudioSamples.sample(from: output, at: sample.presentationTimeStamp)
     }
 
     // MARK: Ton-Hilfen
@@ -288,6 +379,54 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         var out: CMSampleBuffer?
         CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: count,
                                               sampleTimingArray: &timing, sampleBufferOut: &out)
+        return out
+    }
+}
+
+/// Ton-Stücke bauen: Stille im selben Format, PCM-Puffer hin und zurück
+enum AudioSamples {
+    /// Stille (Nullen) im Format `desc` – geht für alle unkomprimierten Formate, auch Ganzzahl und verschachtelt
+    static func silence(format desc: CMFormatDescription, frames: Int, at time: CMTime) -> CMSampleBuffer? {
+        guard frames > 0, let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee,
+              asbd.mFormatID == kAudioFormatLinearPCM, asbd.mBytesPerFrame > 0 else { return nil }
+        let planes = asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0 ? Int(asbd.mChannelsPerFrame) : 1
+        let bytes = Int(asbd.mBytesPerFrame) * frames * planes
+        var block: CMBlockBuffer?
+        guard CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil,
+                                                 customBlockSource: nil, offsetToData: 0, dataLength: bytes,
+                                                 flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block) == noErr,
+              let block,
+              CMBlockBufferFillDataBytes(with: 0, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes) == noErr
+        else { return nil }
+        var out: CMSampleBuffer?
+        guard CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block, formatDescription: desc,
+                                                                    sampleCount: frames, presentationTimeStamp: time,
+                                                                    packetDescriptions: nil, sampleBufferOut: &out) == noErr
+        else { return nil }
+        return out
+    }
+
+    static func pcm(from sample: CMSampleBuffer, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sample))
+        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
+        buffer.frameLength = frames
+        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(frames),
+                                                           into: buffer.mutableAudioBufferList) == noErr else { return nil }
+        return buffer
+    }
+
+    static func sample(from buffer: AVAudioPCMBuffer, at time: CMTime) -> CMSampleBuffer? {
+        var out: CMSampleBuffer?
+        guard CMAudioSampleBufferCreateWithPacketDescriptions(allocator: nil, dataBuffer: nil, dataReady: false,
+                                                              makeDataReadyCallback: nil, refcon: nil,
+                                                              formatDescription: buffer.format.formatDescription,
+                                                              sampleCount: CMItemCount(buffer.frameLength),
+                                                              presentationTimeStamp: time, packetDescriptions: nil,
+                                                              sampleBufferOut: &out) == noErr,
+              let out,
+              CMSampleBufferSetDataBufferFromAudioBufferList(out, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
+                                                             flags: 0, bufferList: buffer.audioBufferList) == noErr
+        else { return nil }
         return out
     }
 }

@@ -40,6 +40,8 @@ final class ScreenRecorder {
     private var lastDiskCheck = Date()
     private var stopReason: String?
     private var micName = ""
+    /// Mikrofon angesteckt/abgezogen während der Aufnahme → Liste in der Leiste auffrischen
+    private var deviceObservers: [NSObjectProtocol] = []
 
     // MARK: Ein/aus, Kürzel
 
@@ -111,6 +113,8 @@ final class ScreenRecorder {
         let pill = RecordingPill()
         pill.model.onPause = { [weak self] in self?.togglePause() }
         pill.model.onStop = { [weak self] in self?.stop() }
+        pill.model.onMute = { [weak self] mic in self?.toggleMute(mic: mic) }
+        pill.model.onPickMic = { [weak self] choice in self?.switchMicrophone(to: choice) }
         pill.model.onEdit = { [weak self] url in
             self?.pill?.close()
             VideoEditorWindow.open(url)
@@ -255,6 +259,17 @@ final class ScreenRecorder {
         pill.model.micOn = microphone
         pill.model.micName = micName
         pill.model.systemOn = systemAudio
+        pill.model.micMuted = false
+        pill.model.systemMuted = false
+        pill.model.micChoice = cfg.microphoneID ?? "default"
+        pill.model.devices = microphone ? Microphones.all : []
+        if microphone {
+            deviceObservers = [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.pill?.model.devices = Microphones.all }
+                }
+            }
+        }
         pill.model.paused = false
         pill.model.time = "00:00"
         pill.set(.recording)
@@ -355,6 +370,36 @@ final class ScreenRecorder {
         statusItem?.button?.attributedTitle = Self.statusTitle(RecordingFiles.clock(elapsed), paused: isPaused)
     }
 
+    /// Mikrofon oder Systemton während der Aufnahme stumm schalten und wieder ein
+    func toggleMute(mic: Bool) {
+        guard state == .recording, #available(macOS 15.0, *), let engine, let model = pill?.model else { return }
+        guard mic ? model.micOn : model.systemOn else { return }
+        let muted = !engine.isMuted(mic: mic)
+        engine.setMuted(muted, mic: mic)
+        if mic { model.micMuted = muted } else { model.systemMuted = muted }
+    }
+
+    /// Anderes Mikrofon, ohne die Aufnahme zu unterbrechen ("default" = Standard von macOS)
+    private func switchMicrophone(to choice: String) {
+        guard state == .recording, #available(macOS 15.0, *), let engine, let model = pill?.model, model.micOn,
+              choice != model.micChoice else { return }
+        let id: String? = choice == "default" ? nil : choice
+        let previous = model.micChoice
+        model.micChoice = choice
+        Task { [weak self] in
+            do {
+                try await engine.switchMicrophone(to: id)
+                guard let self else { return }
+                self.micName = Microphones.name(for: id)
+                model.micName = self.micName
+                self.store.config.recorder.microphoneID = id    // nächste Aufnahme startet mit diesem Mikrofon
+            } catch {
+                model.micChoice = previous
+                model.note = "Mikrofon ließ sich nicht wechseln: \(error.localizedDescription)"
+            }
+        }
+    }
+
     // MARK: Menüleiste: roter Punkt mit Laufzeit
 
     private func showStatusItem() {
@@ -393,6 +438,8 @@ final class ScreenRecorder {
         levelTimer = nil
         windowTracker?.invalidate()
         windowTracker = nil
+        deviceObservers.forEach(NotificationCenter.default.removeObserver)
+        deviceObservers = []
         let pointer = self.pointer
         self.pointer = nil
         pointer?.stop()

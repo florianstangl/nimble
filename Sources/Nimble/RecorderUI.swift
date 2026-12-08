@@ -828,12 +828,20 @@ final class RecordingPillModel: ObservableObject {
     @Published var micOn = false
     @Published var micName = ""
     @Published var systemOn = false
+    /// Während der Aufnahme stumm geschaltet (es wird Stille geschrieben)
+    @Published var micMuted = false
+    @Published var systemMuted = false
+    /// Gewähltes Mikrofon: "default" oder die Kennung des Geräts
+    @Published var micChoice = "default"
+    var devices: [Microphones.Device] = []
     /// Pegel als Welle – eigenes Objekt, ändert sich zehnmal pro Sekunde
     let levels = AudioLevels()
     @Published var note: String?
     @Published var blink = false        // vom Zeitgeber umgeschaltet (kein @State – Makro fehlt)
     var onPause: () -> Void = {}
     var onStop: () -> Void = {}
+    var onMute: (_ mic: Bool) -> Void = { _ in }
+    var onPickMic: (String) -> Void = { _ in }
     var onEdit: (URL) -> Void = { _ in }
     var onClose: () -> Void = {}
 }
@@ -903,10 +911,17 @@ struct RecordingPillView: View {
                 .frame(minWidth: 58, alignment: .leading)
                 .padding(.trailing, 6)   // Luft zur Mikrofon-Anzeige, auch bei „Pause 1:02:03“
                 .allowsHitTesting(false) // hier greifen verschiebt die Leiste
-            SourceLevel(levels: model.levels, mic: true, on: model.micOn, paused: model.paused,
-                        help: model.micOn ? "Mikrofon: \(model.micName)" : "Mikrofon aus")
-            SourceLevel(levels: model.levels, mic: false, on: model.systemOn, paused: model.paused,
-                        help: model.systemOn ? "Systemton wird aufgenommen" : "Systemton aus")
+            HStack(spacing: 0) {
+                SourceLevel(levels: model.levels, mic: true, on: model.micOn, muted: model.micMuted, paused: model.paused,
+                            help: !model.micOn ? "Ohne Mikrofon aufgenommen"
+                                : model.micMuted ? "Mikrofon stumm – klicken zum Einschalten"
+                                : "Mikrofon: \(model.micName) – klicken zum Stummschalten") { model.onMute(true) }
+                if model.micOn && model.devices.count > 1 { micMenu }
+            }
+            SourceLevel(levels: model.levels, mic: false, on: model.systemOn, muted: model.systemMuted, paused: model.paused,
+                        help: !model.systemOn ? "Ohne Systemton aufgenommen"
+                            : model.systemMuted ? "Systemton stumm – klicken zum Einschalten"
+                            : "Systemton wird aufgenommen – klicken zum Stummschalten") { model.onMute(false) }
             Button { model.onPause() } label: {
                 Image(systemName: model.paused ? "play.fill" : "pause.fill")
             }
@@ -916,6 +931,25 @@ struct RecordingPillView: View {
             }
             .help("Aufnahme beenden und sichern")
         }
+    }
+
+    /// ▾ neben dem Mikrofon: anderes Mikrofon wählen, ohne die Aufnahme zu unterbrechen
+    private var micMenu: some View {
+        Menu {
+            Picker("Mikrofon", selection: Binding(get: { model.micChoice }, set: { model.onPickMic($0) })) {
+                Text("Standard von macOS (\(Microphones.name(for: nil)))").tag("default")
+                ForEach(model.devices) { Text($0.name).tag($0.id) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.leading, 4)
+        .help("Anderes Mikrofon wählen")
     }
 
     private func saved(_ url: URL) -> some View {
@@ -937,23 +971,43 @@ struct RecordingPillView: View {
     }
 }
 
-/// Symbol der Tonquelle mit kleiner Welle daneben – zeigt während der Aufnahme, dass Ton ankommt
+/// Symbol der Tonquelle mit kleiner Welle daneben – zeigt während der Aufnahme, dass Ton ankommt.
+/// Klick auf das Symbol schaltet die Quelle stumm und wieder ein.
 struct SourceLevel: View {
     @ObservedObject var levels: AudioLevels
     let mic: Bool
     let on: Bool
+    let muted: Bool
     let paused: Bool
     let help: String
+    let onToggle: () -> Void
+
+    private var symbol: String {
+        if !on || muted { return mic ? "mic.slash.fill" : "speaker.slash.fill" }
+        return mic ? "mic.fill" : "speaker.wave.2.fill"
+    }
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: on ? (mic ? "mic.fill" : "speaker.wave.2.fill") : (mic ? "mic.slash" : "speaker.slash"))
-                .foregroundStyle(on ? .primary : .tertiary)
-                .frame(width: 16)
-            if on { LevelWave(values: mic ? levels.mic : levels.system, active: !paused) }
+            if on {
+                Button(action: onToggle) {
+                    Image(systemName: symbol)
+                        .foregroundStyle(muted ? Color.red : Color.primary)
+                        .frame(width: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .help(help)
+                LevelWave(values: mic ? levels.mic : levels.system, active: !paused && !muted)
+                    .allowsHitTesting(false)   // hier greifen verschiebt die Leiste
+            } else {
+                Image(systemName: symbol)
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 16)
+                    .allowsHitTesting(false)
+                    .help(help)
+            }
         }
-        .allowsHitTesting(false)   // hier greifen verschiebt die Leiste
-        .help(help)
     }
 }
 

@@ -147,7 +147,7 @@ nicht wieder in Nimble einbauen.
 - Modul Bildschirmaufnahme (ab macOS 15, `modules.recorder`, anfangs aus; `RecorderConfig`):
   `ScreenRecorder` (Ablauf: Freigaben → `RecordSelection` → Countdown → `RecordingEngine` → `RecordingFiles.finish`,
   Pause, Höchstdauer, Wachhalten per IOPMAssertion, Wiederherstellen beim Start), `RecorderUI` (Auswahl, leuchtender
-  `RecordingFrame`, `RecordingPill`; Leisten sind über `WindowDragArea` hinter dem Inhalt verschiebbar – `isMovableByWindowBackground` allein greift bei SwiftUI nicht; die Auswahl-Leiste rückt aus der Markierung, `RecordingPill` passt seine Größe bei jeder Modelländerung an), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
+  `RecordingFrame`, `RecordingPill`; Leisten sind über `WindowDragArea` hinter dem Inhalt verschiebbar – `isMovableByWindowBackground` allein greift bei SwiftUI nicht; die Auswahl-Leiste rückt aus der Markierung, `RecordingPill` passt seine Größe bei jeder Modelländerung an; Klick aufs Quellen-Symbol = stumm, ▾ = anderes Mikrofon), `RecordingEngine` (ScreenCaptureKit → Roh-`.mov` mit Fragmenten alle 2 s, Bild +
   Systemton + Mikrofon getrennt; mit Bearbeitungsfenster `hidesCursor` = ohne Zeiger), `PointerTrack.swift`
   (`PointerRecorder` schreibt Mausweg, Zeigerform (`NSCursor.currentSystem`) und Klicks mit, Pausen herausgerechnet;
   Begleitdatei `<Vorlage>.zeiger`; `PointerCompositor` zeichnet Pfeil/Zeigepunkt/Klick-Kreise in Vorschau
@@ -167,6 +167,9 @@ nicht wieder in Nimble einbauen.
   (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht Vorlage + `.zeiger`, ohne Export wird gefragt
   (weiter bearbeiten/verwerfen – kein „Original sichern“, die Vorlage hat keinen Zeiger). Beim Start öffnet das
   Wiederherstellen Vorlagen mit `.zeiger` wieder im Fenster, übrige legt es in den Zielordner.
+  Stumm während der Aufnahme (`RecordingEngine.setMuted`): Stücke werden durch Stille gleicher Länge ersetzt
+  (`AudioSamples.silence`), nie weggelassen. Mikrofonwechsel per `stream.updateConfiguration`; Stücke in anderem Format
+  rechnet `normalizedMic` auf das Format des ersten Stücks um, Lücken > 0,1 s füllt `fillSilence` mit Stille.
   Regeln: Pausen nach **Zeitstempel** herausnehmen, nicht nach Ankunft (AAC hängt Lücken sonst aneinander → Bild und
   Ton laufen auseinander). Aus der Aufnahme nur die eigenen Rahmen-/Leisten-/Symbolfenster ausnehmen (`excludingWindows`),
   nicht ganz Nimble – Docks sollen im Video bleiben. Getrennte Spuren erkennt der Editor an „ausgeschaltet“ + Kanalzahl
