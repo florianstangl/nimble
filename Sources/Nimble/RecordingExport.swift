@@ -4,15 +4,20 @@ import AVFoundation
 /// macOS kann kein MP3 erzeugen – M4A (AAC) spielt überall und ist bei gleicher Qualität kleiner.
 struct ExportOptions: Equatable {
     enum Format: String, CaseIterable, Identifiable {
-        case mp4, mov, m4a, wav
+        case mp4, mov, m4a, wav, txt
         var id: String { rawValue }
         var isVideo: Bool { self == .mp4 || self == .mov }
+        /// Mitschrift: nur Text, abgeschrieben von macOS (ab macOS 26)
+        var isText: Bool { self == .txt }
+        /// Was dieser Mac anbietet (Mitschrift erst ab macOS 26)
+        static var available: [Format] { allCases.filter { $0 != .txt || Transcript.isAvailable } }
         var label: String {
             switch self {
             case .mp4: return "Video · MP4"
             case .mov: return "Video · MOV"
             case .m4a: return "Nur Ton · M4A"
             case .wav: return "Nur Ton · WAV"
+            case .txt: return "Nur Text · Mitschrift"
             }
         }
         var fileType: AVFileType {
@@ -21,6 +26,7 @@ struct ExportOptions: Equatable {
             case .mov: return .mov
             case .m4a: return .m4a
             case .wav: return .wav
+            case .txt: return AVFileType("public.plain-text")   // wird nie geschrieben – die Mitschrift ist Text
             }
         }
     }
@@ -88,6 +94,7 @@ struct ExportOptions: Equatable {
 
     /// Geschätzte Dateigröße in Bytes
     func estimatedBytes(natural: CGSize, seconds: Double, hasAudio: Bool) -> Double {
+        if format.isText { return seconds * 20 }   // etwa 1 kB je Minute Gespräch
         let audio: Double = hasAudio ? (format == .wav ? 48_000 * 2 * 16 : Double(Self.audioBitrate)) : 0
         let video: Double = format.isVideo ? Double(videoBitrate(for: outputSize(for: natural))) : 0
         return (audio + video) * seconds / 8

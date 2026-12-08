@@ -162,6 +162,12 @@ nicht wieder in Nimble einbauen.
   dehnt genau ein Bild (Lage per `makeSampleCursor`, Bildzeiten sind unregelmäßig) – Ton läuft weiter. Ton: ⌫ (oder Rechtsklick) macht
   nur diese Tonspur still – bewusst ohne Knopf; ganz stumm über das Lautsprecher-Symbol an der Spur.
   Die Linie folgt dem Player nur beim Abspielen (`playerMoved`).
+  `Transcript.swift` (Mitschrift, ab macOS 26: `SpeechTranscriber`/`SpeechAnalyzer`, je Tonquelle der Zusammenstellung
+  einzeln abgeschrieben – Mikrofon = „Ich“, Systemton = „Andere“; `ReaderInputs` liest erst auf Anfrage, Stücke mit
+  `bufferStartTime`; fehlendes Sprachmodell lädt macOS nur nach Rückfrage). `ExportOptions.Format.txt` = Mitschrift.
+  „Sofort sichern“ (`saveAsRecorded`): unveränderte Vorlage per `copyItem` in den Zielordner (APFS-Klon, sofort), ohne
+  Zeiger. Schließen fragt, solange kein Video gesichert ist (`videoSaved` – Ton/Mitschrift zählen nicht).
+  Prüfprogramm-Stimmen: `say -v Anna` / `-v Markus` (nicht „Eddy“ – die erkennt macOS kaum).
   `RecordingExport` (abbrechbar: Task-Abbruch → `reader.cancelReading()`, Ziel wird gelöscht; × im Fortschritt/esc → `cancelExport`) (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
   keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner
   (`isDraft`) und das Fenster öffnet sich. Schließen nach Export löscht Vorlage + `.zeiger`, ohne Export wird gefragt

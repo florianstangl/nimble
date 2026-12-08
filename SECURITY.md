@@ -21,6 +21,10 @@ Die Update-Suche, höchstens einmal am Tag:
    deinen Mac oder deine Inhalte.
 2. Nur wenn du einem Update zustimmst: der Download der neuen DMG von GitHub.
 
+Außerdem, nur auf deine Zustimmung: Fehlt für die Mitschrift einer Aufnahme das Sprachmodell einer Sprache, lädt
+**macOS selbst** es einmalig von Apple (wie beim Diktieren). Nimble sendet dabei nichts; die Aufnahme und der Text
+bleiben auf dem Mac, das Abschreiben läuft danach ohne Internet.
+
 Die Update-Suche lässt sich abschalten: Einstellungen → Allgemein → Updates. Im Quelltext steht sie in
 [`UpdateCheck.swift`](Sources/Nimble/UpdateCheck.swift). Andere Netzzugriffe gibt es nicht. Prüfen kannst du das
 mit einer Suche nach `URLSession` im Ordner `Sources`.

@@ -58,6 +58,12 @@ final class VideoEditModel: ObservableObject {
     @Published var waves: [Int: [Float]] = [:]
     private(set) var waveRate: Double = 40
     @Published var exportProgress: Double?
+    /// Was gerade läuft (Fortschritts-Anzeige)
+    @Published var exportTitle = "Wird exportiert …"
+    /// Sprache der Mitschrift
+    @Published var transcriptLanguage = Transcript.savedLanguage {
+        didSet { Transcript.savedLanguage = transcriptLanguage }
+    }
     private var exportTask: Task<Void, Never>?
     @Published var message: String?
     @Published var loaded = false
@@ -522,8 +528,35 @@ final class VideoEditModel: ObservableObject {
         return RecordingFiles.uniqueURL(url.deletingLastPathComponent().appendingPathComponent("\(base) (bearbeitet).\(ext)"))
     }
 
+    /// Vorlage unverändert? Dann lässt sie sich ohne Export sichern (so wie aufgenommen, ohne Mauszeiger)
+    var canSaveAsRecorded: Bool { isDraft && loaded && !hasChanges }
+
+    /// Ist das Video schon im Zielordner (Export oder „Sofort sichern“)? Ton oder Mitschrift allein zählen nicht.
+    var videoSaved: Bool { exported.contains { ["mp4", "mov"].contains($0.pathExtension.lowercased()) } }
+
+    /// „Sofort sichern“: Vorlage so, wie sie ist, in den Zielordner – ohne Neuberechnung. Auf demselben Laufwerk legt
+    /// APFS nur einen Verweis an (keine Wartezeit, kein doppelter Platz). Das Fenster bleibt offen, z. B. für die Mitschrift.
+    func saveAsRecorded() {
+        guard canSaveAsRecorded, exportProgress == nil, !videoSaved else { return }
+        let target = RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder),
+                                              date: recordedAt, ext: url.pathExtension)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+            exported.append(target)
+            message = nil
+            NotificationCenter.default.post(name: .nimbleVideoSaved, object: target)
+        } catch {
+            message = "Sichern fehlgeschlagen: \(error.localizedDescription)"
+        }
+    }
+
     func export() {
         guard exportProgress == nil else { return }
+        if options.format.isText {
+            exportTranscript()
+            return
+        }
+        exportTitle = "Wird exportiert …"
         if !options.format.isVideo && !hasAudio {
             message = "Kein Ton zum Exportieren – Mikrofon oder Systemton lauter stellen."
             return
@@ -551,6 +584,84 @@ final class VideoEditModel: ObservableObject {
                 message = error is CancellationError ? "Export abgebrochen." : "Export fehlgeschlagen: \(error.localizedDescription)"
             }
         }
+    }
+
+    /// Mitschrift als Textdatei: jede Tonquelle des Ergebnisses (Schnitte gelten) einzeln abschreiben,
+    /// dann nach Zeit zusammenführen – Mikrofon = „Ich“, Systemton = „Andere“.
+    private func exportTranscript() {
+        guard #available(macOS 26.0, *) else { return }
+        guard hasAudio else {
+            message = "Kein Ton zum Abschreiben – Mikrofon oder Systemton lauter stellen."
+            return
+        }
+        player.pause()
+        playing = false
+        let target = transcriptURL()
+        let language = transcriptLanguage
+        exportTitle = "Wird abgeschrieben …"
+        exportProgress = 0
+        exportTask = Task {
+            defer { exportTask = nil }
+            do {
+                if try await Transcript.needsDownload(language) {
+                    guard askForLanguageModel(language) else { exportProgress = nil; return }
+                    exportTitle = "Sprachmodell wird geladen …"
+                    try await Transcript.download(language)
+                    exportTitle = "Wird abgeschrieben …"
+                }
+                let (comp, ids) = try makeComposition(includeSilent: false)
+                let used = sources.filter { ids[$0.id] != nil }
+                let speakers = used.contains { $0.isMic } && used.contains { !$0.isMic }
+                let length = comp.duration.seconds
+                var lines: [Transcript.Line] = []
+                for (k, s) in used.enumerated() {
+                    guard let id = ids[s.id], let track = comp.track(withTrackID: id) else { continue }
+                    let n = Double(used.count)
+                    let found = try await Transcript.transcribe(track: track, of: comp, language: language, duration: length) { [weak self] p in
+                        Task { @MainActor in self?.exportProgress = (Double(k) + p) / n }
+                    }
+                    let who: String? = speakers ? (s.isMic ? "Ich" : "Andere") : nil
+                    lines += found.map { Transcript.Line(start: $0.start, speaker: who, text: $0.text) }
+                }
+                let text = Transcript.document(lines, recordedAt: recordedAt, length: length, speakers: speakers, language: language)
+                try text.write(to: target, atomically: true, encoding: .utf8)
+                exportProgress = nil
+                exported.append(target)
+                message = lines.isEmpty ? "Keine Sprache erkannt – stimmt die Sprache?" : nil
+            } catch {
+                exportProgress = nil
+                try? FileManager.default.removeItem(at: target)
+                message = error is CancellationError ? "Mitschrift abgebrochen." : "Mitschrift fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func transcriptURL() -> URL {
+        if isDraft {
+            return RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder), date: recordedAt,
+                                            suffix: " Mitschrift", ext: "txt")
+        }
+        let base = url.deletingPathExtension().lastPathComponent
+        return RecordingFiles.uniqueURL(url.deletingLastPathComponent().appendingPathComponent("\(base) Mitschrift.txt"))
+    }
+
+    /// Fehlt das Sprachmodell, lädt macOS es einmalig von Apple – nur nach Zustimmung
+    private func askForLanguageModel(_ language: String) -> Bool {
+        let name = Transcript.languages.first { $0.id == language }?.name ?? language
+        let a = NSAlert()
+        a.messageText = "Sprachmodell für \(name) laden?"
+        a.informativeText = "Zum Abschreiben braucht macOS einmalig ein Sprachmodell von Apple. Danach geht die Mitschrift ohne Internet, und deine Aufnahme verlässt den Mac nie."
+        a.addButton(withTitle: "Laden")
+        a.addButton(withTitle: "Abbrechen")
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
+    /// Text einer Mitschrift in die Zwischenablage (auf Knopfdruck)
+    func copyText(of url: URL) {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        message = "Mitschrift kopiert – in Claude oder ChatGPT einfügen."
     }
 
     /// Laufenden Export abbrechen – die halb geschriebene Datei wird gelöscht, die Bearbeitung bleibt
@@ -662,14 +773,26 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if model.exportProgress != nil { return false }
         if model.isDraft {
-            // Schon exportiert: Vorlage wird nicht mehr gebraucht
-            if !model.exported.isEmpty { return true }
+            // Video schon gesichert: Vorlage wird nicht mehr gebraucht
+            if model.videoSaved { return true }
             let a = NSAlert()
-            a.messageText = "Aufnahme noch nicht exportiert"
-            a.informativeText = "Ohne Export geht die Aufnahme verloren. „Video exportieren“ (⌘E) legt sie in deinen Ordner."
+            a.messageText = "Video noch nicht gesichert"
+            a.informativeText = (model.exported.isEmpty ? "" : "Ton oder Mitschrift sind gesichert, das Video noch nicht. ")
+                + (model.canSaveAsRecorded
+                   ? "„Sofort sichern“ legt es so ab, wie es aufgenommen wurde (ohne Mauszeiger) – ohne Wartezeit."
+                   : "Ohne Export geht die Aufnahme verloren. „Video exportieren“ (⌘E) legt sie in deinen Ordner.")
             a.addButton(withTitle: "Weiter bearbeiten")
+            if model.canSaveAsRecorded { a.addButton(withTitle: "Sofort sichern") }
             a.addButton(withTitle: "Verwerfen")
-            return a.runModal() == .alertSecondButtonReturn
+            let answer = a.runModal()
+            if model.canSaveAsRecorded {
+                if answer == .alertSecondButtonReturn {
+                    model.saveAsRecorded()
+                    return model.videoSaved
+                }
+                return answer == .alertThirdButtonReturn
+            }
+            return answer == .alertSecondButtonReturn
         }
         guard model.hasChanges, model.exported.isEmpty else { return true }
         let a = NSAlert()

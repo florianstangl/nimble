@@ -56,7 +56,7 @@ struct VideoEditorView: View {
         .overlay {
             if let p = model.exportProgress {
                 VStack(spacing: 10) {
-                    Text("Wird exportiert …").font(.headline)
+                    Text(model.exportTitle).font(.headline)
                     ProgressView(value: p).frame(width: 260)
                     Text("\(Int(p * 100)) %").monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -320,13 +320,24 @@ struct ExportSidebar: View {
 
             section("Format") {
                 Picker("", selection: options.format) {
-                    ForEach(ExportOptions.Format.allCases) { Text($0.label).tag($0) }
+                    ForEach(ExportOptions.Format.available) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
-                if !model.options.format.isVideo {
+                if model.options.format.isText {
+                    Hint("Schreibt ab, was gesagt wird – auf deinem Mac, nichts wird gesendet.",
+                         more: "Die Textdatei ziehst du z. B. in Claude oder ChatGPT und lässt dir daraus ein Protokoll machen. Mit Mikrofon und Systemton steht „Ich“ bzw. „Andere“ vor jedem Absatz, dazu die Zeit. Schnitte und stumme Stellen gelten auch für die Mitschrift.")
+                } else if !model.options.format.isVideo {
                     Hint(model.options.format == .m4a ? "M4A spielt überall (auch Windows und Handy) und ist kleiner als MP3 bei gleicher Qualität."
                                                       : "WAV ist unkomprimiert – ideal zum Weiterbearbeiten, aber groß.")
+                }
+            }
+
+            if model.options.format.isText {
+                section("Sprache") {
+                    Picker("Gesprochen wird", selection: $model.transcriptLanguage) {
+                        ForEach(Transcript.languages, id: \.id) { Text($0.name).tag($0.id) }
+                    }
                 }
             }
 
@@ -346,24 +357,44 @@ struct ExportSidebar: View {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Länge \(VideoEditModel.clock(model.keptDuration)) · etwa \(model.estimatedSize)")
+                Text(model.options.format.isText
+                     ? "Länge \(VideoEditModel.clock(model.keptDuration)) · dauert \(Transcript.estimate(seconds: model.keptDuration, sources: model.sources.filter { $0.volume > 0.001 }.count))"
+                     : "Länge \(VideoEditModel.clock(model.keptDuration)) · etwa \(model.estimatedSize)")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Button {
                     model.export()
                 } label: {
-                    Label(model.options.format.isVideo ? "Video exportieren" : "Ton exportieren", systemImage: "square.and.arrow.up")
+                    Label(model.options.format.isText ? "Mitschrift erstellen" : model.options.format.isVideo ? "Video exportieren" : "Ton exportieren",
+                          systemImage: model.options.format.isText ? "text.quote" : "square.and.arrow.up")
                         .frame(maxWidth: .infinity)
                 }
                 .editorButton(prominent: true)
                 .controlSize(.large)
                 .disabled(!model.loaded || model.exportProgress != nil)
                 .help("Als neue Datei in deinen Ordner – das Original bleibt (⌘E)")
+                if model.isDraft && !model.videoSaved {
+                    Button {
+                        model.saveAsRecorded()
+                    } label: {
+                        Label("Sofort sichern", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity)
+                    }
+                    .editorButton()
+                    .controlSize(.large)
+                    .disabled(!model.canSaveAsRecorded || model.exportProgress != nil)
+                    .help("Video so, wie es aufgenommen wurde – ohne Mauszeiger, ohne Wartezeit")
+                    Hint(model.canSaveAsRecorded ? "So wie aufgenommen, ohne Mauszeiger – ohne Wartezeit. Ideal für Calls."
+                                                 : "Nach Schnitten oder geänderter Lautstärke bitte exportieren.")
+                }
                 ForEach(model.exported, id: \.self) { url in
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
+                        if url.pathExtension == "txt" {
+                            Button("Kopieren") { model.copyText(of: url) }
+                                .buttonStyle(.link)
+                        }
                         Button("Zeigen") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                             .buttonStyle(.link)
                     }
