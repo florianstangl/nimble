@@ -172,7 +172,8 @@ enum RecordingFiles {
 
     /// Kopiert alle Stücke eines Ausgangs in eine Spur; `onTime` meldet die Zeit des zuletzt kopierten Stücks
     nonisolated static func pump(_ output: AVAssetReaderOutput, into input: AVAssetWriterInput, label: String,
-                                 onTime: (@Sendable (Double) -> Void)? = nil) async {
+                                 onTime: (@Sendable (Double) -> Void)? = nil,
+                                 adjust: (@Sendable (CMSampleBuffer) -> Void)? = nil) async {
         let queue = DispatchQueue(label: label)
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             var finished = false
@@ -180,6 +181,7 @@ enum RecordingFiles {
                 guard !finished else { return }
                 while input.isReadyForMoreMediaData {
                     if let sample = output.copyNextSampleBuffer() {
+                        adjust?(sample)
                         if !input.append(sample) { break }
                         onTime?(sample.presentationTimeStamp.seconds)
                     } else {

@@ -9,6 +9,7 @@
       { "type": "besser", "text": "Bildschirmaufnahme: Bei erreichter Höchstdauer hört die Aufnahme nicht mehr einfach auf. Die Steuerleiste fragt „weiter aufnehmen oder beenden?“ und zeigt den bisherigen Platzbedarf, eine Schätzung für die nächste Runde und den danach freien Speicher. Ohne Antwort wird nach 5 Minuten gesichert." },
       { "type": "neu", "text": "Video-Editor: Transkript für ein Protokoll – neues Format „Nur Text · Transkript“. macOS schreibt ab, was gesagt wurde, ganz auf deinem Mac und schnell (etwa eine Minute für eine Stunde Call). Vor jedem Absatz steht „Ich“ (Mikrofon) oder „Andere“ (Ton vom Mac) mit Zeit. „Kopieren“ legt den Text für Claude, ChatGPT & Co. in die Zwischenablage. Ab macOS 26." },
       { "type": "neu", "text": "Video-Editor: „Sofort sichern“ legt eine unbearbeitete Aufnahme ohne Wartezeit in deinen Ordner – so wie aufgenommen, ohne Mauszeiger. Ideal, wenn gleich der nächste Call beginnt. Auch beim Schließen angeboten." },
+      { "type": "behoben", "text": "Video-Editor: Mikrofon und Systemton über 100 % werden jetzt wirklich lauter – bis 400 %, etwa viermal so laut. Die Mitte des Reglers ist 100 %. Laute Stellen werden sanft begrenzt statt zu krachen, und die Vorschau klingt genau wie der Export." },
       { "type": "neu", "text": "Video-Editor: Ein laufender Export lässt sich abbrechen – mit dem × im Fortschritt oder mit esc. Die halb geschriebene Datei wird gelöscht, deine Schnitte bleiben." }
     ]
   },

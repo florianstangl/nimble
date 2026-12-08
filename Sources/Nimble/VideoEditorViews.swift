@@ -291,12 +291,19 @@ struct ExportSidebar: View {
                             Spacer()
                             Text("\(Int(s.volume * 100)) %").monospacedDigit().foregroundStyle(.secondary)
                         }
-                        Slider(value: Binding(get: { Double(s.volume) }, set: { model.setVolume(Float($0), for: s.id) }), in: 0...1.5)
+                        // Mitte = 100 %; rechts verstärkt Nimble selbst bis 400 % (sanft begrenzt, kein Knacksen)
+                        Slider(value: Binding(get: { AudioGain.slider(forVolume: s.volume) },
+                                              set: { v in
+                                                  // nahe der Mitte auf genau 100 % einrasten
+                                                  let vol = abs(v - 0.5) < 0.015 ? 1 : AudioGain.volume(forSlider: v)
+                                                  model.setVolume(vol, for: s.id)
+                                              }), in: 0...1)
                             .controlSize(.small)
                     }
                 }
                 if model.sources.count > 1 {
-                    Hint("Eine Quelle ganz stumm schalten, um z. B. nur deine Stimme zu exportieren.")
+                    Hint("Eine Quelle ganz stumm schalten, um z. B. nur deine Stimme zu exportieren.",
+                         more: "Die Mitte ist 100 %. Rechts davon verstärkt Nimble bis 400 % – ein sanfter Begrenzer hält die lauten Stellen unter der Grenze, damit nichts knackst. Vorschau und Export klingen gleich.")
                 }
             }
 

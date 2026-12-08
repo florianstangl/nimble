@@ -113,6 +113,7 @@ enum RecordingExport {
         let writer = try AVAssetWriter(outputURL: target, fileType: options.format.fileType)
         if options.format == .mp4 { writer.shouldOptimizeForNetworkUse = true }
         var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = []
+        var mixedAudio: Int?
 
         let videoTracks = composition.tracks(withMediaType: .video)
         if options.format.isVideo, let video = videoTracks.first {
@@ -164,6 +165,7 @@ enum RecordingExport {
                 : [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
                    AVEncoderBitRateKey: ExportOptions.audioBitrate]
             pairs.append((mix, AVAssetWriterInput(mediaType: .audio, outputSettings: settings)))
+            mixedAudio = pairs.count - 1
         }
         guard !pairs.isEmpty else { throw RecorderError.message(options.format.isVideo ? "Kein Bild in der Aufnahme." : "Kein Ton in der Aufnahme.") }
 
@@ -187,8 +189,10 @@ enum RecordingExport {
             await withTaskGroup(of: Void.self) { group in
                 for (i, (output, input)) in pairs.enumerated() {
                     let onTime: (@Sendable (Double) -> Void)? = i == 0 ? report : nil
+                    // Gemischter Ton: sanft begrenzen – reden beide gleichzeitig (oder ist verstärkt), knackst nichts
+                    let adjust: (@Sendable (CMSampleBuffer) -> Void)? = i == mixedAudio ? AudioGain.limitMixed : nil
                     group.addTask {
-                        await RecordingFiles.pump(output, into: input, label: "nimble.export.\(i)", onTime: onTime)
+                        await RecordingFiles.pump(output, into: input, label: "nimble.export.\(i)", onTime: onTime, adjust: adjust)
                     }
                 }
             }

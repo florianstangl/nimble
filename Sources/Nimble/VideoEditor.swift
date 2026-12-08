@@ -256,9 +256,7 @@ final class VideoEditModel: ObservableObject {
     private func audioMix(for comp: AVComposition, ids: [Int: CMPersistentTrackID]) -> AVAudioMix? {
         let params: [AVAudioMixInputParameters] = sources.compactMap { s in
             guard let id = ids[s.id], let track = comp.track(withTrackID: id) else { return nil }
-            let p = AVMutableAudioMixInputParameters(track: track)
-            p.setVolume(s.volume, at: .zero)
-            return p
+            return AudioGain.parameters(track: track, volume: s.volume)
         }
         guard !params.isEmpty else { return nil }
         let mix = AVMutableAudioMix()

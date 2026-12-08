@@ -167,6 +167,10 @@ nicht wieder in Nimble einbauen.
   `bufferStartTime`; fehlendes Sprachmodell lädt macOS nur nach Rückfrage). `ExportOptions.Format.txt` = Transkript.
   „Sofort sichern“ (`saveAsRecorded`): unveränderte Vorlage per `copyItem` in den Zielordner (APFS-Klon, sofort), ohne
   Zeiger. Schließen fragt, solange kein Video gesichert ist (`videoSaved` – Ton/Transkript zählen nicht).
+  Lautstärke je Tonquelle 0–400 % (`AudioGain.swift`): bis 100 % `setVolume`, darüber `MTAudioProcessingTap`
+  (Verstärkung + sanfter Begrenzer, Decke 0,98) – `setVolume` > 1 ist nicht dokumentiert, in der Vorschau wirkungslos
+  und im Export hart abgeschnitten. Die fertige Mischung im Export begrenzt `AudioGain.limitMixed` (über `pump(adjust:)`).
+  Regler: Mitte = 100 %, rechte Hälfte logarithmisch.
   Prüfprogramm-Stimmen: `say -v Anna` / `-v Markus` (nicht „Eddy“ – die erkennt macOS kaum).
   `RecordingExport` (abbrechbar: Task-Abbruch → `reader.cancelReading()`, Ziel wird gelöscht; × im Fortschritt/esc → `cancelExport`) (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
   keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner
