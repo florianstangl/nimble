@@ -486,7 +486,8 @@ struct ModulesConfig: Codable, Equatable {
 
 struct RecorderConfig: Codable, Equatable {
     enum FrameColor: String, Codable, CaseIterable { case neon, gold }
-    enum Mode: String, Codable, CaseIterable { case area, window, screen }
+    /// `audio` = nur Ton (Mikrofon und Systemton, ohne Bild) → `.m4a`
+    enum Mode: String, Codable, CaseIterable { case area, window, screen, audio }
 
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey, keyLabel: "R")
     var microphone = true

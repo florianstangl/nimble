@@ -2,8 +2,11 @@
   {
     "version": "1.19",
     "date": "2026-12",
-    "summary": "Video-Editor: Lautstärke für jeden geschnittenen Teil einzeln – Linie in der Tonspur mit der Hand hoch- oder runterziehen, an den Enden weich ein- und ausblenden. Bildschirmfoto: Der Rahmen beim Aufziehen ist zurück.",
+    "summary": "Bildschirmaufnahme „Nur Ton“: Calls klein aufnehmen und per Klick transkribieren. Ablage: Transkript für jede Ton- und Videodatei. Video-Editor: Lautstärke je geschnittenem Teil mit Ein- und Ausblenden. Bildschirmfoto: Rahmen beim Aufziehen ist zurück.",
     "items": [
+      { "type": "neu", "text": "Bildschirmaufnahme: Neuer Modus „Nur Ton“ – Mikrofon und Systemton ohne Bild. Etwa 100 MB pro Stunde statt mehrerer GB, beim Stoppen sofort fertig als „Tonaufnahme … .m4a“, ohne Export. Was auf dem Bildschirm war, landet nicht in der Datei." },
+      { "type": "neu", "text": "Nach einer Tonaufnahme schreibt „Transkript“ in der Steuerleiste ab, was gesagt wurde – mit „Ich“ und „Andere“, ganz auf deinem Mac. „Text kopieren“ legt es für Claude oder ChatGPT bereit. Ab macOS 26." },
+      { "type": "neu", "text": "Ablage: Rechtsklick auf eine Ton- oder Videodatei → „Transkript erstellen“ – auch für Sprachmemos, ältere Aufnahmen oder Dateien von anderen. Die Textdatei landet neben dem Original und in der Ablage; „Text kopieren“ holt den Inhalt. Ab macOS 26." },
       { "type": "neu", "text": "Video-Editor: In jedem Teil einer Tonspur liegt eine Lautstärke-Linie. Mit der Hand nach unten ziehen macht nur diesen Teil leiser – z. B. den Systemton, während du sprichst –, nach oben bis 400 % lauter. Die Mitte ist 100 %, ein Doppelklick setzt sie zurück." },
       { "type": "neu", "text": "Video-Editor: Am Anfang und Ende jedes Ton-Teils sitzt ein Punkt. Nach innen gezogen blendet er den Ton weich ein bzw. aus; per Rechtsklick geht es auch mit „Weich einblenden“ und „Weich ausblenden“. Die Wellenform zeigt das Ergebnis gleich mit." },
       { "type": "behoben", "text": "Bildschirmfoto: Beim Aufziehen eines Bereichs auf dem eingefrorenen Bildschirm siehst du wieder Rahmen, Größe und den abgedunkelten Rest. Vorher wurde die Auswahl erst nach dem Loslassen sichtbar – als fertiges Bild." }

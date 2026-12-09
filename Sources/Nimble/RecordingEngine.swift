@@ -15,6 +15,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         var microphoneID: String?
         /// Ohne Mauszeiger aufnehmen – den zeichnet erst der Export ein (siehe `PointerTrack`)
         var hidesCursor = false
+        /// Nur Ton: keine Bildspur, die Datei beginnt mit dem ersten Ton-Stück
+        var audioOnly = false
     }
 
     let raw: URL
@@ -107,6 +109,21 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         try FileManager.default.createDirectory(at: raw.deletingLastPathComponent(), withIntermediateDirectories: true)
         let writer = try AVAssetWriter(outputURL: raw, fileType: .mov)
         writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
+        defer { self.writer = writer }
+        func audioInput(channels: Int, bitrate: Int) -> AVAssetWriterInput {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000,
+                AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: bitrate
+            ])
+            input.expectsMediaDataInRealTime = true
+            writer.add(input)
+            return input
+        }
+        if options.audioOnly {
+            if options.systemAudio { systemIn = audioInput(channels: 2, bitrate: 160_000) }
+            if options.microphone { micIn = audioInput(channels: 1, bitrate: 96_000) }
+            return
+        }
         let pixels = Double(options.width * options.height)
         // Hohe Qualität als Vorlage – Größe und Format entscheidet erst der Export
         let bitrate = min(max(pixels * 30 * 0.06, 4_000_000), 16_000_000)
@@ -130,18 +147,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             kCVPixelBufferHeightKey as String: options.height,
             kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any]
         ])
-        func audioInput(channels: Int, bitrate: Int) -> AVAssetWriterInput {
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000,
-                AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: bitrate
-            ])
-            input.expectsMediaDataInRealTime = true
-            writer.add(input)
-            return input
-        }
         if options.systemAudio { systemIn = audioInput(channels: 2, bitrate: 160_000) }
         if options.microphone { micIn = audioInput(channels: 1, bitrate: 96_000) }
-        self.writer = writer
         self.videoIn = video
     }
 
@@ -150,7 +157,12 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         let config = SCStreamConfiguration()
         config.width = options.width
         config.height = options.height
-        config.minimumFrameInterval = frameStep
+        // Nur Ton: ScreenCaptureKit braucht trotzdem einen Bildschirm – winzig und selten, die Bilder werden verworfen
+        config.minimumFrameInterval = options.audioOnly ? CMTime(value: 1, timescale: 1) : frameStep
+        if options.audioOnly {
+            config.width = 64
+            config.height = 36
+        }
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.queueDepth = 8
         config.showsCursor = !options.hidesCursor
@@ -230,6 +242,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         guard sample.isValid else { return }
         switch type {
         case .screen:
+            guard !options.audioOnly else { return }
             guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
                   let raw = attachments.first?[.status] as? Int,
                   SCFrameStatus(rawValue: raw) == .complete,
@@ -252,6 +265,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     }
 
     func ingest(audio sample: CMSampleBuffer, mic: Bool) {
+        if options.audioOnly, !started, sample.isValid { begin(at: sample.presentationTimeStamp) }
         append(audio: sample, to: mic ? micIn : systemIn, mic: mic)
     }
 

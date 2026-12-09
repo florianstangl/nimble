@@ -81,8 +81,15 @@ final class SelectionModel: ObservableObject {
         case .area: return hasChoice ? "Innen ziehen = verschieben · an Ecken und Kanten = Größe ändern · ↩ aufnehmen" : "Bereich mit der Maus aufziehen"
         case .window: return hasChoice ? "↩ aufnehmen · anderes Fenster anklicken" : "Fenster anklicken"
         case .screen: return hasChoice ? "↩ aufnehmen" : "Bildschirm anklicken"
+        case .audio: return canRecordAudio ? "Nur Ton, ohne Bild – klein und sofort fertig · ↩ aufnehmen"
+                                           : "Für eine Tonaufnahme Mikrofon oder Systemton einschalten"
         }
     }
+
+    /// Nur Ton: mindestens eine Tonquelle muss an sein
+    var canRecordAudio: Bool { microphone || systemAudio }
+
+    var canRecord: Bool { hasChoice && (mode != .audio || canRecordAudio) }
 }
 
 /// Abgedunkelte Bildschirme mit Leiste oben: Art wählen, Ton an/aus, Bereich markieren, ↩ startet, esc bricht ab
@@ -145,6 +152,14 @@ final class RecordSelection {
     }
 
     private func restoreLastArea() {
+        if model.mode == .audio {
+            // Nur Ton: nichts zu wählen – die Leiste erscheint oben auf dem Bildschirm unter der Maus
+            let screen = NSScreen.underMouse ?? NSScreen.screens[0]
+            let vf = screen.visibleFrame
+            choice = RecordChoice(mode: .audio, rect: CGRect(x: vf.midX - 1, y: vf.maxY - 1, width: 2, height: 2), windowID: nil,
+                                  displayID: screen.displayID ?? CGMainDisplayID())
+            return
+        }
         guard model.mode == .area, let last = store.config.recorder.lastArea,
               let screen = NSScreen.screens.first(where: { $0.frame.intersects(last) }),
               let id = screen.displayID else { return }
@@ -272,12 +287,13 @@ final class RecordSelection {
         case .area: hover = nil
         case .window: hover = candidates.first { $0.rect.contains(p) }?.rect
         case .screen: hover = NSScreen.screens.first { $0.frame.contains(p) }?.frame
+        case .audio: hover = nil
         }
     }
 
     func click(at p: CGPoint) {
         switch model.mode {
-        case .area:
+        case .area, .audio:
             break
         case .window:
             guard let c = candidates.first(where: { $0.rect.contains(p) }) else { return }
@@ -301,7 +317,7 @@ final class RecordSelection {
     // MARK: Ende
 
     func confirm() {
-        guard let choice, !finished else { return }
+        guard let choice, !finished, model.canRecord else { return }
         if choice.mode == .area { store.config.recorder.lastArea = choice.rect }
         saveAudio()
         close()
@@ -454,7 +470,7 @@ final class SelectionView: NSView {
         MainActor.assumeIsolated {
             guard let selection, let window else { return }
             guard selection.mode == .area, let r = selection.choice?.rect else {
-                addCursorRect(bounds, cursor: selection.mode == .area ? .crosshair : .pointingHand)
+                addCursorRect(bounds, cursor: selection.mode == .area ? .crosshair : selection.mode == .audio ? .arrow : .pointingHand)
                 return
             }
             let local = r.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
@@ -495,7 +511,7 @@ final class SelectionView: NSView {
         guard let selection else { return }
         guard selection.mode == .area else {
             overArea = false
-            NSCursor.pointingHand.set()
+            (selection.mode == .audio ? NSCursor.arrow : NSCursor.pointingHand).set()
             return
         }
         if let r = selection.choice?.rect {
@@ -534,7 +550,7 @@ final class SelectionView: NSView {
                 }
             }
             dragStart = p
-        } else {
+        } else if selection.mode != .audio {
             selection.click(at: p)
             if event.clickCount == 2 { selection.confirm() }
         }
@@ -574,6 +590,12 @@ final class SelectionView: NSView {
         guard let selection, let window else { return }
         let origin = window.frame.origin
         func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -origin.x, dy: -origin.y) }
+        // Nur Ton: kein Bereich – leicht abgedunkelt, damit die Leiste auffällt
+        if selection.mode == .audio {
+            NSColor.black.withAlphaComponent(0.25).setFill()
+            bounds.fill()
+            return
+        }
         let marked = selection.dragRect ?? selection.choice?.rect
         NSColor.black.withAlphaComponent(0.38).setFill()
         let dim = NSBezierPath(rect: bounds)
@@ -676,6 +698,7 @@ struct SelectionToolbar: View {
                     Label("Bereich", systemImage: "rectangle.dashed").tag(RecorderConfig.Mode.area)
                     Label("Fenster", systemImage: "macwindow").tag(RecorderConfig.Mode.window)
                     Label("Bildschirm", systemImage: "display").tag(RecorderConfig.Mode.screen)
+                    Label("Nur Ton", systemImage: "waveform").tag(RecorderConfig.Mode.audio)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -725,7 +748,7 @@ struct SelectionToolbar: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
-                .disabled(!model.hasChoice)
+                .disabled(!model.canRecord)
             }
             .fixedSize()
             Text(model.hint + " · esc bricht ab")
@@ -847,6 +870,15 @@ final class RecordingPillModel: ObservableObject {
     var onPickMic: (String) -> Void = { _ in }
     var onEdit: (URL) -> Void = { _ in }
     var onClose: () -> Void = {}
+    /// Transkript einer Tonaufnahme (Sprache: Kennung aus `Transcript.languages`)
+    var onTranscript: (URL, String) -> Void = { _, _ in }
+    enum TranscriptState: Equatable { case running(Double), done(URL, found: Bool), failed(String) }
+    @Published var transcript: TranscriptState?
+    /// Fertige Datei ist eine Tonaufnahme (kein Video zum Bearbeiten)
+    var isAudio: Bool {
+        if case .saved(let url) = phase { return url.pathExtension.lowercased() == "m4a" }
+        return false
+    }
 }
 
 struct RecordingPillView: View {
@@ -1002,9 +1034,53 @@ struct RecordingPillView: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: 200, alignment: .leading)
             }
-            Button("Bearbeiten") { model.onEdit(url) }
+            if model.isAudio {
+                transcriptControls(url)
+            } else {
+                Button("Bearbeiten") { model.onEdit(url) }
+            }
             Button("Im Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Button { model.onClose() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+        }
+    }
+
+    /// Tonaufnahme: Transkript per Klick (gemerkte Sprache, ▾ für eine andere), danach Text kopieren
+    @ViewBuilder private func transcriptControls(_ url: URL) -> some View {
+        switch model.transcript {
+        case nil:
+            if Transcript.isAvailable {
+                HStack(spacing: 2) {
+                    Button("Transkript") { model.onTranscript(url, Transcript.savedLanguage) }
+                        .help("Schreibt ab, was gesagt wurde – ganz auf deinem Mac (\(Transcript.languageName(Transcript.savedLanguage)))")
+                    Menu {
+                        ForEach(Transcript.languages, id: \.id) { lang in
+                            Button("Auf \(lang.name)") { model.onTranscript(url, lang.id) }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Transkript in einer anderen Sprache")
+                }
+            }
+        case .running(let p):
+            ProgressView(value: p).frame(width: 70)
+            Text("Transkript …").font(.caption).foregroundStyle(.secondary)
+        case .done(let text, let found):
+            if found {
+                Button("Text kopieren") {
+                    guard let content = try? String(contentsOf: text, encoding: .utf8) else { return }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(content, forType: .string)
+                }
+                .help("Transkript in die Zwischenablage – z. B. für Claude oder ChatGPT")
+            } else {
+                Text("Keine Sprache erkannt").font(.caption).foregroundStyle(.orange)
+            }
+        case .failed(let message):
+            Text(message).font(.caption).foregroundStyle(.orange).lineLimit(2).frame(maxWidth: 180, alignment: .leading)
         }
     }
 }
@@ -1164,13 +1240,22 @@ final class RecordingPill {
         DispatchQueue.main.async { [weak self] in self?.layout() }
         closeTask?.cancel()
         if case .saved = phase {
-            closeTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
-                guard !Task.isCancelled else { return }
-                self?.close()
-            }
+            scheduleClose()
         }
     }
+
+    /// Fertig-Anzeige schließt sich nach 15 s – nicht, solange ein Transkript läuft
+    func scheduleClose() {
+        closeTask?.cancel()
+        closeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.close()
+        }
+    }
+
+    /// Offen lassen (z. B. während das Transkript läuft)
+    func holdOpen() { closeTask?.cancel() }
 
     func close() {
         closeTask?.cancel()

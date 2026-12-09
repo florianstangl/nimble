@@ -109,6 +109,8 @@ nicht wieder in Nimble einbauen.
   `.shelf`; Einstellungen liegen weiter in `ClipboardConfig.shelf`/`finderCut`): `ShakeDetector` erkennt Schütteln beim Ziehen
   über einen globalen Maus-Monitor + `NSPasteboard(name: .drag)`; die Ablage hält nur Datei-Verweise (`ShelfConfig`).
   Aktionen (nur Rechtsklick, für die Auswahl) in `ShelfWork.swift`: ZIP per `ditto`, Bilder per ImageIO, PDF per PDFKit,
+  „Transkript erstellen“ für Ton/Video (`FileShelf.transcribe` → `Transcript.transcribeFile`; Text neben dem Original,
+  sonst im Arbeitsordner; Original bleibt in der Ablage, kein Rückgängig), „Text kopieren“ für Textdateien,
   Ergebnisse im Cache-Ordner `Ablage`, zurücknehmbar (`ShelfUndoStep`, löscht nur im Cache-Ordner). Herausziehen nach
   `ShelfConfig.dragOut` (`FileShelf.operationMask`): macOS legt die erlaubten Arten fest, sobald der Zeiger Nimble
   verlässt, das Ziel ist dann noch unbekannt. Nach außen deshalb immer `.copy` mitgeben (sonst lehnen ChatGPT, Claude,
@@ -163,6 +165,11 @@ nicht wieder in Nimble einbauen.
   dehnt genau ein Bild (Lage per `makeSampleCursor`, Bildzeiten sind unregelmäßig) – Ton läuft weiter. Ton: ⌫ (oder Rechtsklick) macht
   nur diese Tonspur still – bewusst ohne Knopf; ganz stumm über das Lautsprecher-Symbol an der Spur.
   Die Linie folgt dem Player nur beim Abspielen (`playerMoved`).
+  Nur Ton (`RecorderConfig.Mode.audio`): kein Rahmen, keine Auswahl, `RecordingEngine.Options.audioOnly` (keine Bildspur,
+  Datei beginnt mit dem ersten Ton-Stück, ScreenCaptureKit läuft mit 64 × 36 und 1 Bild/s, Bilder verworfen),
+  `RecordingFiles.finish` → `.m4a` („Tonaufnahme …“, gemischt + getrennte Spuren ausgeschaltet), kein Editor (braucht Bild).
+  Fertig-Leiste: „Transkript“ (+ ▾ Sprache) → `ScreenRecorder.transcribe`. Wiederherstellen erkennt Ton-Rohdateien an
+  fehlender Bildspur (`RecordingFiles.hasVideo`).
   `Transcript.swift` (Transkript, ab macOS 26: `SpeechTranscriber`/`SpeechAnalyzer`, je Tonquelle der Zusammenstellung
   einzeln abgeschrieben – Mikrofon = „Ich“, Systemton = „Andere“; `ReaderInputs` liest erst auf Anfrage, Stücke mit
   `bufferStartTime`; fehlendes Sprachmodell lädt macOS nur nach Rückfrage). `ExportOptions.Format.txt` = Transkript.

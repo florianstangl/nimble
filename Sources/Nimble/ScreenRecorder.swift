@@ -125,8 +125,12 @@ final class ScreenRecorder {
             VideoEditorWindow.open(url)
         }
         pill.model.onClose = { [weak self] in self?.pill?.close() }
+        pill.model.onTranscript = { [weak self] url, language in self?.transcribe(url, language: language) }
         self.pill = pill
-        frame = RecordingFrame(rect: choice.rect, color: RecorderColors.frame(cfg.frameColor), inside: choice.mode == .screen)
+        // Nur Ton: kein Rahmen – es gibt keinen Bereich
+        if choice.mode != .audio {
+            frame = RecordingFrame(rect: choice.rect, color: RecorderColors.frame(cfg.frameColor), inside: choice.mode == .screen)
+        }
         // Steuerleiste und rotes Symbol schon jetzt zeigen: Sie müssen beim Start sichtbar sein,
         // damit die Aufnahme genau diese Fenster auslassen kann (Docks & Co. bleiben im Video)
         pill.set(cfg.countdown ? .countdown(3) : .starting)
@@ -194,7 +198,13 @@ final class ScreenRecorder {
             }
             let filter: SCContentFilter
             var sourceRect: CGRect?
+            let audioOnly = choice.mode == .audio
+            if audioOnly && !microphone && !cfg.systemAudio {
+                throw RecorderError.message("Für eine Tonaufnahme Mikrofon oder Systemton einschalten (Mikrofon freigegeben?).")
+            }
             switch choice.mode {
+            case .audio:
+                filter = SCContentFilter(display: display, excludingWindows: hidden)
             case .window:
                 guard let id = choice.windowID, let w = content.windows.first(where: { $0.windowID == id }) else {
                     throw RecorderError.message("Das Fenster ist nicht mehr da.")
@@ -214,7 +224,7 @@ final class ScreenRecorder {
             // zeichnet der Export ein. Ohne Fenster (gleich sichern) bleibt der Zeiger im Bild.
             let options = RecordingEngine.Options(width: size.width, height: size.height, systemAudio: cfg.systemAudio,
                                                   microphone: microphone, microphoneID: cfg.microphoneID,
-                                                  hidesCursor: cfg.openEditor)
+                                                  hidesCursor: cfg.openEditor && !audioOnly, audioOnly: audioOnly)
             let engine = RecordingEngine(filter: filter, options: options, captureRect: choice.rect, raw: RecordingFiles.newRawURL())
             engine.sourceRect = sourceRect
             engine.onStop = { [weak self] error in
@@ -483,19 +493,21 @@ final class ScreenRecorder {
 
         guard #available(macOS 15.0, *), let engine else { state = .idle; return }
         let folder = RecordingFiles.targetFolder(cfg)
-        let openEditor = cfg.openEditor || pointer != nil   // ohne Zeiger aufgenommen: immer ins Fenster
+        let audioOnly = choice?.mode == .audio
+        // Ohne Zeiger aufgenommen: immer ins Fenster. Nur Ton: gleich sichern (der Editor braucht ein Bild).
+        let openEditor = !audioOnly && (cfg.openEditor || pointer != nil)
         Task {
             let ok = await engine.stop()
             self.engineBox = nil
             let raw = engine.raw
             if !ok {
                 try? FileManager.default.removeItem(at: raw)
-                self.finished(.failure("Es wurde kein Bild aufgenommen."), openEditor: false)
+                self.finished(.failure(audioOnly ? "Es wurde kein Ton aufgenommen." : "Es wurde kein Bild aufgenommen."), openEditor: false)
                 return
             }
             // Mit Fenster: als Vorlage im Arbeitsordner, Format & Co. wählt man beim Export.
             // Ohne: gleich in Originalqualität in den Zielordner.
-            let target = openEditor ? RecordingFiles.newMasterURL() : RecordingFiles.targetURL(in: folder)
+            let target = openEditor ? RecordingFiles.newMasterURL() : RecordingFiles.targetURL(in: folder, ext: audioOnly ? "m4a" : "mp4")
             do {
                 try await RecordingFiles.finish(raw: raw, to: target)
                 try? FileManager.default.removeItem(at: raw)
@@ -524,11 +536,45 @@ final class ScreenRecorder {
                 pill.close()
                 VideoEditorWindow.open(url, isDraft: true)
             } else {
+                pill.model.transcript = nil
                 pill.set(.saved(url))
-                NotificationCenter.default.post(name: .nimbleVideoSaved, object: url)
+                if url.pathExtension.lowercased() != "m4a" { NotificationCenter.default.post(name: .nimbleVideoSaved, object: url) }
             }
         case .failure(let text):
             pill.set(.failed(text))
+        }
+    }
+
+    // MARK: Transkript einer Tonaufnahme
+
+    /// Schreibt die fertige Tonaufnahme ab: „… Transkript.txt“ daneben, Fortschritt in der Leiste
+    private func transcribe(_ url: URL, language: String) {
+        guard #available(macOS 26.0, *), let pill else { return }
+        if case .running = pill.model.transcript { return }
+        Transcript.savedLanguage = language
+        pill.holdOpen()
+        pill.model.transcript = .running(0)
+        Task {
+            do {
+                if try await Transcript.needsDownload(language) {
+                    guard Transcript.askToDownload(language) else {
+                        pill.model.transcript = nil
+                        pill.scheduleClose()
+                        return
+                    }
+                    try await Transcript.download(language)
+                }
+                let result = try await Transcript.transcribeFile(url, language: language) { p in
+                    Task { @MainActor in
+                        if case .running = pill.model.transcript { pill.model.transcript = .running(p) }
+                    }
+                }
+                let target = Transcript.targetURL(besides: url) { url.deletingLastPathComponent() }
+                try result.text.write(to: target, atomically: true, encoding: .utf8)
+                pill.model.transcript = .done(target, found: result.found)
+            } catch {
+                pill.model.transcript = .failed("Transkript fehlgeschlagen: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -550,7 +596,9 @@ final class ScreenRecorder {
             var saved: [URL] = []
             for raw in files {
                 let date = (try? raw.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
-                let target = RecordingFiles.targetURL(in: folder, date: date, suffix: " (wiederhergestellt)")
+                let hasVideo = raw.pathExtension == "mov" ? await RecordingFiles.hasVideo(raw) : true
+                let audioOnly = !hasVideo
+                let target = RecordingFiles.targetURL(in: folder, date: date, suffix: " (wiederhergestellt)", ext: audioOnly ? "m4a" : "mp4")
                 if raw.pathExtension == "mp4" {
                     if (try? FileManager.default.moveItem(at: raw, to: target)) != nil { saved.append(target) }
                     continue
@@ -574,6 +622,7 @@ final class ScreenRecorder {
             let pill = RecordingPill()
             pill.model.onEdit = { url in pill.close(); VideoEditorWindow.open(url) }
             pill.model.onClose = { pill.close() }
+            pill.model.onTranscript = { [weak self] url, language in self?.transcribe(url, language: language) }
             pill.model.note = saved.count == 1 ? "Eine abgebrochene Aufnahme wurde wiederhergestellt."
                                                : "\(saved.count) abgebrochene Aufnahmen wurden wiederhergestellt."
             self.pill = pill

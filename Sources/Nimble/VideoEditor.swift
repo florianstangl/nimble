@@ -660,7 +660,7 @@ final class VideoEditModel: ObservableObject {
             defer { exportTask = nil }
             do {
                 if try await Transcript.needsDownload(language) {
-                    guard askForLanguageModel(language) else { exportProgress = nil; return }
+                    guard Transcript.askToDownload(language) else { exportProgress = nil; return }
                     exportTitle = "Sprachmodell wird geladen …"
                     try await Transcript.download(language)
                     exportTitle = "Wird transkribiert …"
@@ -699,17 +699,6 @@ final class VideoEditModel: ObservableObject {
         }
         let base = url.deletingPathExtension().lastPathComponent
         return RecordingFiles.uniqueURL(url.deletingLastPathComponent().appendingPathComponent("\(base) Transkript.txt"))
-    }
-
-    /// Fehlt das Sprachmodell, lädt macOS es einmalig von Apple – nur nach Zustimmung
-    private func askForLanguageModel(_ language: String) -> Bool {
-        let name = Transcript.languages.first { $0.id == language }?.name ?? language
-        let a = NSAlert()
-        a.messageText = "Sprachmodell für \(name) laden?"
-        a.informativeText = "Zum Abschreiben braucht macOS einmalig ein Sprachmodell von Apple. Danach geht das Transkript ohne Internet, und deine Aufnahme verlässt den Mac nie."
-        a.addButton(withTitle: "Laden")
-        a.addButton(withTitle: "Abbrechen")
-        return a.runModal() == .alertFirstButtonReturn
     }
 
     /// Text eines Transkripts in die Zwischenablage (auf Knopfdruck)

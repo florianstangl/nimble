@@ -978,6 +978,34 @@ extension FileShelf {
             })
         }
 
+        // Transkript: Ton und Video abschreiben lassen (ab macOS 26, offline)
+        let media = targets.filter(Transcript.canTranscribe)
+        if !media.isEmpty, Transcript.isAvailable {
+            let sub = NSMenu()
+            sub.autoenablesItems = false
+            let saved = Transcript.savedLanguage
+            for lang in Transcript.languages {
+                let item = ShelfMenuItem("Auf \(lang.name)") { [weak self] in self?.transcribe(media, language: lang.id) }
+                item.state = lang.id == saved ? .on : .off
+                sub.addItem(item)
+            }
+            let parent = NSMenuItem(title: media.count > 1 ? "Transkript erstellen (\(media.count))" : "Transkript erstellen",
+                                    action: nil, keyEquivalent: "")
+            parent.image = NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil)
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+        // Textdatei (z. B. ein Transkript): Inhalt kopieren, etwa für Claude oder ChatGPT
+        if targets.count == 1, let text = targets.first, ShelfWork.type(of: text)?.conforms(to: .plainText) == true {
+            menu.addItem(ShelfMenuItem("Text kopieren", symbol: "doc.plaintext") { [weak self] in
+                guard let content = try? String(contentsOf: text, encoding: .utf8) else { NSSound.beep(); return }
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(content, forType: .string)
+                self?.showNotice("Text kopiert")
+            })
+        }
+
         // PDF
         let pdfParts = targets.filter { ShelfWork.isImage($0) || ShelfWork.isPDF($0) }
         if !pdfParts.isEmpty && (pdfParts.count > 1 || !images.isEmpty) {
@@ -1049,6 +1077,68 @@ extension FileShelf {
                 self.showNotice("Text kopiert")
             }
         }
+    }
+
+    /// Transkript je Datei: „Name Transkript.txt“ neben dem Original (sonst im Arbeitsordner), in der Ablage gleich darunter.
+    /// Das Original bleibt in der Ablage. Fehlt das Sprachmodell, wird erst gefragt.
+    private func transcribe(_ files: [URL], language: String) {
+        guard #available(macOS 26.0, *), busy == nil else { return }
+        Transcript.savedLanguage = language
+        busy = "Transkript wird vorbereitet …"
+        rebuild()
+        Task { [weak self] in
+            var made: [(source: URL, result: URL)] = []
+            var empty = 0
+            var failure: String?
+            do {
+                if try await Transcript.needsDownload(language) {
+                    guard Transcript.askToDownload(language) else {
+                        self?.busy = nil
+                        self?.rebuild()
+                        return
+                    }
+                    self?.setBusy("Sprachmodell wird geladen …")
+                    try await Transcript.download(language)
+                }
+                for (i, url) in files.enumerated() {
+                    let title = files.count > 1 ? "Transkript \(i + 1) von \(files.count)" : "Transkript"
+                    self?.setBusy("\(title) wird erstellt …")
+                    let result = try await Transcript.transcribeFile(url, language: language) { p in
+                        Task { @MainActor in self?.setBusy("\(title) · \(Int(p * 100)) %") }
+                    }
+                    let target = try Transcript.targetURL(besides: url) { try ShelfWork.jobFolder() }
+                    try result.text.write(to: target, atomically: true, encoding: .utf8)
+                    made.append((url, target))
+                    if !result.found { empty += 1 }
+                }
+            } catch {
+                failure = error.localizedDescription
+            }
+            guard let self else { return }
+            self.busy = nil
+            // Ergebnis direkt unter seinem Original
+            for (source, result) in made where !self.urls.contains(where: { $0.standardizedFileURL == result.standardizedFileURL }) {
+                let i = self.urls.firstIndex { $0.standardizedFileURL == source.standardizedFileURL }.map { $0 + 1 } ?? self.urls.count
+                self.urls.insert(result, at: i)
+            }
+            if self.panel?.isVisible != true, !self.urls.isEmpty { self.show(byShake: false) }
+            if let failure {
+                NSSound.beep()
+                self.showNotice(made.isEmpty ? failure : "\(made.count) fertig, dann: \(failure)")
+            } else if empty == made.count {
+                self.showNotice("Keine Sprache erkannt – stimmt die Sprache?")
+            } else {
+                let inCache = made.contains { $0.result.path.hasPrefix(ShelfWork.root.path) }
+                self.showNotice(inCache ? "Transkript fertig – zum Sichern herausziehen" : "Transkript fertig – liegt neben dem Original")
+            }
+        }
+    }
+
+    /// Fortschritt in der Kopfzeile (nur bei geändertem Text neu aufbauen)
+    private func setBusy(_ text: String) {
+        guard busy != nil, busy != text else { return }
+        busy = text
+        rebuild()
     }
 
     /// Arbeitsschritt im Hintergrund; das Ergebnis ersetzt die bearbeiteten Dateien an ihrer Stelle in der Ablage

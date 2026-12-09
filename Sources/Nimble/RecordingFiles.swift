@@ -36,11 +36,12 @@ enum RecordingFiles {
     }
 
     /// „Bildschirmaufnahme 2026-12-01 um 09.12.33.mp4“ – wie die Bildschirmfotos von macOS; nie überschreiben
+    /// Tonaufnahmen (`m4a`) heißen „Tonaufnahme …“
     static func targetURL(in folder: URL, date: Date = Date(), suffix: String = "", ext: String = "mp4") -> URL {
         let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")
         f.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
-        let base = "Bildschirmaufnahme \(f.string(from: date))\(suffix)"
+        let base = "\(ext == "m4a" ? "Tonaufnahme" : "Bildschirmaufnahme") \(f.string(from: date))\(suffix)"
         return uniqueURL(folder.appendingPathComponent(base + "." + ext))
     }
 
@@ -84,29 +85,40 @@ enum RecordingFiles {
         }
     }
 
-    /// Roh-Datei → `.mp4`. Bild wird nur umverpackt (schnell), Ton gemischt neu kodiert.
+    /// Hat die Roh-Datei ein Bild? (Sonst ist es eine Tonaufnahme → `.m4a`)
+    nonisolated static func hasVideo(_ raw: URL) async -> Bool {
+        let tracks = (try? await AVURLAsset(url: raw).load(.tracks)) ?? []
+        return tracks.contains { $0.mediaType == .video }
+    }
+
+    /// Roh-Datei → `.mp4` (Bild wird nur umverpackt, schnell) bzw. bei Ziel `.m4a` nur Ton. Ton gemischt neu kodiert.
     nonisolated static func finish(raw: URL, to target: URL) async throws {
         let asset = AVURLAsset(url: raw)
         guard let tracks = try? await asset.load(.tracks) else { throw FinishError.unreadable }
-        guard let video = tracks.first(where: { $0.mediaType == .video }) else { throw FinishError.noVideo }
+        let audioOnly = target.pathExtension.lowercased() == "m4a"
+        let video = tracks.first(where: { $0.mediaType == .video })
+        guard video != nil || audioOnly else { throw FinishError.noVideo }
         let audio = tracks.filter { $0.mediaType == .audio }
+        guard !(audioOnly && audio.isEmpty) else { throw FinishError.failed("Die Aufnahme enthält keinen Ton.") }
         let duration = try await asset.load(.duration)
         guard duration.seconds > 0.2 else { throw FinishError.unreadable }
 
         try? FileManager.default.removeItem(at: target)
         let reader = try AVAssetReader(asset: asset)
-        let writer = try AVAssetWriter(outputURL: target, fileType: .mp4)
+        let writer = try AVAssetWriter(outputURL: target, fileType: audioOnly ? .m4a : .mp4)
         writer.shouldOptimizeForNetworkUse = true
 
         var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = []
 
         // Bild: unverändert übernehmen
-        let vOut = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
-        vOut.alwaysCopiesSampleData = false
-        let vFormat = try await video.load(.formatDescriptions).first
-        let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: vFormat)
-        vIn.transform = try await video.load(.preferredTransform)
-        pairs.append((vOut, vIn))
+        if let video, !audioOnly {
+            let vOut = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
+            vOut.alwaysCopiesSampleData = false
+            let vFormat = try await video.load(.formatDescriptions).first
+            let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: vFormat)
+            vIn.transform = try await video.load(.preferredTransform)
+            pairs.append((vOut, vIn))
+        }
 
         if audio.count == 1 {
             let out = AVAssetReaderTrackOutput(track: audio[0], outputSettings: nil)
