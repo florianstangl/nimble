@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if !store.config.setupDone { openWelcome() }
         UpdateCheck.shared.start()
+        CrashReport.offerAtLaunch()
     }
 
     // MARK: Menüleiste

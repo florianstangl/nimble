@@ -170,6 +170,7 @@ enum GuideContent {
                 ("Mikrofon", "Nur für Bildschirmaufnahmen mit eingeschaltetem Mikrofon – macOS fragt beim ersten Mal."),
                 ("Deine Daten", "Docks, Verlauf und Bilder liegen nur auf deinem Mac (~/Library/Application Support/Nimble). Passwort-Apps zeichnet die Zwischenablage nie auf; weitere Apps lassen sich ausschließen."),
                 ("Sichern und Update", "Einstellungen → Allgemein → „Einstellungen sichern …“ bzw. laden. Nach neuen Versionen sucht Nimble einmal am Tag selbst bei GitHub (abschaltbar unter Allgemein → Updates), sonst Menü → „Nach Updates suchen …“. Installiert wird nur, was die Nimble-Signatur trägt."),
+                ("Absturzbericht", "Stürzt Nimble ab, legt macOS einen Bericht an. Beim nächsten Start zeigt Nimble ihn in Kurzform – nur Version, macOS, Mac-Modell und die Programmstellen, keine Dateien, Namen oder Inhalte. „Auf GitHub melden“ öffnet ein vorausgefülltes Issue im Browser, das du selbst abschickst; „Kopieren“ legt den Text z. B. für das Kontaktformular bereit. Gesendet wird nichts von selbst. Später geht es auch über „Absturz melden …“ ganz unten in der Anleitung."),
             ]),
     ]
 }
@@ -220,6 +221,9 @@ struct GuideView: View {
                 Link("Kontaktformular", destination: Updater.contactForm)
                 Link("leben-offroad.de", destination: Updater.website)
                 Link("Nimble auf GitHub", destination: URL(string: "https://github.com/\(UpdateCheck.repo)")!)
+                Button("Absturz melden …") { CrashReport.showLatest() }
+                    .buttonStyle(.link)
+                    .help("Zeigt den Bericht zum letzten Absturz von Nimble (falls es einen gab) und lässt dich ihn melden.")
             }
         }
         .font(.callout)

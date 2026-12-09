@@ -84,6 +84,17 @@ final class PhoneSource: @unchecked Sendable {
     /// `startRunning` blockiert – nie auf der Haupt-Warteschlange
     func start() { control.async { [session] in if !session.isRunning { session.startRunning() } } }
     func stop() { control.async { [session] in session.stopRunning() } }
+
+    /// Sitzung umbauen (Ausgänge, Mikrofon) – nur hierüber: Starten, Anhalten und Umbauen laufen so nacheinander
+    /// auf `control`. Gleichzeitig (Anhalten der Vorschau + Abbauen der Aufnahme) bricht AVFoundation mit einer
+    /// Ausnahme ab. Nicht von der Haupt-Warteschlange aufrufen (wartet auf ein laufendes `startRunning`).
+    func configure<T>(_ work: (AVCaptureSession) throws -> T) rethrows -> T {
+        try control.sync {
+            session.beginConfiguration()
+            defer { session.commitConfiguration() }
+            return try work(session)
+        }
+    }
 }
 
 /// Kamera-Freigabe (für iPhone-Bildschirme nötig, wie bei QuickTime)

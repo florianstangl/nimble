@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.22",
+    "date": "2026-12",
+    "summary": "Absturz beim Beenden einer iPhone-Aufnahme behoben. Neu: Stürzt Nimble ab, bietet es beim nächsten Start einen Absturzbericht an.",
+    "items": [
+      { "type": "behoben", "text": "Bildschirmaufnahme: Beim Beenden einer iPhone-Aufnahme konnte Nimble abstürzen. Die Aufnahme ließ sich danach zwar wiederherstellen, der Absturz passiert jetzt aber nicht mehr." },
+      { "type": "neu", "text": "Absturzbericht: Ist Nimble abgestürzt, zeigt es beim nächsten Start den Bericht von macOS in Kurzform – nur technische Angaben, keine Dateien, Namen oder Inhalte. „Auf GitHub melden“ öffnet ein vorausgefülltes Issue im Browser, „Kopieren“ legt den Text z. B. für das Kontaktformular bereit. Gesendet wird nichts von selbst." },
+      { "type": "neu", "text": "Einen Bericht kannst du auch später noch melden: Anleitung → ganz unten „Absturz melden …“." }
+    ]
+  },
+  {
     "version": "1.21",
     "date": "2026-12",
     "summary": "Video-Editor: Fingertipps sichtbar machen – ein Klick ins Bild setzt einen deutlichen Tipp-Kreis, ideal für iPhone-Anleitungen. Und: Videos beim Sichern gleich selbst benennen.",

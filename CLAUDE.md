@@ -179,6 +179,8 @@ nicht wieder in Nimble einbauen.
   Bildspur erst mit dem ersten Bild (`framesFromFirst`, gerade Größe), gedrehte Bilder per CoreImage eingepasst (`fitted`).
   Die Auswahl öffnet die Quelle und reicht sie per `RecordChoice.phone` an `ScreenRecorder` weiter (kein Neustart des Geräts).
   Prüfprogramme öffnen nie ein echtes iPhone (nur `Phones.devices` zählen); Kern mit `Options.sizeFromFirstFrame` testen.
+  Die Sitzung nur über `PhoneSource.configure` umbauen (läuft wie `start`/`stop` auf der Warteschlange `control`) –
+  Anhalten der Vorschau und Abbauen der Aufnahme-Ausgänge gleichzeitig ließ AVFoundation abstürzen (1.21).
   Fingertipps (Editor): `EditState.taps` (Originalzeit, Ort 0…1 oben links, sichtbar `Tap.duration` = 0,7 s), gesetzt
   über `TapLayerView` (NSView über der Vorschau, Bildlage wie `.resizeAspect`): Klick = Tipp an der Abspielposition,
   Klick auf sichtbaren = entfernen, Ziehen = verschieben, alles über `commit` (⌘Z). Gezeichnet in `PointerScript.drawTaps`
@@ -250,6 +252,11 @@ nicht wieder in Nimble einbauen.
   verschieben. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
   Erster Start legt bewusst keine Docks an.
 - `SettingsTransfer.swift` – Einstellungen sichern/laden (`NimbleBackup`, JSON) und zurücksetzen
+- `CrashReport.swift` – Absturzbericht: liest beim Start die neueste `~/Library/Logs/DiagnosticReports/Nimble-*.ips`
+  (Bundle-ID muss passen, höchstens 14 Tage alt, jede nur einmal – `crashReportSeen` in UserDefaults), fasst nur Technik
+  zusammen (Version, macOS, Modell, Art, Ausnahme-/Absturz-Stapel, Nimble-Stellen anderer Threads ohne Programmstart;
+  `/Users/<name>` → `~`) und bietet „Auf GitHub melden“ (vorausgefülltes Issue, < 8000 Zeichen) oder „Kopieren“ an.
+  Nie automatisch senden. Später: Anleitung → „Absturz melden …“. Prüfprogramm: `CrashReport.folder` auf einen Testordner.
 - `UpdateCheck.swift` – Update-Suche über GitHub Releases (`UpdateCheck.repo`), Download der DMG, dann `Updater.install`.
   Abschnitt „Updates“ im Reiter Allgemein. Releases müssen veröffentlicht sein (kein Entwurf/Vorabversion) und eine `.dmg` tragen.
 - `Updater.swift` – Update aus Datei (ersetzt die App aus einer DMG). Installiert nur Apps mit dem

@@ -25,6 +25,12 @@ Außerdem, nur auf deine Zustimmung: Fehlt für das Transkript einer Aufnahme da
 **macOS selbst** es einmalig von Apple (wie beim Diktieren). Nimble sendet dabei nichts; die Aufnahme und der Text
 bleiben auf dem Mac, das Abschreiben läuft danach ohne Internet.
 
+Absturzberichte: Ist Nimble abgestürzt, liest es beim nächsten Start den Bericht, den macOS dazu angelegt hat
+(`~/Library/Logs/DiagnosticReports/Nimble-….ips`), und zeigt eine Zusammenfassung mit Version, macOS, Mac-Modell und
+Programmstellen, ohne Pfade, Namen oder Inhalte. Gesendet wird nichts von selbst. „Auf GitHub melden“ öffnet nur deinen
+Browser mit einem vorausgefüllten Issue, das du selbst abschickst oder verwirfst
+([`CrashReport.swift`](Sources/Nimble/CrashReport.swift)).
+
 Die Update-Suche lässt sich abschalten: Einstellungen → Allgemein → Updates. Im Quelltext steht sie in
 [`UpdateCheck.swift`](Sources/Nimble/UpdateCheck.swift). Andere Netzzugriffe gibt es nicht. Prüfen kannst du das
 mit einer Suche nach `URLSession` im Ordner `Sources`.

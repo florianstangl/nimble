@@ -108,16 +108,15 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptu
     func switchMicrophone(to id: String?) async throws {
         if let phone = options.phone {
             guard options.microphone else { throw RecorderError.message("Die Aufnahme läuft ohne Mikrofon.") }
-            let s = phone.session
-            s.beginConfiguration()
-            defer { s.commitConfiguration() }
-            let old = micInput
-            if let old { s.removeInput(old) }
-            do {
-                try addMicrophone(id: id, to: s)
-            } catch {
-                if let old, s.canAddInput(old) { try? reconnect(old, in: s) }
-                throw error
+            try phone.configure { s in
+                let old = micInput
+                if let old { s.removeInput(old) }
+                do {
+                    try addMicrophone(id: id, to: s)
+                } catch {
+                    if let old, s.canAddInput(old) { try? reconnect(old, in: s) }
+                    throw error
+                }
             }
             return
         }
@@ -199,29 +198,27 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptu
 
     /// Bild, Ton des iPhones und Mikrofon an die schon laufende Vorschau-Sitzung hängen
     private func startPhoneCapture(_ phone: PhoneSource) throws {
-        let s = phone.session
-        s.beginConfiguration()
-        do {
-            let video = AVCaptureVideoDataOutput()
-            video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-            video.alwaysDiscardsLateVideoFrames = true
-            phoneVideo = video
-            video.setSampleBufferDelegate(self, queue: queue)
-            try connect(video, port: phone.port(.video), in: s, missing: "Das iPhone liefert kein Bild.")
-            if options.systemAudio, let port = phone.port(.audio) {
-                let audio = AVCaptureAudioDataOutput()
-                audio.audioSettings = Self.pcmSettings(channels: 2)
-                phoneAudio = audio
-                audio.setSampleBufferDelegate(self, queue: queue)
-                try connect(audio, port: port, in: s, missing: "Der Ton des iPhones lässt sich nicht aufnehmen.")
+        try phone.configure { s in
+            do {
+                let video = AVCaptureVideoDataOutput()
+                video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                video.alwaysDiscardsLateVideoFrames = true
+                phoneVideo = video
+                video.setSampleBufferDelegate(self, queue: queue)
+                try connect(video, port: phone.port(.video), in: s, missing: "Das iPhone liefert kein Bild.")
+                if options.systemAudio, let port = phone.port(.audio) {
+                    let audio = AVCaptureAudioDataOutput()
+                    audio.audioSettings = Self.pcmSettings(channels: 2)
+                    phoneAudio = audio
+                    audio.setSampleBufferDelegate(self, queue: queue)
+                    try connect(audio, port: port, in: s, missing: "Der Ton des iPhones lässt sich nicht aufnehmen.")
+                }
+                if options.microphone { try addMicrophone(id: options.microphoneID, to: s) }
+            } catch {
+                removeOutputs(from: s)
+                throw error
             }
-            if options.microphone { try addMicrophone(id: options.microphoneID, to: s) }
-        } catch {
-            s.commitConfiguration()
-            detachPhone()
-            throw error
         }
-        s.commitConfiguration()
         phone.start()
         // iPhone abgezogen oder Sitzung gestört → wie bei ScreenCaptureKit melden
         let stopped: @Sendable (Notification) -> Void = { [weak self] note in
@@ -233,7 +230,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptu
         phoneObservers = [
             NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: phone.device,
                                                    queue: nil, using: stopped),
-            NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: s,
+            NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: phone.session,
                                                    queue: nil, using: stopped)
         ]
     }
@@ -294,13 +291,15 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptu
     private func detachPhone() {
         phoneObservers.forEach(NotificationCenter.default.removeObserver)
         phoneObservers = []
-        guard let s = options.phone?.session else { return }
-        s.beginConfiguration()
+        options.phone?.configure(removeOutputs)
+    }
+
+    /// Innerhalb von `PhoneSource.configure` aufrufen
+    private func removeOutputs(from s: AVCaptureSession) {
         for output in [phoneVideo, phoneAudio, micOutput] as [AVCaptureOutput?] {
             if let output, s.outputs.contains(output) { s.removeOutput(output) }
         }
         if let micInput, s.inputs.contains(micInput) { s.removeInput(micInput) }
-        s.commitConfiguration()
     }
 
     // MARK: AVCaptureVideoDataOutputSampleBufferDelegate / AVCaptureAudioDataOutputSampleBufferDelegate
