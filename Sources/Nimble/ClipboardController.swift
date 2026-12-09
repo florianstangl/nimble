@@ -713,7 +713,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
     }
 
     /// Bearbeiten-Befehle für Eingabefelder (normalerweise aus dem Menü „Bearbeiten“)
-    private static func editAction(for keyCode: UInt16, shift: Bool) -> Selector? {
+    static func editAction(for keyCode: UInt16, shift: Bool) -> Selector? {
         switch keyCode {
         case 9: return #selector(NSText.paste(_:))                 // ⌘V
         case 8: return #selector(NSText.copy(_:))                  // ⌘C

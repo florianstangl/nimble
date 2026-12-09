@@ -38,11 +38,28 @@ enum RecordingFiles {
     /// „Bildschirmaufnahme 2026-12-01 um 09.12.33.mp4“ – wie die Bildschirmfotos von macOS; nie überschreiben
     /// Tonaufnahmen (`m4a`) heißen „Tonaufnahme …“
     static func targetURL(in folder: URL, date: Date = Date(), suffix: String = "", ext: String = "mp4") -> URL {
+        uniqueURL(folder.appendingPathComponent(baseName(date: date, ext: ext) + suffix + "." + ext))
+    }
+
+    /// „Bildschirmaufnahme 2026-12-01 um 09.12.33“ (ohne Endung, ohne Prüfung auf vorhandene Dateien)
+    static func baseName(date: Date, ext: String = "mp4") -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")
         f.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
-        let base = "\(ext == "m4a" ? "Tonaufnahme" : "Bildschirmaufnahme") \(f.string(from: date))\(suffix)"
-        return uniqueURL(folder.appendingPathComponent(base + "." + ext))
+        return "\(ext == "m4a" ? "Tonaufnahme" : "Bildschirmaufnahme") \(f.string(from: date))"
+    }
+
+    /// Name aus einem Eingabefeld als Dateiname: ohne „/“ und „:“, ohne Punkt vorn, ohne Endung .mp4 & Co.; leer = nil
+    static func safeName(_ text: String) -> String? {
+        var name = text.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        for ext in ["mp4", "mov", "m4a", "wav", "txt"] where name.lowercased().hasSuffix("." + ext) {
+            name = String(name.dropLast(ext.count + 1)).trimmingCharacters(in: .whitespaces)
+        }
+        while name.hasPrefix(".") { name.removeFirst() }
+        name = String(name.prefix(200))
+        return name.isEmpty ? nil : name
     }
 
     static func uniqueURL(_ url: URL) -> URL {

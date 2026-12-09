@@ -187,6 +187,10 @@ nicht wieder in Nimble einbauen.
   `Transcript.swift` (Transkript, ab macOS 26: `SpeechTranscriber`/`SpeechAnalyzer`, je Tonquelle der Zusammenstellung
   einzeln abgeschrieben – Mikrofon = „Ich“, Systemton = „Andere“; `ReaderInputs` liest erst auf Anfrage, Stücke mit
   `bufferStartTime`; fehlendes Sprachmodell lädt macOS nur nach Rückfrage). `ExportOptions.Format.txt` = Transkript.
+  Dateiname: Feld „Name“ über dem Export-Knopf (`VideoEditModel.fileName`, leer = `suggestedName`); `chosenName` über
+  `RecordingFiles.safeName` (kein „/“ „:“, keine Endung, kein Punkt vorn), gilt für Export, Sofort sichern und Transkript,
+  immer `uniqueURL`. Schreibt man im Feld, lässt `VideoEditorWindow.handle` alle Kürzel durch (⌘V/C/X/A/Z über
+  `ClipboardController.editAction`, ↩/esc beenden die Eingabe).
   „Sofort sichern“ (`saveAsRecorded`): unveränderte Vorlage per `copyItem` in den Zielordner (APFS-Klon, sofort), ohne
   Zeiger. Schließen fragt, solange kein Video gesichert ist (`videoSaved` – Ton/Transkript zählen nicht).
   Lautstärke je Tonquelle 0–400 % (`AudioGain.swift`): bis 100 % `setVolume`, darüber `MTAudioProcessingTap`

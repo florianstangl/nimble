@@ -385,6 +385,12 @@ struct ExportSidebar: View {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Name").font(.caption).foregroundStyle(.secondary)
+                    TextField(model.suggestedName, text: $model.fileName)
+                        .textFieldStyle(.roundedBorder)
+                        .help("So heißt die Datei – leer lassen für den Vorschlag. Endung (.mp4 …) setzt Nimble selbst.")
+                }
                 Text(model.options.format.isText
                      ? "Länge \(VideoEditModel.clock(model.keptDuration)) · dauert \(Transcript.estimate(seconds: model.keptDuration, sources: model.sources.filter { $0.volume > 0.001 }.count))"
                      : "Länge \(VideoEditModel.clock(model.keptDuration)) · etwa \(model.estimatedSize)")

@@ -70,6 +70,8 @@ final class VideoEditModel: ObservableObject {
     @Published var options = ExportOptions()
     @Published var naturalSize = CGSize.zero
     @Published var exported: [URL] = []
+    /// Eigener Dateiname (ohne Endung); leer = Vorschlag (`suggestedName`)
+    @Published var fileName = ""
     /// Mausweg (nur bei Aufnahmen ohne Zeiger) – dann zeichnen Vorschau und Export den Zeiger ein
     let pointer: PointerTrack?
     private let cursorImages: [CIImage?]
@@ -624,12 +626,27 @@ final class VideoEditModel: ObservableObject {
     /// Zieldatei: nach der Aufnahme wie macOS benannt im Zielordner, sonst „… (bearbeitet)“ neben dem Original
     private func targetURL() -> URL {
         let ext = options.format.rawValue
+        if let name = chosenName { return RecordingFiles.uniqueURL(targetFolder.appendingPathComponent("\(name).\(ext)")) }
         if isDraft {
-            return RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder), date: recordedAt, ext: ext)
+            return RecordingFiles.targetURL(in: targetFolder, date: recordedAt, ext: ext)
         }
         let base = url.deletingPathExtension().lastPathComponent
         return RecordingFiles.uniqueURL(url.deletingLastPathComponent().appendingPathComponent("\(base) (bearbeitet).\(ext)"))
     }
+
+    /// Frische Aufnahme → Zielordner der Aufnahmen, sonst neben das Original
+    private var targetFolder: URL {
+        isDraft ? RecordingFiles.targetFolder(DockStore.shared.config.recorder) : url.deletingLastPathComponent()
+    }
+
+    /// So hieße die Datei ohne eigenen Namen (grau im Namensfeld)
+    var suggestedName: String {
+        if isDraft { return RecordingFiles.baseName(date: recordedAt) }
+        return "\(url.deletingPathExtension().lastPathComponent) (bearbeitet)"
+    }
+
+    /// Eingegebener Name, als Dateiname brauchbar gemacht; nil = keiner
+    var chosenName: String? { RecordingFiles.safeName(fileName) }
 
     /// Vorlage unverändert? Dann lässt sie sich ohne Export sichern (so wie aufgenommen, ohne Mauszeiger)
     var canSaveAsRecorded: Bool { isDraft && loaded && !hasChanges }
@@ -641,8 +658,8 @@ final class VideoEditModel: ObservableObject {
     /// APFS nur einen Verweis an (keine Wartezeit, kein doppelter Platz). Das Fenster bleibt offen, z. B. für das Transkript.
     func saveAsRecorded() {
         guard canSaveAsRecorded, exportProgress == nil, !videoSaved else { return }
-        let target = RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder),
-                                              date: recordedAt, ext: url.pathExtension)
+        let target = chosenName.map { RecordingFiles.uniqueURL(targetFolder.appendingPathComponent("\($0).\(url.pathExtension)")) }
+            ?? RecordingFiles.targetURL(in: targetFolder, date: recordedAt, ext: url.pathExtension)
         do {
             try FileManager.default.copyItem(at: url, to: target)
             exported.append(target)
@@ -740,6 +757,9 @@ final class VideoEditModel: ObservableObject {
     }
 
     private func transcriptURL() -> URL {
+        if let name = chosenName {
+            return RecordingFiles.uniqueURL(targetFolder.appendingPathComponent("\(name) Transkript.txt"))
+        }
         if isDraft {
             return RecordingFiles.targetURL(in: RecordingFiles.targetFolder(DockStore.shared.config.recorder), date: recordedAt,
                                             suffix: " Transkript", ext: "txt")
@@ -837,6 +857,20 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
     private func handle(_ event: NSEvent) -> Bool {
         let cmd = event.modifierFlags.contains(.command)
         let shift = event.modifierFlags.contains(.shift)
+        // Beim Schreiben (Dateiname) gehören die Tasten dem Feld. Nimble hat kein Bearbeiten-Menü –
+        // ⌘V, ⌘C, ⌘X, ⌘A, ⌘Z hier selbst ans Feld geben; ↩ und esc beenden das Schreiben.
+        if let editor = firstResponder as? NSTextView, editor.isFieldEditor {
+            if cmd, let action = ClipboardController.editAction(for: event.keyCode, shift: shift) {
+                if !editor.tryToPerform(action, with: nil) { NSApp.sendAction(action, to: nil, from: nil) }
+                return true
+            }
+            if cmd, event.keyCode == 14 { model.export(); return true }
+            if event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53 {
+                makeFirstResponder(nil)
+                return true
+            }
+            return false
+        }
         if event.keyCode == 53, model.exportProgress != nil {
             model.cancelExport()
             return true
