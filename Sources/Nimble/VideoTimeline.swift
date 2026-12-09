@@ -30,6 +30,8 @@ struct TimelineRepresentable: NSViewRepresentable {
 /// Zeigt das Ergebnis: Zeitlineal, Bildspur mit Vorschaubildern, je Tonquelle eine Spur mit Wellenform.
 /// Schnitte sind Lücken zwischen Teilen, stille Ton-Stellen grau. Klick setzt die rote Linie und wählt den Teil,
 /// Ziehen spult, Rechtsklick bietet Schneiden/Löschen an. Zwei Finger verschieben, auseinander vergrößert.
+/// In jedem Ton-Teil liegt eine Lautstärke-Linie (Mitte = 100 %): mit der Hand hoch/runter ziehen; die Punkte an
+/// ihren Enden nach innen ziehen blendet den Ton dort weich ein bzw. aus.
 final class TimelineView: NSView {
     private let model: VideoEditModel
     /// Verschiebung in Punkten (bei Vergrößerung)
@@ -37,6 +39,17 @@ final class TimelineView: NSView {
     private var lastZoom: Double = 1
     private var hoverX: CGFloat?
     private var scrubbing = false
+
+    /// Was an der Lautstärke-Linie gegriffen wird
+    enum LevelPart { case line, fadeIn, fadeOut }
+    struct LevelHit {
+        let lane: Int
+        let level: AudioLevel   // `range` = der Teil der Spur (Originalzeit)
+        let part: LevelPart
+    }
+    /// Linie unter der Maus (hervorgehoben) bzw. gerade gezogen
+    private var hoverLevel: LevelHit?
+    private var levelDrag: LevelHit?
 
     init(model: VideoEditModel) {
         self.model = model
@@ -146,6 +159,111 @@ final class TimelineView: NSView {
         }
     }
 
+    // MARK: Lautstärke-Linie
+
+    /// Bereich, in dem die Linie liegt: unten 0 %, Mitte 100 %, oben 400 %
+    private func levelArea(_ r: NSRect) -> NSRect { r.insetBy(dx: 0, dy: 5) }
+
+    private func levelY(_ gain: Float, in r: NSRect) -> CGFloat {
+        let a = levelArea(r)
+        return a.maxY - CGFloat(AudioGain.slider(forVolume: gain)) * a.height
+    }
+
+    private func gain(atY y: CGFloat, in r: NSRect) -> Float {
+        let a = levelArea(r)
+        let x = min(max(Double((a.maxY - y) / max(a.height, 1)), 0), 1)
+        return abs(x - 0.5) < 0.04 ? 1 : AudioGain.volume(forSlider: x)   // 100 % rastet ein
+    }
+
+    /// Punkte der Linie: Anfang, Ende des Einblendens, Anfang des Ausblendens, Ende
+    @MainActor private func levelPoints(_ l: AudioLevel, in r: NSRect) -> (NSPoint, NSPoint, NSPoint, NSPoint) {
+        let length = model.timeline.output(l.range.upperBound) - model.timeline.output(l.range.lowerBound)
+        let (fi, fo) = l.fades(length: length)
+        let y = levelY(l.gain, in: r), bottom = levelArea(r).maxY
+        let xi = r.minX + CGFloat(fi) * pps, xo = r.maxX - CGFloat(fo) * pps
+        return (NSPoint(x: r.minX, y: fi > 0.001 ? bottom : y), NSPoint(x: xi, y: y),
+                NSPoint(x: xo, y: y), NSPoint(x: r.maxX, y: fo > 0.001 ? bottom : y))
+    }
+
+    /// Lautstärke-Linie oder Blend-Punkt unter `p`?
+    @MainActor private func levelHit(at p: NSPoint) -> LevelHit? {
+        guard model.loaded, p.y > TimelineMetrics.ruler else { return nil }
+        for (i, s) in model.sources.enumerated() {
+            let laneR = laneRect(i + 1)
+            guard laneR.insetBy(dx: 0, dy: -2).contains(p),
+                  let l = model.level(lane: s.id, atSource: model.timeline.source(time(p.x))) else { continue }
+            let r = segmentRect(l.range, in: laneR)
+            guard r.insetBy(dx: -6, dy: -2).contains(p) else { return nil }
+            let (_, fadeIn, fadeOut, _) = levelPoints(l, in: r)
+            let grab: CGFloat = 7
+            if hypot(p.x - fadeOut.x, p.y - fadeOut.y) <= grab, p.x >= (fadeIn.x + fadeOut.x) / 2 {
+                return LevelHit(lane: s.id, level: l, part: .fadeOut)
+            }
+            if hypot(p.x - fadeIn.x, p.y - fadeIn.y) <= grab { return LevelHit(lane: s.id, level: l, part: .fadeIn) }
+            if p.x > fadeIn.x, p.x < fadeOut.x, abs(p.y - fadeIn.y) <= 5 { return LevelHit(lane: s.id, level: l, part: .line) }
+            return nil
+        }
+        return nil
+    }
+
+    @MainActor private func drawLevel(_ l: AudioLevel, in r: NSRect, active: Bool) {
+        let (a, b, c, d) = levelPoints(l, in: r)
+        let changed = !l.isNeutral
+        // Ausgeblendete Ecken leicht abdunkeln, damit man den Verlauf sieht
+        if b.x > a.x + 0.5 || d.x > c.x + 0.5 {
+            let shade = NSBezierPath()
+            shade.move(to: NSPoint(x: r.minX, y: r.minY))
+            shade.line(to: NSPoint(x: b.x, y: r.minY))
+            shade.line(to: b)
+            shade.line(to: a)
+            shade.line(to: NSPoint(x: r.minX, y: r.maxY))
+            shade.close()
+            shade.move(to: NSPoint(x: r.maxX, y: r.minY))
+            shade.line(to: NSPoint(x: c.x, y: r.minY))
+            shade.line(to: c)
+            shade.line(to: d)
+            shade.line(to: NSPoint(x: r.maxX, y: r.maxY))
+            shade.close()
+            NSColor.black.withAlphaComponent(0.35).setFill()
+            shade.fill()
+        }
+        let line = NSBezierPath()
+        line.move(to: a)
+        line.line(to: b)
+        line.line(to: c)
+        line.line(to: d)
+        line.lineWidth = active ? 2 : 1.5
+        line.lineJoinStyle = .round
+        NSColor.white.withAlphaComponent(active ? 1 : (changed ? 0.85 : 0.45)).setStroke()
+        line.stroke()
+        if active || l.fadeIn > 0.001 || l.fadeOut > 0.001 {
+            for point in [b, c] {
+                let dot = NSBezierPath(ovalIn: NSRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7))
+                NSColor.white.setFill()
+                dot.fill()
+                NSColor.black.withAlphaComponent(0.5).setStroke()
+                dot.lineWidth = 1
+                dot.stroke()
+            }
+        }
+        if abs(l.gain - 1) > 0.001 || active {
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold),
+                                                        .foregroundColor: NSColor.white]
+            let text = Self.percent(l.gain) as NSString
+            let size = text.size(withAttributes: attrs)
+            let left = max(b.x, 0) + 4
+            if c.x - left > size.width + 10 {
+                let above = b.y - size.height - 4 >= r.minY
+                let box = NSRect(x: left, y: above ? b.y - size.height - 4 : b.y + 3, width: size.width + 8, height: size.height + 1)
+                NSColor.black.withAlphaComponent(0.6).setFill()
+                NSBezierPath(roundedRect: box, xRadius: 3, yRadius: 3).fill()
+                text.draw(at: NSPoint(x: box.minX + 4, y: box.minY), withAttributes: attrs)
+            }
+        }
+    }
+
+    static func percent(_ gain: Float) -> String { "\(Int((gain * 100).rounded())) %" }
+
     @MainActor private func segmentRect(_ seg: ClosedRange<Double>, in lane: NSRect) -> NSRect {
         let x0 = x(model.timeline.output(seg.lowerBound)), x1 = x(model.timeline.output(seg.upperBound))
         return NSRect(x: x0 + 1, y: lane.minY, width: max(1, x1 - x0 - 2), height: lane.height)
@@ -239,7 +357,11 @@ final class TimelineView: NSView {
         shape.fill()
         NSGraphicsContext.saveGraphicsState()
         shape.addClip()
-        // Wellenform: je zwei Punkte ein Balken, Höhe nach Lautstärke in dB wie in der Aufnahme-Leiste
+        var level = model.state.level(lane: s.id, segment: seg)
+        level.range = seg
+        let segLength = model.timeline.output(seg.upperBound) - model.timeline.output(seg.lowerBound)
+        // Wellenform: je zwei Punkte ein Balken, Höhe nach Lautstärke in dB wie in der Aufnahme-Leiste –
+        // mit der Lautstärke dieses Teils, so sieht man leiser/lauter und das Ein-/Ausblenden
         if let wave = model.waves[s.id], !wave.isEmpty {
             let rate = model.waveRate
             let segStart = model.timeline.output(seg.lowerBound)
@@ -252,6 +374,7 @@ final class TimelineView: NSView {
                 let i0 = max(0, Int(s0 * rate)), i1 = min(wave.count - 1, max(i0, Int(s1 * rate)))
                 var peak: Float = 0
                 if i0 <= i1 { for i in i0...i1 { peak = max(peak, wave[i]) } }
+                peak = min(1, peak * level.factor(at: time(px + 1) - segStart, length: segLength))
                 let h = max(0.5, half * LevelWave.height(peak))
                 bars.appendRect(NSRect(x: px, y: r.midY - h, width: 1.4, height: 2 * h))
                 px += 2
@@ -282,6 +405,8 @@ final class TimelineView: NSView {
                 text.draw(at: NSPoint(x: mr.midX - size.width / 2, y: mr.midY - size.height / 2), withAttributes: attrs)
             }
         }
+        let active = (levelDrag ?? hoverLevel).map { $0.lane == s.id && $0.level.range == seg } ?? false
+        drawLevel(level, in: r, active: active)
         NSGraphicsContext.restoreGraphicsState()
         color.withAlphaComponent(off ? 0.2 : 0.5).setStroke()
         shape.lineWidth = 1
@@ -324,12 +449,48 @@ final class TimelineView: NSView {
     // MARK: Maus
 
     override func mouseMoved(with event: NSEvent) {
-        hoverX = convert(event.locationInWindow, from: nil).x
-        needsDisplay = true
+        MainActor.assumeIsolated {
+            let p = convert(event.locationInWindow, from: nil)
+            hoverX = p.x
+            hoverLevel = levelHit(at: p)
+            updateCursor()
+            needsDisplay = true
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
         hoverX = nil
+        hoverLevel = nil
+        NSCursor.arrow.set()
+        needsDisplay = true
+    }
+
+    /// Hand über der Lautstärke-Linie (geschlossen beim Ziehen), Doppelpfeil über den Blend-Punkten
+    private func updateCursor() {
+        switch (levelDrag ?? hoverLevel)?.part {
+        case .line: (levelDrag != nil ? NSCursor.closedHand : NSCursor.openHand).set()
+        case .fadeIn, .fadeOut: NSCursor.resizeLeftRight.set()
+        case nil: NSCursor.arrow.set()
+        }
+    }
+
+    @MainActor private func dragLevel(to p: NSPoint) {
+        guard let drag = levelDrag, let i = model.sources.firstIndex(where: { $0.id == drag.lane }) else { return }
+        let r = segmentRect(drag.level.range, in: laneRect(i + 1))
+        var l = drag.level
+        let length = model.timeline.output(l.range.upperBound) - model.timeline.output(l.range.lowerBound)
+        switch drag.part {
+        case .line:
+            l.gain = gain(atY: p.y, in: r)
+        case .fadeIn:
+            let v = Double(max(0, p.x - r.minX) / pps)
+            l.fadeIn = v < 0.05 ? 0 : min(v, length - l.fades(length: length).fadeOut)
+        case .fadeOut:
+            let v = Double(max(0, r.maxX - p.x) / pps)
+            l.fadeOut = v < 0.05 ? 0 : min(v, length - l.fades(length: length).fadeIn)
+        }
+        levelDrag = LevelHit(lane: drag.lane, level: l, part: drag.part)
+        model.updateLevel(l, lane: drag.lane)
         needsDisplay = true
     }
 
@@ -337,6 +498,23 @@ final class TimelineView: NSView {
         MainActor.assumeIsolated {
             guard model.loaded else { return }
             let p = convert(event.locationInWindow, from: nil)
+            // Lautstärke-Linie: ziehen statt spulen; Doppelklick setzt sie auf 100 % zurück
+            if let hit = levelHit(at: p) {
+                model.beginLevelEdit(lane: hit.lane, segment: hit.level.range)
+                if event.clickCount == 2, hit.part == .line {
+                    var l = hit.level
+                    l.gain = 1
+                    model.updateLevel(l, lane: hit.lane)
+                    model.endLevelEdit()
+                    hoverLevel = levelHit(at: p)
+                    needsDisplay = true
+                    return
+                }
+                levelDrag = hit
+                updateCursor()
+                needsDisplay = true
+                return
+            }
             let t = time(p.x)
             scrubbing = true
             model.seek(to: t)
@@ -350,6 +528,10 @@ final class TimelineView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         MainActor.assumeIsolated {
+            if levelDrag != nil {
+                dragLevel(to: convert(event.locationInWindow, from: nil))
+                return
+            }
             guard scrubbing else { return }
             let p = convert(event.locationInWindow, from: nil)
             hoverX = p.x
@@ -358,8 +540,16 @@ final class TimelineView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        scrubbing = false
-        needsDisplay = true
+        MainActor.assumeIsolated {
+            if levelDrag != nil {
+                levelDrag = nil
+                model.endLevelEdit()
+                hoverLevel = levelHit(at: convert(event.locationInWindow, from: nil))
+                updateCursor()
+            }
+            scrubbing = false
+            needsDisplay = true
+        }
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -397,6 +587,22 @@ final class TimelineView: NSView {
             } else if let sel = model.selection {
                 let title = sel.isVideo ? "Teil löschen (Bild und Ton)" : "Nur hier diesen Ton entfernen"
                 menu.addItem(TimelineMenuItem(title, key: "\u{8}") { [weak self] in self?.model.deleteSelection() })
+                if let l = model.selectedLevel {
+                    let length = model.timeline.output(l.range.upperBound) - model.timeline.output(l.range.lowerBound)
+                    let fade = min(1, length / 3)
+                    menu.addItem(.separator())
+                    menu.addItem(TimelineMenuItem(l.fadeIn > 0.001 ? "Nicht einblenden" : "Weich einblenden") { [weak self] in
+                        self?.model.changeSelectedLevel { $0.fadeIn = $0.fadeIn > 0.001 ? 0 : fade }
+                    })
+                    menu.addItem(TimelineMenuItem(l.fadeOut > 0.001 ? "Nicht ausblenden" : "Weich ausblenden") { [weak self] in
+                        self?.model.changeSelectedLevel { $0.fadeOut = $0.fadeOut > 0.001 ? 0 : fade }
+                    })
+                    if !l.isNeutral {
+                        menu.addItem(TimelineMenuItem("Lautstärke hier zurücksetzen") { [weak self] in
+                            self?.model.changeSelectedLevel { $0.gain = 1; $0.fadeIn = 0; $0.fadeOut = 0 }
+                        })
+                    }
+                }
                 if sel.isVideo {
                     if model.selectionIsFrozen {
                         menu.addItem(TimelineMenuItem("Bild zurückholen", key: "f") { [weak self] in self?.model.restoreSelection() })

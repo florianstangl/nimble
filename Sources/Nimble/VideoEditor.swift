@@ -256,7 +256,7 @@ final class VideoEditModel: ObservableObject {
     private func audioMix(for comp: AVComposition, ids: [Int: CMPersistentTrackID]) -> AVAudioMix? {
         let params: [AVAudioMixInputParameters] = sources.compactMap { s in
             guard let id = ids[s.id], let track = comp.track(withTrackID: id) else { return nil }
-            return AudioGain.parameters(track: track, volume: s.volume)
+            return AudioGain.parameters(track: track, volume: s.volume, spans: timeline.levelSpans(lane: s.id))
         }
         guard !params.isEmpty else { return nil }
         let mix = AVMutableAudioMix()
@@ -279,6 +279,11 @@ final class VideoEditModel: ObservableObject {
     func setVolume(_ volume: Float, for id: Int) {
         guard let i = sources.firstIndex(where: { $0.id == id }) else { return }
         sources[i].volume = volume
+        refreshMix()
+    }
+
+    /// Nur die Lautstärken der Vorschau tauschen (Zusammenstellung und Abspielposition bleiben)
+    private func refreshMix() {
         guard let item = player.currentItem, let comp = item.asset as? AVComposition else { return }
         var ids: [Int: CMPersistentTrackID] = [:]
         for s in sources where s.compositionTrackID != kCMPersistentTrackID_Invalid { ids[s.id] = s.compositionTrackID }
@@ -404,6 +409,7 @@ final class VideoEditModel: ObservableObject {
             guard let seg = timeline.segment(lane: lane, at: s),
                   s - seg.lowerBound > 0.03, seg.upperBound - s > 0.03 else { continue }   // nicht direkt an einer Naht
             next.cuts[lane, default: []].append(s)
+            next.splitLevels(lane: lane, at: s)
         }
         selection = nil
         commit(next)
@@ -417,6 +423,58 @@ final class VideoEditModel: ObservableObject {
             return
         }
         selection = Selection(lane: lane, range: seg)
+    }
+
+    // MARK: Lautstärke je Ton-Teil
+
+    /// Stand vor dem Ziehen an der Lautstärke-Linie (für ⌘Z als ein Schritt)
+    private var levelEditStart: EditState?
+
+    /// Teil einer Tonspur an Originalzeit `s` samt seiner Lautstärke
+    func level(lane: Int, atSource s: Double) -> AudioLevel? {
+        guard lane != EditState.video, let seg = timeline.segment(lane: lane, at: s) else { return nil }
+        var l = state.level(lane: lane, segment: seg)
+        l.range = seg
+        return l
+    }
+
+    /// Ziehen beginnt: Teil auswählen, Stand für ⌘Z merken
+    func beginLevelEdit(lane: Int, segment: ClosedRange<Double>) {
+        levelEditStart = state
+        selection = Selection(lane: lane, range: segment)
+    }
+
+    /// Während des Ziehens: Lautstärke sofort hörbar, ohne die Vorschau neu aufzubauen
+    func updateLevel(_ level: AudioLevel, lane: Int) {
+        var next = state
+        next.setLevel(level, lane: lane)
+        guard next != state else { return }
+        state = next
+        timeline = EditTimeline(duration: duration, state: next)
+        refreshMix()
+    }
+
+    /// Ziehen beendet: ein Schritt für ⌘Z
+    func endLevelEdit() {
+        guard let start = levelEditStart else { return }
+        levelEditStart = nil
+        guard start != state else { return }
+        undoStack.append(start)
+        redoStack.removeAll()
+    }
+
+    /// Einstellung für den ausgewählten Ton-Teil ändern (Menü), als eigener Schritt
+    func changeSelectedLevel(_ change: (inout AudioLevel) -> Void) {
+        guard let sel = selection, !sel.isVideo, var l = level(lane: sel.lane, atSource: sel.range.lowerBound + 0.001) else { return }
+        change(&l)
+        var next = state
+        next.setLevel(l, lane: sel.lane)
+        commit(next)
+    }
+
+    var selectedLevel: AudioLevel? {
+        guard let sel = selection, !sel.isVideo else { return nil }
+        return level(lane: sel.lane, atSource: (sel.range.lowerBound + sel.range.upperBound) / 2)
     }
 
     /// Ist der ausgewählte Ton-Teil schon still?

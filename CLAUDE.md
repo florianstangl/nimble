@@ -128,7 +128,7 @@ nicht wieder in Nimble einbauen.
   (Überlappungen in einer Markierung bleiben gleich hell). Markierungen in Bildpixeln, Export in Originalauflösung mit gleicher DPI.
 - `FrozenScreenshot.swift` – Bildschirmfoto auf eingefrorenem Bildschirm (`ScreenshotConfig.freeze`, Standard an):
   Standbild je Bildschirm per `SCScreenshotManager`, darüber `FrozenWindow` (`NSPanel` mit `.nonactivatingPanel`: wird ohne App-Aktivierung
-  Schlüsselfenster – nur so greifen Fadenkreuz und esc; Bild als Ebene, nur die Auswahl zeichnet neu), Auswahl/Leertaste-Fenster/esc in `FrozenSelection`, Ausschnitt in voller Auflösung (`FrozenScreen.crop`).
+  Schlüsselfenster – nur so greifen Fadenkreuz und esc; Bild als Ebene, nur die Auswahl zeichnet neu – `needsDisplay` deshalb an `FrozenWindow.overlay`, nie an `contentView`), Auswahl/Leertaste-Fenster/esc in `FrozenSelection`, Ausschnitt in voller Auflösung (`FrozenScreen.crop`).
   Ohne Freigabe oder bei Fehler Rückfall auf `screencapture -i`.
 - `ScreenCapture.swift` – Bildschirmfoto per `screencapture -i` (Freigabe „Bildschirmaufnahme“) und `ScreenshotWatcher`
   (übernimmt macOS-Bildschirmfotos aus dem Ablageordner in den Verlauf). Einstellungen: `ScreenshotConfig`.
@@ -172,6 +172,11 @@ nicht wieder in Nimble einbauen.
   (Verstärkung + sanfter Begrenzer, Decke 0,98) – `setVolume` > 1 ist nicht dokumentiert, in der Vorschau wirkungslos
   und im Export hart abgeschnitten. Die fertige Mischung im Export begrenzt `AudioGain.limitMixed` (über `pump(adjust:)`).
   Regler: Mitte = 100 %, rechte Hälfte logarithmisch.
+  Lautstärke je Ton-Teil: `EditState.levels` (`AudioLevel`: Faktor + Ein-/Ausblenden, am Teil in Originalzeit; ein Schnitt
+  teilt die Einstellung per `splitLevels`). `EditTimeline.levelSpans` → `AudioGain.parameters(…, spans:)`: Lautstärke-Rampen
+  der Mischung, darüber ein Abgriff mit der höchsten Verstärkung – er sitzt hinter der Lautstärke (`PostEffects`), Rampen
+  sind deshalb durch diese Verstärkung geteilt. Zeitleiste: Linie (Mitte = 100 %, offene/geschlossene Hand), Punkte an den
+  Enden = Blenden; Ziehen ändert nur die Mischung (`updateLevel`, kein Neuaufbau), ⌘Z als ein Schritt (`begin/endLevelEdit`).
   Prüfprogramm-Stimmen: `say -v Anna` / `-v Markus` (nicht „Eddy“ – die erkennt macOS kaum).
   `RecordingExport` (abbrechbar: Task-Abbruch → `reader.cancelReading()`, Ziel wird gelöscht; × im Fortschritt/esc → `cancelExport`) (`ExportOptions`: MP4/MOV mit Auflösung + Qualität oder nur Ton M4A/WAV – kein MP3, macOS hat
   keinen MP3-Encoder). Aufgenommen wird in hoher Qualität; nach der Aufnahme liegt eine Vorlage im Arbeitsordner

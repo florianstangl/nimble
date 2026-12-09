@@ -41,14 +41,51 @@ enum AudioGain {
         }
     }
 
-    /// Mischungs-Einstellung für eine Spur: bis 100 % wie bisher über die Lautstärke, darüber mit eigenem Abgriff
-    static func parameters(track: AVAssetTrack, volume: Float) -> AVMutableAudioMixInputParameters {
+    /// Ein Teil einer Tonspur im Ergebnis (Ergebniszeit in Sekunden) mit eigener Lautstärke und Ein-/Ausblenden
+    struct Span: Equatable, Sendable {
+        var start: Double
+        var end: Double
+        var gain: Float
+        var fadeIn: Double
+        var fadeOut: Double
+    }
+
+    /// Mischungs-Einstellung für eine Spur: `volume` gilt für die ganze Quelle, `spans` je Teil zusätzlich.
+    /// Bis 100 % (zusammen) über die Lautstärke der Mischung, darüber mit eigenem Abgriff. Der Abgriff sitzt hinter
+    /// der Lautstärke (`PostEffects`): Teile unter dem Höchstwert werden über die Lautstärke um genau so viel leiser
+    /// gestellt, wie der Abgriff verstärkt – Lautstärke-Kurve und Verstärkung zusammen ergeben den gewünschten Wert.
+    static func parameters(track: AVAssetTrack, volume: Float, spans: [Span] = []) -> AVMutableAudioMixInputParameters {
         let p = AVMutableAudioMixInputParameters(track: track)
-        if volume > 1.001, let tap = tap(gain: min(volume, maximum)) {
-            p.setVolume(1, at: .zero)
+        let shaped = spans.contains { abs($0.gain - 1) > 0.001 || $0.fadeIn > 0.001 || $0.fadeOut > 0.001 }
+        guard shaped else {
+            if volume > 1.001, let tap = tap(gain: min(volume, maximum)) {
+                p.setVolume(1, at: .zero)
+                p.audioTapProcessor = tap
+            } else {
+                p.setVolume(min(volume, 1), at: .zero)
+            }
+            return p
+        }
+        let total = { (span: Span) in min(volume * span.gain, maximum) }
+        let peak = spans.map(total).max() ?? 1
+        var scale: Float = 1
+        if peak > 1.001, let tap = tap(gain: peak) {
             p.audioTapProcessor = tap
-        } else {
-            p.setVolume(min(volume, 1), at: .zero)
+            scale = 1 / peak
+        }
+        func time(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: 48_000) }
+        func ramp(_ from: Float, _ to: Float, _ a: Double, _ b: Double) {
+            guard b - a > 0.0005 else { return }
+            p.setVolumeRamp(fromStartVolume: min(from, 1), toEndVolume: min(to, 1),
+                            timeRange: CMTimeRange(start: time(a), end: time(b)))
+        }
+        p.setVolume(0, at: .zero)
+        for span in spans.sorted(by: { $0.start < $1.start }) {
+            let v = total(span) * scale
+            let inEnd = span.start + span.fadeIn, outStart = span.end - span.fadeOut
+            ramp(0, v, span.start, inEnd)
+            ramp(v, v, span.fadeIn > 0.001 ? inEnd : span.start, span.fadeOut > 0.001 ? outStart : span.end)
+            ramp(v, 0, outStart, span.end)
         }
         return p
     }

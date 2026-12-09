@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.19",
+    "date": "2026-12",
+    "summary": "Video-Editor: Lautstärke für jeden geschnittenen Teil einzeln – Linie in der Tonspur mit der Hand hoch- oder runterziehen, an den Enden weich ein- und ausblenden. Bildschirmfoto: Der Rahmen beim Aufziehen ist zurück.",
+    "items": [
+      { "type": "neu", "text": "Video-Editor: In jedem Teil einer Tonspur liegt eine Lautstärke-Linie. Mit der Hand nach unten ziehen macht nur diesen Teil leiser – z. B. den Systemton, während du sprichst –, nach oben bis 400 % lauter. Die Mitte ist 100 %, ein Doppelklick setzt sie zurück." },
+      { "type": "neu", "text": "Video-Editor: Am Anfang und Ende jedes Ton-Teils sitzt ein Punkt. Nach innen gezogen blendet er den Ton weich ein bzw. aus; per Rechtsklick geht es auch mit „Weich einblenden“ und „Weich ausblenden“. Die Wellenform zeigt das Ergebnis gleich mit." },
+      { "type": "behoben", "text": "Bildschirmfoto: Beim Aufziehen eines Bereichs auf dem eingefrorenen Bildschirm siehst du wieder Rahmen, Größe und den abgedunkelten Rest. Vorher wurde die Auswahl erst nach dem Loslassen sichtbar – als fertiges Bild." }
+    ]
+  },
+  {
     "version": "1.18",
     "date": "2026-12",
     "summary": "Bildschirmfoto: Das Fadenkreuz ist zurück. Bildbearbeitung: Stärke und Deckkraft wählst du wieder für alle Werkzeuge auf einmal – mit eigenem Knopf neben der Farbe.",

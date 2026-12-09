@@ -213,7 +213,7 @@ struct EditToolbar: View {
         }
         let name = model.sources.first { $0.id == sel.lane }?.name ?? "Ton"
         return model.selectionIsMuted ? "\(name) \(from) – \(to) ist still · Rechtsklick holt ihn zurück"
-                                      : "\(name) \(from) – \(to) · ⌫ macht nur diese Stelle still"
+                                      : "\(name) \(from) – \(to) · Linie ziehen: leiser/lauter, Punkte: ein-/ausblenden · ⌫ macht still"
     }
 }
 

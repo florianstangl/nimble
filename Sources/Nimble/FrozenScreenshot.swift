@@ -173,11 +173,17 @@ final class FrozenSelection {
         completion(result)
     }
 
-    private func redraw() { windows.forEach { $0.contentView?.needsDisplay = true } }
+    /// Die Auswahl-Ebene neu zeichnen – nicht `contentView`: Das ist die Bild-Ebene, und bei Ebenen zeichnet
+    /// `needsDisplay` nur die eigene Ebene neu, nie die der Unteransicht (Rahmen und Schleier blieben sonst stehen)
+    private func redraw() { windows.forEach { ($0 as? FrozenWindow)?.overlay.needsDisplay = true } }
 }
 
 final class FrozenWindow: NSPanel {
+    /// Zeichnet Schleier, Rahmen und Hinweise über dem Standbild
+    let overlay: FrozenSelectionView
+
     init(screen: FrozenScreen, selection: FrozenSelection) {
+        overlay = FrozenSelectionView(screen: screen, selection: selection)
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         becomesKeyOnlyIfNeeded = false
         hidesOnDeactivate = false
@@ -194,7 +200,6 @@ final class FrozenWindow: NSPanel {
         still.wantsLayer = true
         still.layer?.contents = screen.image
         still.layer?.contentsGravity = .resize
-        let overlay = FrozenSelectionView(screen: screen, selection: selection)
         overlay.autoresizingMask = [.width, .height]
         still.addSubview(overlay)
         contentView = still

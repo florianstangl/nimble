@@ -7,15 +7,83 @@ import Foundation
 /// - `cuts`: Schnitte je Spur (Bild = `EditState.video`, Tonquellen ab 0). Sie teilen eine Spur in Teile.
 /// - `muted`: Stellen, an denen eine Tonspur still ist – das Bild läuft dort weiter.
 /// - `frozen`: Stellen, an denen das Bild stehen bleibt (erstes Bild der Stelle) – der Ton läuft weiter.
+/// - `levels`: Lautstärke und Ein-/Ausblenden je Teil einer Tonspur (zusätzlich zur Lautstärke der ganzen Quelle).
 struct EditState: Equatable, Sendable {
     static let video = -1
     var removed: [ClosedRange<Double>] = []
     var cuts: [Int: [Double]] = [:]
     var muted: [Int: [ClosedRange<Double>]] = [:]
     var frozen: [ClosedRange<Double>] = []
+    var levels: [Int: [AudioLevel]] = [:]
 
     /// Ändert sich das Ergebnis? (Schnitte allein ändern nichts.)
-    var changesResult: Bool { !removed.isEmpty || !frozen.isEmpty || muted.values.contains { !$0.isEmpty } }
+    var changesResult: Bool {
+        !removed.isEmpty || !frozen.isEmpty || muted.values.contains { !$0.isEmpty }
+            || levels.values.contains { $0.contains { !$0.isNeutral } }
+    }
+
+    /// Lautstärke des Teils `seg` einer Tonspur (gilt die Einstellung, in der die Mitte des Teils liegt)
+    func level(lane: Int, segment seg: ClosedRange<Double>) -> AudioLevel {
+        let mid = (seg.lowerBound + seg.upperBound) / 2
+        return levels[lane]?.first { $0.range.contains(mid) } ?? AudioLevel(range: seg)
+    }
+
+    /// Lautstärke für genau den Teil `seg` setzen; andere Einstellungen werden dort abgeschnitten
+    mutating func setLevel(_ level: AudioLevel, lane: Int) {
+        var list: [AudioLevel] = []
+        for old in levels[lane] ?? [] {
+            for part in EditMath.subtract(old.range, minus: [level.range]) {
+                var piece = old
+                if part.lowerBound > old.range.lowerBound + EditMath.epsilon { piece.fadeIn = 0 }
+                if part.upperBound < old.range.upperBound - EditMath.epsilon { piece.fadeOut = 0 }
+                piece.range = part
+                if !piece.isNeutral { list.append(piece) }
+            }
+        }
+        if !level.isNeutral { list.append(level) }
+        levels[lane] = list.isEmpty ? nil : list.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// Schnitt bei `s`: eine Einstellung dort in zwei teilen – das Einblenden bleibt vorn, das Ausblenden hinten
+    mutating func splitLevels(lane: Int, at s: Double) {
+        guard var list = levels[lane], let i = list.firstIndex(where: {
+            s > $0.range.lowerBound + EditMath.epsilon && s < $0.range.upperBound - EditMath.epsilon
+        }) else { return }
+        let old = list[i]
+        var left = old, right = old
+        left.range = old.range.lowerBound...s
+        left.fadeOut = 0
+        right.range = s...old.range.upperBound
+        right.fadeIn = 0
+        list.replaceSubrange(i...i, with: [left, right].filter { !$0.isNeutral })
+        levels[lane] = list.isEmpty ? nil : list
+    }
+}
+
+/// Lautstärke eines Ton-Teils: Faktor (1 = unverändert, bis `AudioGain.maximum`) und weiches Ein-/Ausblenden (Sekunden)
+struct AudioLevel: Equatable, Sendable {
+    var range: ClosedRange<Double>
+    var gain: Float = 1
+    var fadeIn: Double = 0
+    var fadeOut: Double = 0
+
+    var isNeutral: Bool { abs(gain - 1) < 0.001 && fadeIn <= 0.001 && fadeOut <= 0.001 }
+
+    /// Ein- und Ausblenden passen zusammen in die Länge `length` (falls nötig anteilig gekürzt)
+    func fades(length: Double) -> (fadeIn: Double, fadeOut: Double) {
+        let total = fadeIn + fadeOut
+        guard total > length, total > 0 else { return (fadeIn, fadeOut) }
+        return (fadeIn * length / total, fadeOut * length / total)
+    }
+
+    /// Faktor an Stelle `t` (Sekunden ab Anfang des Teils), Teil `length` lang
+    func factor(at t: Double, length: Double) -> Float {
+        let (fi, fo) = fades(length: length)
+        var f = gain
+        if fi > 0.001, t < fi { f *= Float(max(0, t / fi)) }
+        if fo > 0.001, t > length - fo { f *= Float(max(0, (length - t) / fo)) }
+        return f
+    }
 }
 
 enum EditMath {
@@ -133,6 +201,16 @@ struct EditTimeline: Sendable {
         var out: [Double] = []
         for t in all.sorted() where out.last.map({ t - $0 > EditMath.epsilon }) ?? true { out.append(t) }
         return out
+    }
+
+    /// Lautstärke einer Tonspur im Ergebnis: je Teil Anfang/Ende (Ergebniszeit) und Einstellung
+    func levelSpans(lane: Int) -> [AudioGain.Span] {
+        segments(lane: lane).map { seg in
+            let l = state.level(lane: lane, segment: seg)
+            let a = output(seg.lowerBound), b = output(seg.upperBound)
+            let (fi, fo) = l.fades(length: b - a)
+            return AudioGain.Span(start: a, end: b, gain: l.gain, fadeIn: fi, fadeOut: fo)
+        }
     }
 
     /// Wo eine Tonspur im Ergebnis klingt: Originalstück und Ergebniszeit, an der es beginnt
