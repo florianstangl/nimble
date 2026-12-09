@@ -12,6 +12,7 @@ struct VideoEditorView: View {
             VStack(spacing: 0) {
                 PlayerView(player: model.player)
                     .background(Color.black)
+                    .overlay(TapLayer(model: model))
                     .frame(minHeight: 220)
                 TransportBar(model: model)
                     .padding(.horizontal, 16)
@@ -325,6 +326,26 @@ struct ExportSidebar: View {
                 }
             }
 
+            if model.options.format.isVideo {
+                section("Fingertipps") {
+                    HStack {
+                        Text(model.state.taps.isEmpty ? "Keine gesetzt" : model.state.taps.count == 1 ? "1 Tipp" : "\(model.state.taps.count) Tipps")
+                            .foregroundStyle(model.state.taps.isEmpty ? .secondary : .primary)
+                        Spacer()
+                        if !model.state.taps.isEmpty {
+                            Button("Alle entfernen") { model.removeAllTaps() }
+                                .controlSize(.small)
+                        }
+                    }
+                    ColorPicker("Farbe", selection: Binding(
+                        get: { Color(nsColor: NSColor(hex: model.pointerHex) ?? .systemYellow) },
+                        set: { model.pointerHex = NSColor($0).hexString }
+                    ), supportsOpacity: false)
+                    Hint("Klick ins Bild setzt an der Abspielposition einen Tipp – z. B. wo du auf dem iPhone getippt hast.",
+                         more: "Der Tipp erscheint im Video als Fingerkuppe mit einem Ring, der sich ausbreitet (0,7 s). Ein sichtbarer Tipp lässt sich verschieben (ziehen) oder per Klick entfernen; ⌘Z nimmt jeden Schritt zurück. In der Bildspur zeigt ein Punkt, wo Tipps liegen.")
+                }
+            }
+
             section("Format") {
                 Picker("", selection: options.format) {
                     ForEach(ExportOptions.Format.available) { Text($0.label).tag($0) }
@@ -423,6 +444,123 @@ struct ExportSidebar: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
             content()
+        }
+    }
+}
+
+/// Fläche über der Vorschau: Klick setzt einen Fingertipp, Klick auf einen sichtbaren entfernt ihn, Ziehen verschiebt ihn
+struct TapLayer: NSViewRepresentable {
+    @ObservedObject var model: VideoEditModel
+    func makeNSView(context: Context) -> TapLayerView { TapLayerView(model: model) }
+    func updateNSView(_ nsView: TapLayerView, context: Context) { nsView.refreshCursor() }
+}
+
+final class TapLayerView: NSView {
+    private let model: VideoEditModel
+    /// Gezogener Tipp: Index, Startpunkt, aktueller Ort
+    private var drag: (index: Int, start: NSPoint, now: NSPoint)?
+
+    init(model: VideoEditModel) {
+        self.model = model
+        super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Wo das Bild in der Vorschau liegt (eingepasst, wie `AVPlayerView` mit `.resizeAspect`)
+    @MainActor var videoRect: NSRect {
+        let size = model.naturalSize
+        guard size.width > 0, size.height > 0, bounds.width > 0, bounds.height > 0 else { return .zero }
+        let k = min(bounds.width / size.width, bounds.height / size.height)
+        let w = size.width * k, h = size.height * k
+        return NSRect(x: bounds.midX - w / 2, y: bounds.midY - h / 2, width: w, height: h)
+    }
+
+    /// Ort im Bild 0…1, oben links
+    @MainActor private func normalized(_ p: NSPoint) -> (x: Double, y: Double) {
+        let r = videoRect
+        return (Double((p.x - r.minX) / r.width), Double((r.maxY - p.y) / r.height))
+    }
+
+    @MainActor private func point(of tap: EditState.Tap) -> NSPoint {
+        let r = videoRect
+        return NSPoint(x: r.minX + CGFloat(tap.x) * r.width, y: r.maxY - CGFloat(tap.y) * r.height)
+    }
+
+    @MainActor private func hit(_ p: NSPoint) -> Int? {
+        let radius = max(10, model.tapRadiusFraction * videoRect.width * 1.3)
+        return model.visibleTaps
+            .map { ($0.index, hypot(point(of: $0.tap).x - p.x, point(of: $0.tap).y - p.y)) }
+            .filter { $0.1 <= radius }
+            .min { $0.1 < $1.1 }?.0
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        MainActor.assumeIsolated {
+            let p = convert(event.locationInWindow, from: nil)
+            guard videoRect.contains(p) else { return }
+            if let i = hit(p) {
+                drag = (i, p, p)
+            } else {
+                let n = normalized(p)
+                model.addTap(x: n.x, y: n.y)
+            }
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard drag != nil else { return }
+        drag?.now = convert(event.locationInWindow, from: nil)
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        MainActor.assumeIsolated {
+            guard let d = drag else { return }
+            drag = nil
+            needsDisplay = true
+            if hypot(d.now.x - d.start.x, d.now.y - d.start.y) < 3 {
+                model.removeTap(d.index)
+            } else {
+                let r = videoRect
+                let p = NSPoint(x: min(max(d.now.x, r.minX), r.maxX), y: min(max(d.now.y, r.minY), r.maxY))
+                let n = normalized(p)
+                model.moveTap(d.index, x: n.x, y: n.y)
+            }
+        }
+    }
+
+    /// Beim Ziehen: Umriss an der neuen Stelle (das Bild zeichnet ihn erst nach dem Loslassen neu)
+    override func draw(_ dirtyRect: NSRect) {
+        MainActor.assumeIsolated {
+            guard let d = drag, hypot(d.now.x - d.start.x, d.now.y - d.start.y) >= 3 else { return }
+            let r = model.tapRadiusFraction * videoRect.width
+            let circle = NSBezierPath(ovalIn: NSRect(x: d.now.x - r, y: d.now.y - r, width: r * 2, height: r * 2))
+            (NSColor(cgColor: model.pointerColor) ?? .systemYellow).withAlphaComponent(0.45).setFill()
+            circle.fill()
+            NSColor.white.setStroke()
+            circle.lineWidth = 2
+            circle.stroke()
+        }
+    }
+
+    override func resetCursorRects() {
+        MainActor.assumeIsolated { addCursorRect(videoRect, cursor: .crosshair) }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        refreshCursor()
+    }
+
+    private var cursorRect = NSRect.zero
+
+    /// Fadenkreuz über dem Bild – neu, sobald sich die Lage des Bilds ändert (Video geladen, Fenstergröße)
+    func refreshCursor() {
+        MainActor.assumeIsolated {
+            let r = videoRect
+            guard r != cursorRect else { return }
+            cursorRect = r
+            window?.invalidateCursorRects(for: self)
         }
     }
 }

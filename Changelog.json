@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.21",
+    "date": "2026-12",
+    "summary": "Video-Editor: Fingertipps sichtbar machen – ein Klick ins Bild setzt einen deutlichen Tipp-Kreis, ideal für iPhone-Anleitungen.",
+    "items": [
+      { "type": "neu", "text": "Video-Editor: Klick ins Bild setzt an der Abspielposition einen Fingertipp. Im Video erscheint dort eine Fingerkuppe mit einem Ring, der sich ausbreitet – so sieht man in iPhone-Aufnahmen, wo getippt wurde. Das iPhone selbst meldet Berührungen nicht an den Mac, deshalb setzt du sie kurz von Hand." },
+      { "type": "neu", "text": "Einen sichtbaren Tipp ziehst du an eine andere Stelle oder entfernst ihn per Klick; ⌘Z nimmt jeden Schritt zurück. Punkte in der Bildspur zeigen, wo Tipps liegen, die Farbe wählst du rechts unter „Fingertipps“." }
+    ]
+  },
+  {
     "version": "1.20",
     "date": "2026-12",
     "summary": "Bildschirmaufnahme: iPhone oder iPad per Kabel aufnehmen – wie in QuickTime, mit Live-Bild auf dem Mac, Ton des iPhones und deinem Mikrofon.",

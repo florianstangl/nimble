@@ -143,7 +143,9 @@ final class TimelineView: NSView {
 
             // Bildspur
             let videoLane = laneRect(0)
-            for seg in tl.segments(lane: EditState.video) { drawVideo(seg, in: videoLane) }
+            let videoSegments = tl.segments(lane: EditState.video)
+            for seg in videoSegments { drawVideo(seg, in: videoLane) }
+            drawTaps(in: videoLane, segments: videoSegments)
             // Tonspuren
             for (i, s) in model.sources.enumerated() {
                 let r = laneRect(i + 1)
@@ -345,6 +347,21 @@ final class TimelineView: NSView {
         NSColor.white.withAlphaComponent(0.22).setStroke()
         shape.lineWidth = 1
         shape.stroke()
+    }
+
+    /// Gesetzte Fingertipps als kleine Punkte unten in der Bildspur
+    @MainActor private func drawTaps(in lane: NSRect, segments: [ClosedRange<Double>]) {
+        let color = NSColor(cgColor: model.pointerColor) ?? .systemYellow
+        for tap in model.state.taps where segments.contains(where: { $0.contains(tap.t) }) {
+            let px = x(model.timeline.output(tap.t))
+            guard px >= -6, px <= bounds.width + 6 else { continue }
+            let dot = NSBezierPath(ovalIn: NSRect(x: px - 4, y: lane.maxY - 12, width: 8, height: 8))
+            color.setFill()
+            dot.fill()
+            NSColor.black.withAlphaComponent(0.7).setStroke()
+            dot.lineWidth = 1.5
+            dot.stroke()
+        }
     }
 
     @MainActor private func drawAudio(_ seg: ClosedRange<Double>, source s: VideoEditModel.Source, in lane: NSRect) {

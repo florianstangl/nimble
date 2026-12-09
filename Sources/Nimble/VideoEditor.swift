@@ -234,10 +234,12 @@ final class VideoEditModel: ObservableObject {
 
     /// Zeichner für Vorschau und Export – nil, wenn nichts einzuzeichnen ist
     private func videoComposition(for comp: AVComposition) -> AVVideoComposition? {
-        guard let pointer, pointerStyle != .none, naturalSize.width > 0,
+        let drawsPointer = pointer != nil && pointerStyle != .none
+        guard drawsPointer || !state.taps.isEmpty, naturalSize.width > 0,
               let track = comp.tracks(withMediaType: .video).first else { return nil }
-        let script = PointerScript(style: pointerStyle, color: pointerColor, timeline: timeline, frozen: state.frozen,
-                                   track: pointer, cursorImages: cursorImages, size: naturalSize)
+        let script = PointerScript(style: drawsPointer ? pointerStyle : .none, color: pointerColor, timeline: timeline,
+                                   frozen: state.frozen, track: pointer, cursorImages: cursorImages, taps: state.taps,
+                                   size: naturalSize)
         let vc = AVMutableVideoComposition()
         vc.customVideoCompositorClass = PointerCompositor.self
         vc.frameDuration = CMTime(value: 1, timescale: 30)
@@ -245,6 +247,51 @@ final class VideoEditModel: ObservableObject {
         vc.instructions = [PointerInstruction(timeRange: CMTimeRange(start: .zero, duration: comp.duration),
                                               trackID: track.trackID, script: script)]
         return vc
+    }
+
+    // MARK: Fingertipps
+
+    /// Tipps, die an der Abspielposition zu sehen sind (Index in `state.taps`)
+    var visibleTaps: [(index: Int, tap: EditState.Tap)] {
+        let s = timeline.source(current)
+        return state.taps.enumerated().filter { $0.element.visible(at: s) }.map { ($0.offset, $0.element) }
+    }
+
+    /// Halbmesser eines Tipps als Anteil der Bildbreite (zum Treffen in der Vorschau)
+    var tapRadiusFraction: CGFloat {
+        guard naturalSize.width > 0 else { return 0.04 }
+        return PointerScript.tapRadius(for: naturalSize) / naturalSize.width
+    }
+
+    /// Tipp an der Abspielposition setzen (Ort 0…1, oben links)
+    func addTap(x: Double, y: Double) {
+        guard loaded, naturalSize.width > 0 else { return }
+        if playing { togglePlay() }
+        var next = state
+        next.addTap(.init(t: timeline.source(current), x: Float(min(max(x, 0), 1)), y: Float(min(max(y, 0), 1))))
+        commit(next)
+    }
+
+    func removeTap(_ index: Int) {
+        guard state.taps.indices.contains(index) else { return }
+        var next = state
+        next.taps.remove(at: index)
+        commit(next)
+    }
+
+    func moveTap(_ index: Int, x: Double, y: Double) {
+        guard state.taps.indices.contains(index) else { return }
+        var next = state
+        next.taps[index].x = Float(min(max(x, 0), 1))
+        next.taps[index].y = Float(min(max(y, 0), 1))
+        commit(next)
+    }
+
+    func removeAllTaps() {
+        guard !state.taps.isEmpty else { return }
+        var next = state
+        next.taps = []
+        commit(next)
     }
 
     /// Zeigerart oder Farbe geändert: nur den Zeichner der Vorschau tauschen

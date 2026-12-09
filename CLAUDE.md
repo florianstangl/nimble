@@ -179,6 +179,11 @@ nicht wieder in Nimble einbauen.
   Bildspur erst mit dem ersten Bild (`framesFromFirst`, gerade Größe), gedrehte Bilder per CoreImage eingepasst (`fitted`).
   Die Auswahl öffnet die Quelle und reicht sie per `RecordChoice.phone` an `ScreenRecorder` weiter (kein Neustart des Geräts).
   Prüfprogramme öffnen nie ein echtes iPhone (nur `Phones.devices` zählen); Kern mit `Options.sizeFromFirstFrame` testen.
+  Fingertipps (Editor): `EditState.taps` (Originalzeit, Ort 0…1 oben links, sichtbar `Tap.duration` = 0,7 s), gesetzt
+  über `TapLayerView` (NSView über der Vorschau, Bildlage wie `.resizeAspect`): Klick = Tipp an der Abspielposition,
+  Klick auf sichtbaren = entfernen, Ziehen = verschieben, alles über `commit` (⌘Z). Gezeichnet in `PointerScript.drawTaps`
+  (gleicher Zeichner für Vorschau und Export; `videoComposition` auch ohne Mausweg, sobald Tipps da sind), Größe
+  `PointerScript.tapRadius(for:)`, Farbe = `pointerHex`. Punkte unten in der Bildspur (`VideoTimeline.drawTaps`).
   `Transcript.swift` (Transkript, ab macOS 26: `SpeechTranscriber`/`SpeechAnalyzer`, je Tonquelle der Zusammenstellung
   einzeln abgeschrieben – Mikrofon = „Ich“, Systemton = „Andere“; `ReaderInputs` liest erst auf Anfrage, Stücke mit
   `bufferStartTime`; fehlendes Sprachmodell lädt macOS nur nach Rückfrage). `ExportOptions.Format.txt` = Transkript.

@@ -15,10 +15,28 @@ struct EditState: Equatable, Sendable {
     var muted: [Int: [ClosedRange<Double>]] = [:]
     var frozen: [ClosedRange<Double>] = []
     var levels: [Int: [AudioLevel]] = [:]
+    /// Fingertipps, von Hand gesetzt (iPhone-Aufnahmen kennen keine Berührungen) – Originalzeit, sortiert
+    var taps: [Tap] = []
+
+    /// Ein Tipp: Zeit in der Aufnahme, Ort 0…1 im Bild (oben links)
+    struct Tap: Equatable, Sendable {
+        var t: Double
+        var x: Float
+        var y: Float
+        /// So lange ist ein Tipp zu sehen (Sekunden)
+        static let duration = 0.7
+        /// Ist der Tipp zur Originalzeit `s` zu sehen?
+        func visible(at s: Double) -> Bool { s >= t - 0.001 && s < t + Self.duration }
+    }
+
+    mutating func addTap(_ tap: Tap) {
+        taps.append(tap)
+        taps.sort { $0.t < $1.t }
+    }
 
     /// Ändert sich das Ergebnis? (Schnitte allein ändern nichts.)
     var changesResult: Bool {
-        !removed.isEmpty || !frozen.isEmpty || muted.values.contains { !$0.isEmpty }
+        !removed.isEmpty || !frozen.isEmpty || !taps.isEmpty || muted.values.contains { !$0.isEmpty }
             || levels.values.contains { $0.contains { !$0.isNeutral } }
     }
 

@@ -214,13 +214,19 @@ struct PointerScript: @unchecked Sendable {
     let color: CGColor
     let timeline: EditTimeline
     let frozen: [ClosedRange<Double>]
-    let track: PointerTrack
+    /// Mausweg – nil bei Aufnahmen mit Zeiger im Bild oder vom iPhone (dann nur Tipps)
+    let track: PointerTrack?
     let cursorImages: [CIImage?]
+    /// Von Hand gesetzte Fingertipps (Originalzeit)
+    var taps: [EditState.Tap] = []
     /// Größe des Videos in Pixeln
     let size: CGSize
 
     /// Pixel je Punkt
-    var scale: CGFloat { size.width / CGFloat(max(track.captureWidth, 1)) }
+    var scale: CGFloat { size.width / CGFloat(max(track?.captureWidth ?? 1, 1)) }
+    /// Größe eines Fingertipps: etwa eine Fingerkuppe auf dem iPhone, mit dem Bild wachsend
+    var tapRadius: CGFloat { Self.tapRadius(for: size) }
+    static func tapRadius(for size: CGSize) -> CGFloat { max(16, min(size.width, size.height) * 0.055) }
     static let dotRadius: CGFloat = 11
     static let clickDuration = 0.5
 
@@ -230,11 +236,37 @@ struct PointerScript: @unchecked Sendable {
     }
 
     func render(over base: CIImage, at outputTime: Double) -> CIImage {
-        guard style != .none else { return base }
         var s = timeline.source(outputTime)
         // Standbild: auch der Zeiger bleibt stehen
         if let f = frozen.first(where: { s >= $0.lowerBound && s < $0.upperBound }) { s = f.lowerBound }
-        guard let i = track.index(at: s) else { return base }
+        return drawTaps(over: drawPointer(over: base, at: s), at: s).cropped(to: base.extent)
+    }
+
+    /// Fingertipp: gefüllter Kreis, der kurz stehen bleibt und verblasst, dazu ein Ring, der sich ausbreitet
+    private func drawTaps(over base: CIImage, at s: Double) -> CIImage {
+        var result = base
+        let r = tapRadius
+        for tap in taps where tap.visible(at: s) {
+            let age = max(0, s - tap.t)
+            let q = CGFloat(age / EditState.Tap.duration)
+            let c = pixel(tap.x, tap.y)
+            let ring = PointerDrawing.ring(radius: r * (1 + 1.3 * q), width: max(2, r * 0.13 * (1 - q) + 2),
+                                           color: color, alpha: 1 - q)
+            result = ring.transformed(by: .init(translationX: c.x - ring.extent.width / 2, y: c.y - ring.extent.height / 2))
+                .composited(over: result)
+            let fill = age < 0.2 ? 0.6 : max(0, 0.6 * (1 - (age - 0.2) / 0.25))
+            if fill > 0.01 {
+                let disc = PointerDrawing.tap(radius: r * (age < 0.08 ? 0.85 + 0.15 * CGFloat(age / 0.08) : 1),
+                                              border: max(3, r * 0.1), color: color, alpha: CGFloat(fill))
+                result = disc.transformed(by: .init(translationX: c.x - disc.extent.width / 2, y: c.y - disc.extent.height / 2))
+                    .composited(over: result)
+            }
+        }
+        return result
+    }
+
+    private func drawPointer(over base: CIImage, at s: Double) -> CIImage {
+        guard style != .none, let track, let i = track.index(at: s) else { return base }
         let p = pixel(track.x[i], track.y[i])
         var result = base
         switch style {
@@ -265,7 +297,7 @@ struct PointerScript: @unchecked Sendable {
         case .none:
             break
         }
-        return result.cropped(to: base.extent)
+        return result
     }
 
     /// Ort 0…1 (oben links) → Pixel im Bild (unten links)
@@ -282,6 +314,21 @@ enum PointerDrawing {
             ctx.setFillColor(color.copy(alpha: 1) ?? color)
             ctx.fillEllipse(in: rect)
             ctx.setStrokeColor(CGColor(gray: 0, alpha: 1))
+            ctx.setLineWidth(border)
+            ctx.strokeEllipse(in: rect)
+        }
+    }
+
+    /// Fingerkuppe: Farbe durchscheinend, weißer Rand mit dunklem Saum (auf hellem und dunklem Grund sichtbar)
+    static func tap(radius: CGFloat, border: CGFloat, color: CGColor, alpha: CGFloat) -> CIImage {
+        drawn(size: (radius + border) * 2 + 6) { ctx, c in
+            let rect = CGRect(x: c - radius, y: c - radius, width: radius * 2, height: radius * 2)
+            ctx.setFillColor(color.copy(alpha: alpha) ?? color)
+            ctx.fillEllipse(in: rect)
+            ctx.setStrokeColor(CGColor(gray: 0, alpha: 0.35 * alpha / 0.6))
+            ctx.setLineWidth(border + 2)
+            ctx.strokeEllipse(in: rect)
+            ctx.setStrokeColor(CGColor(gray: 1, alpha: min(1, alpha / 0.6)))
             ctx.setLineWidth(border)
             ctx.strokeEllipse(in: rect)
         }
