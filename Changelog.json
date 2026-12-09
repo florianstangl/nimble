@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.20",
+    "date": "2026-12",
+    "summary": "Bildschirmaufnahme: iPhone oder iPad per Kabel aufnehmen – wie in QuickTime, mit Live-Bild auf dem Mac, Ton des iPhones und deinem Mikrofon.",
+    "items": [
+      { "type": "neu", "text": "Bildschirmaufnahme: Neuer Modus „iPhone“. iPhone oder iPad per Kabel anstecken und entsperren – Nimble zeigt sein Bild live in einem Fenster auf dem Mac, ↩ nimmt auf. Mit dabei: der Ton des iPhones und auf Wunsch dein Mikrofon, getrennt gespeichert wie bei jeder Aufnahme. Danach wie gewohnt Schneiden, Export und Transkript." },
+      { "type": "neu", "text": "Das Vorschau-Fenster lässt sich frei verschieben und dreht sich mit dem iPhone mit. Der Lautsprecher-Knopf darin spielt den Ton des iPhones am Mac ab; aufgenommen wird er so oder so. Beim ersten Mal fragt macOS nach dem Kamera-Zugriff – darüber gibt es den iPhone-Bildschirm frei." }
+    ]
+  },
+  {
     "version": "1.19",
     "date": "2026-12",
     "summary": "Bildschirmaufnahme „Nur Ton“: Calls klein aufnehmen und per Klick transkribieren. Ablage: Transkript für jede Ton- und Videodatei. Video-Editor: Lautstärke je geschnittenem Teil mit Ein- und Ausblenden. Bildschirmfoto: Rahmen beim Aufziehen ist zurück.",

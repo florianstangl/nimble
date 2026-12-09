@@ -34,6 +34,8 @@ final class ScreenRecorder {
     private var pointer: PointerRecorder?
     private var awake: IOPMAssertionID = 0
     private var choice: RecordChoice?
+    /// iPhone-Vorschau während der Aufnahme (aus der Auswahl übernommen)
+    private var phone: PhonePreview?
     private var startedAt = Date()
     private var pausedTotal: TimeInterval = 0
     private var pausedSince: Date?
@@ -90,7 +92,8 @@ final class ScreenRecorder {
             alert("Bildschirmaufnahme braucht macOS 15 oder neuer.", info: "Auf diesem Mac lässt sich nur ein Bildschirmfoto aufnehmen.")
             return
         }
-        guard CGPreflightScreenCaptureAccess() else {
+        // Das iPhone braucht keine Bildschirm-Freigabe – nur die Kamera (fragt die Auswahl)
+        guard cfg.mode == .iphone || CGPreflightScreenCaptureAccess() else {
             _ = CGRequestScreenCaptureAccess()
             alert("Nimble braucht die Freigabe „Bildschirm- & Systemaudioaufnahme“.",
                   info: "Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme → Nimble einschalten. Danach Nimble neu starten.",
@@ -114,6 +117,7 @@ final class ScreenRecorder {
 
     private func prepare(_ choice: RecordChoice) {
         self.choice = choice
+        phone = choice.phone
         let pill = RecordingPill()
         pill.model.onPause = { [weak self] in self?.togglePause() }
         pill.model.onStop = { [weak self] in self?.stop() }
@@ -127,8 +131,8 @@ final class ScreenRecorder {
         pill.model.onClose = { [weak self] in self?.pill?.close() }
         pill.model.onTranscript = { [weak self] url, language in self?.transcribe(url, language: language) }
         self.pill = pill
-        // Nur Ton: kein Rahmen – es gibt keinen Bereich
-        if choice.mode != .audio {
+        // Nur Ton / iPhone: kein Rahmen – es gibt keinen Bereich auf dem Mac
+        if choice.mode.picksOnScreen {
             frame = RecordingFrame(rect: choice.rect, color: RecorderColors.frame(cfg.frameColor), inside: choice.mode == .screen)
         }
         // Steuerleiste und rotes Symbol schon jetzt zeigen: Sie müssen beim Start sichtbar sein,
@@ -167,9 +171,15 @@ final class ScreenRecorder {
         }
     }
 
+    private func closePhone() {
+        phone?.close()
+        phone = nil
+    }
+
     private func cancelCountdown() {
         countdownTask?.cancel()
         countdownTask = nil
+        closePhone()
         frame?.close()
         frame = nil
         pill?.close()
@@ -184,6 +194,10 @@ final class ScreenRecorder {
     @available(macOS 15.0, *)
     private func start(_ choice: RecordChoice, microphone: Bool) async {
         do {
+            if choice.mode == .iphone {
+                try await startPhone(choice, microphone: microphone)
+                return
+            }
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             // Nur Rahmen, Steuerleiste und rotes Symbol auslassen – Docks und andere Nimble-Fenster bleiben im Video
             // `windowNumber` ist Int; ungültige Werte überspringen (−1, beim Menüleisten-Symbol 2^32) –
@@ -203,6 +217,8 @@ final class ScreenRecorder {
                 throw RecorderError.message("Für eine Tonaufnahme Mikrofon oder Systemton einschalten (Mikrofon freigegeben?).")
             }
             switch choice.mode {
+            case .iphone:
+                throw RecorderError.message("Kein iPhone gewählt.")
             case .audio:
                 filter = SCContentFilter(display: display, excludingWindows: hidden)
             case .window:
@@ -244,6 +260,7 @@ final class ScreenRecorder {
             recordingStarted(choice, systemAudio: options.systemAudio, microphone: microphone)
         } catch {
             engineBox = nil
+            closePhone()
             frame?.close()
             frame = nil
             if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
@@ -252,6 +269,26 @@ final class ScreenRecorder {
             pill?.set(.failed("Aufnahme ließ sich nicht starten: \((error as? RecorderError)?.text ?? error.localizedDescription)"))
             if let choice = self.choice { pill?.place(near: choice.rect) }
         }
+    }
+
+    /// iPhone: dieselbe Sitzung wie die Vorschau liefert Bild, Ton des iPhones und Mikrofon
+    @available(macOS 15.0, *)
+    private func startPhone(_ choice: RecordChoice, microphone: Bool) async throws {
+        guard let source = phone?.source else { throw RecorderError.message("Das iPhone ist nicht mehr verbunden.") }
+        let options = RecordingEngine.Options(width: 0, height: 0, systemAudio: cfg.systemAudio && source.hasAudio,
+                                              microphone: microphone, microphoneID: cfg.microphoneID, phone: source)
+        let engine = RecordingEngine(filter: nil, options: options, captureRect: choice.rect, raw: RecordingFiles.newRawURL())
+        engine.onStop = { [weak self] error in
+            guard let self, self.state == .recording else { return }
+            self.stop(reason: "Die Aufnahme wurde beendet – das iPhone ist nicht mehr verbunden. Bis dahin ist alles gesichert."
+                      + (error.flatMap { $0 is RecorderError ? nil : "\n\($0.localizedDescription)" } ?? ""))
+        }
+        engineBox = engine
+        try await engine.start()
+        guard state == .countdown else { _ = await engine.stop(); return }
+        micName = microphone ? Microphones.name(for: cfg.microphoneID) : ""
+        phone?.lower()
+        recordingStarted(choice, systemAudio: options.systemAudio, microphone: microphone)
     }
 
     /// Größe des Videos: Pixel des Bereichs, höchstens 3840 × 2304 (H.264), gerade Zahlen
@@ -486,6 +523,7 @@ final class ScreenRecorder {
         }
         frame?.close()
         frame = nil
+        closePhone()
         if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
         statusItem = nil
         pill?.model.note = reason

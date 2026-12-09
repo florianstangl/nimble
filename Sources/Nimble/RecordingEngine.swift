@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import AppKit
 import ScreenCaptureKit
 
@@ -6,7 +7,8 @@ import ScreenCaptureKit
 /// getrennte Spuren. Alle 2 s ein Zwischenstand – bricht etwas ab, bleibt die Datei bis dahin lesbar.
 /// Pausen werden aus der Zeitachse herausgerechnet. Alles läuft auf einer eigenen Warteschlange.
 @available(macOS 15.0, *)
-final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureVideoDataOutputSampleBufferDelegate,
+                             AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     struct Options {
         var width: Int
         var height: Int
@@ -17,6 +19,12 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         var hidesCursor = false
         /// Nur Ton: keine Bildspur, die Datei beginnt mit dem ersten Ton-Stück
         var audioOnly = false
+        /// iPhone per Kabel statt ScreenCaptureKit: Bild + Ton des iPhones, Mikrofon über dieselbe Sitzung.
+        /// Die Bildgröße steht erst mit dem ersten Bild fest (`width`/`height` werden dann nicht gebraucht).
+        var phone: PhoneSource? = nil
+        /// Bildspur in der Größe des ersten Bilds, spätere Bilder anderer Größe eingepasst (iPhone; Prüfprogramme)
+        var sizeFromFirstFrame = false
+        var framesFromFirst: Bool { sizeFromFirstFrame || phone != nil }
     }
 
     let raw: URL
@@ -48,6 +56,15 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     private var micFormat: AVAudioFormat?
     private var micConverter: AVAudioConverter?
     private var streamConfig: SCStreamConfiguration?
+    // iPhone-Quelle
+    private var phoneVideo: AVCaptureVideoDataOutput?
+    private var phoneAudio: AVCaptureAudioDataOutput?
+    private var micOutput: AVCaptureAudioDataOutput?
+    private var micInput: AVCaptureDeviceInput?
+    private var phoneObservers: [NSObjectProtocol] = []
+    /// Größe der Bildspur; Bilder in anderer Größe (iPhone gedreht) werden eingepasst
+    private var canvas = (width: 0, height: 0)
+    private lazy var imageContext = CIContext(options: [.cacheIntermediates: false])
 
     // über `lock` von außen erreichbar
     private let lock = NSLock()
@@ -89,6 +106,21 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 
     /// Anderes Mikrofon während der Aufnahme (nil = Standard von macOS)
     func switchMicrophone(to id: String?) async throws {
+        if let phone = options.phone {
+            guard options.microphone else { throw RecorderError.message("Die Aufnahme läuft ohne Mikrofon.") }
+            let s = phone.session
+            s.beginConfiguration()
+            defer { s.commitConfiguration() }
+            let old = micInput
+            if let old { s.removeInput(old) }
+            do {
+                try addMicrophone(id: id, to: s)
+            } catch {
+                if let old, s.canAddInput(old) { try? reconnect(old, in: s) }
+                throw error
+            }
+            return
+        }
         guard let stream, let streamConfig, options.microphone else { throw RecorderError.message("Die Aufnahme läuft ohne Mikrofon.") }
         streamConfig.microphoneCaptureDeviceID = id ?? AVCaptureDevice.default(for: .audio)?.uniqueID
         try await stream.updateConfiguration(streamConfig)
@@ -101,7 +133,11 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
 
     func start() async throws {
         try prepareWriter()
-        try await startCapture()
+        if let phone = options.phone {
+            try startPhoneCapture(phone)
+        } else {
+            try await startCapture()
+        }
     }
 
     /// Roh-Datei mit Bild- und Tonspuren anlegen (noch ohne Aufnahme)
@@ -119,18 +155,27 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
             writer.add(input)
             return input
         }
-        if options.audioOnly {
+        if options.audioOnly || options.framesFromFirst {
+            // iPhone: Bildspur erst mit dem ersten Bild (`addVideoInput`) – vorher ist die Größe unbekannt
             if options.systemAudio { systemIn = audioInput(channels: 2, bitrate: 160_000) }
             if options.microphone { micIn = audioInput(channels: 1, bitrate: 96_000) }
             return
         }
-        let pixels = Double(options.width * options.height)
+        addVideoInput(width: options.width, height: options.height, to: writer)
+        if options.systemAudio { systemIn = audioInput(channels: 2, bitrate: 160_000) }
+        if options.microphone { micIn = audioInput(channels: 1, bitrate: 96_000) }
+    }
+
+    /// Bildspur anlegen (nur vor `startWriting`)
+    private func addVideoInput(width: Int, height: Int, to writer: AVAssetWriter) {
+        canvas = (width, height)
+        let pixels = Double(width * height)
         // Hohe Qualität als Vorlage – Größe und Format entscheidet erst der Export
         let bitrate = min(max(pixels * 30 * 0.06, 4_000_000), 16_000_000)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: options.width,
-            AVVideoHeightKey: options.height,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: Int(bitrate),
                 AVVideoExpectedSourceFrameRateKey: 30,
@@ -143,13 +188,136 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         writer.add(video)
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: options.width,
-            kCVPixelBufferHeightKey as String: options.height,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
             kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any]
         ])
-        if options.systemAudio { systemIn = audioInput(channels: 2, bitrate: 160_000) }
-        if options.microphone { micIn = audioInput(channels: 1, bitrate: 96_000) }
         self.videoIn = video
+    }
+
+    // MARK: iPhone
+
+    /// Bild, Ton des iPhones und Mikrofon an die schon laufende Vorschau-Sitzung hängen
+    private func startPhoneCapture(_ phone: PhoneSource) throws {
+        let s = phone.session
+        s.beginConfiguration()
+        do {
+            let video = AVCaptureVideoDataOutput()
+            video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            video.alwaysDiscardsLateVideoFrames = true
+            phoneVideo = video
+            video.setSampleBufferDelegate(self, queue: queue)
+            try connect(video, port: phone.port(.video), in: s, missing: "Das iPhone liefert kein Bild.")
+            if options.systemAudio, let port = phone.port(.audio) {
+                let audio = AVCaptureAudioDataOutput()
+                audio.audioSettings = Self.pcmSettings(channels: 2)
+                phoneAudio = audio
+                audio.setSampleBufferDelegate(self, queue: queue)
+                try connect(audio, port: port, in: s, missing: "Der Ton des iPhones lässt sich nicht aufnehmen.")
+            }
+            if options.microphone { try addMicrophone(id: options.microphoneID, to: s) }
+        } catch {
+            s.commitConfiguration()
+            detachPhone()
+            throw error
+        }
+        s.commitConfiguration()
+        phone.start()
+        // iPhone abgezogen oder Sitzung gestört → wie bei ScreenCaptureKit melden
+        let stopped: @Sendable (Notification) -> Void = { [weak self] note in
+            let error = note.userInfo?[AVCaptureSessionErrorKey] as? Error
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.onStop?(error ?? RecorderError.message("Das iPhone wurde getrennt.")) }
+            }
+        }
+        phoneObservers = [
+            NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: phone.device,
+                                                   queue: nil, using: stopped),
+            NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: s,
+                                                   queue: nil, using: stopped)
+        ]
+    }
+
+    private static func pcmSettings(channels: Int) -> [String: Any] {
+        [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: channels,
+         AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
+         AVLinearPCMIsNonInterleaved: false]
+    }
+
+    private func connect(_ output: AVCaptureOutput, port: AVCaptureInput.Port?, in s: AVCaptureSession, missing: String) throws {
+        guard let port, s.canAddOutput(output) else { throw RecorderError.message(missing) }
+        s.addOutputWithNoConnections(output)
+        let c = AVCaptureConnection(inputPorts: [port], output: output)
+        guard s.canAddConnection(c) else { throw RecorderError.message(missing) }
+        s.addConnection(c)
+    }
+
+    /// Mikrofon in die iPhone-Sitzung (innerhalb von begin/commitConfiguration aufrufen)
+    private func addMicrophone(id: String?, to s: AVCaptureSession) throws {
+        guard let device = id.flatMap(AVCaptureDevice.init(uniqueID:)) ?? AVCaptureDevice.default(for: .audio) else {
+            throw RecorderError.message("Kein Mikrofon gefunden.")
+        }
+        let input = try AVCaptureDeviceInput(device: device)
+        guard s.canAddInput(input) else { throw RecorderError.message("Das Mikrofon ist belegt.") }
+        s.addInputWithNoConnections(input)
+        do {
+            try reconnect(input, in: s)
+        } catch {
+            s.removeInput(input)
+            throw error
+        }
+        micInput = input
+    }
+
+    private func reconnect(_ input: AVCaptureDeviceInput, in s: AVCaptureSession) throws {
+        if !s.inputs.contains(input) { s.addInputWithNoConnections(input) }
+        let output: AVCaptureAudioDataOutput
+        if let micOutput {
+            output = micOutput
+        } else {
+            output = AVCaptureAudioDataOutput()
+            output.audioSettings = Self.pcmSettings(channels: 1)
+            micOutput = output
+            output.setSampleBufferDelegate(self, queue: queue)
+            guard s.canAddOutput(output) else { throw RecorderError.message("Das Mikrofon lässt sich nicht aufnehmen.") }
+            s.addOutputWithNoConnections(output)
+        }
+        let port = input.ports.first { $0.mediaType == .audio }
+        guard let port else { throw RecorderError.message("Das Mikrofon liefert keinen Ton.") }
+        let c = AVCaptureConnection(inputPorts: [port], output: output)
+        guard s.canAddConnection(c) else { throw RecorderError.message("Das Mikrofon lässt sich nicht aufnehmen.") }
+        s.addConnection(c)
+        micInput = input
+    }
+
+    /// Eigene Ausgänge wieder aus der Sitzung nehmen – Vorschau und Ton am Mac laufen weiter
+    private func detachPhone() {
+        phoneObservers.forEach(NotificationCenter.default.removeObserver)
+        phoneObservers = []
+        guard let s = options.phone?.session else { return }
+        s.beginConfiguration()
+        for output in [phoneVideo, phoneAudio, micOutput] as [AVCaptureOutput?] {
+            if let output, s.outputs.contains(output) { s.removeOutput(output) }
+        }
+        if let micInput, s.inputs.contains(micInput) { s.removeInput(micInput) }
+        s.commitConfiguration()
+    }
+
+    // MARK: AVCaptureVideoDataOutputSampleBufferDelegate / AVCaptureAudioDataOutputSampleBufferDelegate
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard sample.isValid, let phone = options.phone else { return }
+        let pts = sample.presentationTimeStamp
+        let time = phone.hostTime(pts)
+        if output === phoneVideo {
+            guard let buffer = sample.imageBuffer else { return }
+            ingest(video: buffer, at: time)
+            return
+        }
+        let mic = output === micOutput
+        guard mic || output === phoneAudio else { return }
+        guard let piece = time == pts ? sample : Self.shift(sample, by: pts - time) else { return }
+        ingest(audio: piece, mic: mic)
     }
 
     private func startCapture() async throws {
@@ -211,6 +379,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     func stop() async -> Bool {
         if let stream { try? await stream.stopCapture() }
         stream = nil
+        if options.phone != nil { detachPhone() }
         return await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             queue.async { [self] in
                 guard started, let writer, writer.status == .writing else {
@@ -260,8 +429,38 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     // MARK: Schreiben (nur auf `queue`)
 
     func ingest(video buffer: CVPixelBuffer, at time: CMTime) {
-        if !started { begin(at: time) }
-        append(frame: buffer, at: time)
+        if !started {
+            if videoIn == nil, options.framesFromFirst, let writer {
+                let size = Self.phoneCanvas(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+                addVideoInput(width: size.width, height: size.height, to: writer)
+            }
+            begin(at: time)
+        }
+        guard let frame = options.framesFromFirst ? fitted(buffer) : buffer else { return }
+        append(frame: frame, at: time)
+    }
+
+    /// Bildspur für das iPhone: Größe des ersten Bilds, gerade Zahlen, längste Seite höchstens 4096
+    static func phoneCanvas(width: Int, height: Int) -> (width: Int, height: Int) {
+        let shrink = min(1, 4096 / Double(max(width, height, 1)))
+        return (max(2, Int(Double(width) * shrink) / 2 * 2), max(2, Int(Double(height) * shrink) / 2 * 2))
+    }
+
+    /// Bild in die Größe der Bildspur einpassen (gedrehtes iPhone: mit schwarzen Rändern, nie verzerrt)
+    private func fitted(_ buffer: CVPixelBuffer) -> CVPixelBuffer? {
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
+        guard w != canvas.width || h != canvas.height else { return buffer }
+        guard let pool = adaptor?.pixelBufferPool else { return nil }
+        var out: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out) == kCVReturnSuccess, let out else { return nil }
+        let target = CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height)
+        let scale = min(target.width / CGFloat(w), target.height / CGFloat(h))
+        let dx = (target.width - CGFloat(w) * scale) / 2, dy = (target.height - CGFloat(h) * scale) / 2
+        let image = CIImage(cvPixelBuffer: buffer)
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale).concatenating(CGAffineTransform(translationX: dx, y: dy)))
+            .composited(over: CIImage(color: .black).cropped(to: target))
+        imageContext.render(image, to: out, bounds: target, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        return out
     }
 
     func ingest(audio sample: CMSampleBuffer, mic: Bool) {

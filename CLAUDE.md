@@ -170,6 +170,15 @@ nicht wieder in Nimble einbauen.
   `RecordingFiles.finish` → `.m4a` („Tonaufnahme …“, gemischt + getrennte Spuren ausgeschaltet), kein Editor (braucht Bild).
   Fertig-Leiste: „Transkript“ (+ ▾ Sprache) → `ScreenRecorder.transcribe`. Wiederherstellen erkennt Ton-Rohdateien an
   fehlender Bildspur (`RecordingFiles.hasVideo`).
+  iPhone (`RecorderConfig.Mode.iphone`, `PhoneCapture.swift`): wie QuickTime – `Phones.enable()` setzt
+  `kCMIOHardwarePropertyAllowScreenCaptureDevices`, danach meldet macOS angesteckte, entsperrte Geräte als `AVCaptureDevice`
+  (`.external`, Bild+Ton `.muxed`, `modelID` „iOS Device“). Braucht Kamera-Freigabe (`NSCameraUsageDescription`), keine
+  Bildschirm-Freigabe. `PhoneSource` = eine `AVCaptureSession` für Vorschau (`PhonePreview`, verschiebbar, dreht mit),
+  Ton am Mac (`AVCaptureAudioPreviewOutput`) und Aufnahme: `RecordingEngine` hängt mit `Options.phone` eigene Ausgänge an
+  dieselbe Sitzung (alle Verbindungen ausdrücklich, Mikrofon als zweiter Eingang), Zeiten per `hostTime` in Rechnerzeit.
+  Bildspur erst mit dem ersten Bild (`framesFromFirst`, gerade Größe), gedrehte Bilder per CoreImage eingepasst (`fitted`).
+  Die Auswahl öffnet die Quelle und reicht sie per `RecordChoice.phone` an `ScreenRecorder` weiter (kein Neustart des Geräts).
+  Prüfprogramme öffnen nie ein echtes iPhone (nur `Phones.devices` zählen); Kern mit `Options.sizeFromFirstFrame` testen.
   `Transcript.swift` (Transkript, ab macOS 26: `SpeechTranscriber`/`SpeechAnalyzer`, je Tonquelle der Zusammenstellung
   einzeln abgeschrieben – Mikrofon = „Ich“, Systemton = „Andere“; `ReaderInputs` liest erst auf Anfrage, Stücke mit
   `bufferStartTime`; fehlendes Sprachmodell lädt macOS nur nach Rückfrage). `ExportOptions.Format.txt` = Transkript.

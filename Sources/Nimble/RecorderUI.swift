@@ -39,6 +39,8 @@ struct RecordChoice {
     var rect: CGRect
     var windowID: CGWindowID?
     var displayID: CGDirectDisplayID
+    /// iPhone: geöffnete Quelle mit Vorschau – geht mit der Wahl an die Aufnahme über
+    var phone: PhonePreview? = nil
 }
 
 @MainActor
@@ -53,6 +55,10 @@ final class SelectionModel: ObservableObject {
     let devices = Microphones.all
     /// Mithören vor der Aufnahme: zeigt, ob das gewählte Mikrofon Ton liefert
     let preview = AudioLevels()
+    /// Angeschlossene iPhones/iPads und das gewählte
+    @Published var phones: [Phones.Device] = []
+    @Published var phoneID: String?
+    @Published var phoneProblem: String?
 
     init(cfg: RecorderConfig) {
         mode = cfg.mode
@@ -83,13 +89,19 @@ final class SelectionModel: ObservableObject {
         case .screen: return hasChoice ? "↩ aufnehmen" : "Bildschirm anklicken"
         case .audio: return canRecordAudio ? "Nur Ton, ohne Bild – klein und sofort fertig · ↩ aufnehmen"
                                            : "Für eine Tonaufnahme Mikrofon oder Systemton einschalten"
+        case .iphone:
+            if let phoneProblem { return phoneProblem }
+            if phones.isEmpty { return "iPhone per Kabel anschließen und entsperren – beim ersten Mal „Vertrauen“ tippen" }
+            return hasChoice ? "Bildschirm von „\(phoneName)“ · ↩ aufnehmen" : "„\(phoneName)“ wird geöffnet …"
         }
     }
+
+    var phoneName: String { phones.first { $0.id == phoneID }?.name ?? "iPhone" }
 
     /// Nur Ton: mindestens eine Tonquelle muss an sein
     var canRecordAudio: Bool { microphone || systemAudio }
 
-    var canRecord: Bool { hasChoice && (mode != .audio || canRecordAudio) }
+    var canRecord: Bool { hasChoice && (mode != .audio || canRecordAudio) && (mode != .iphone || phoneProblem == nil) }
 }
 
 /// Abgedunkelte Bildschirme mit Leiste oben: Art wählen, Ton an/aus, Bereich markieren, ↩ startet, esc bricht ab
@@ -106,6 +118,9 @@ final class RecordSelection {
     private var toolbarMoved: NSObjectProtocol?
     private let monitor = MicMonitor()
     private var monitorTimer: Timer?
+    /// iPhone-Vorschau, solange „iPhone“ gewählt ist
+    private var phone: PhonePreview?
+    private var phoneObservers: [NSObjectProtocol] = []
 
     private(set) var choice: RecordChoice? {
         didSet { model.hasChoice = choice != nil; moveToolbarOutOfChoice(); redraw() }
@@ -152,6 +167,10 @@ final class RecordSelection {
     }
 
     private func restoreLastArea() {
+        if model.mode == .iphone {
+            openPhone()
+            return
+        }
         if model.mode == .audio {
             // Nur Ton: nichts zu wählen – die Leiste erscheint oben auf dem Bildschirm unter der Maus
             let screen = NSScreen.underMouse ?? NSScreen.screens[0]
@@ -173,6 +192,7 @@ final class RecordSelection {
         let view = SelectionToolbar(model: model,
                                     onMode: { [weak self] in self?.modeChanged() },
                                     onAudio: { [weak self] in self?.audioChanged() },
+                                    onPhone: { [weak self] in self?.phoneChanged() },
                                     onRecord: { [weak self] in self?.confirm() },
                                     onCancel: { [weak self] in self?.cancel() })
         let host = NSHostingView(rootView: view)
@@ -223,6 +243,7 @@ final class RecordSelection {
 
     private func modeChanged() {
         store.config.recorder.mode = model.mode
+        if model.mode != .iphone { closePhone() }
         choice = nil
         dragRect = nil
         restoreLastArea()
@@ -280,6 +301,79 @@ final class RecordSelection {
         moveToolbarOutOfChoice()
     }
 
+    // MARK: iPhone
+
+    /// iPhone suchen, Kamera-Freigabe klären, Vorschau öffnen. Taucht ein iPhone erst später auf
+    /// (anstecken, entsperren), geht es von selbst weiter.
+    private func openPhone() {
+        Phones.enable()
+        if phoneObservers.isEmpty {
+            phoneObservers = [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.phonesChanged() }
+                }
+            }
+        }
+        model.phones = Phones.all
+        if !model.phones.contains(where: { $0.id == model.phoneID }) { model.phoneID = model.phones.first?.id }
+        guard !finished, model.mode == .iphone, let id = model.phoneID,
+              let device = Phones.devices.first(where: { $0.uniqueID == id }) else {
+            model.phoneProblem = nil
+            fitToolbar()
+            return
+        }
+        if let phone, phone.source.device.uniqueID == id { return }
+        closePhone()
+        switch CameraAccess.check({ [weak self] _ in self?.openPhone() }) {
+        case .asking:
+            model.phoneProblem = "Bitte den Kamera-Zugriff erlauben – darüber gibt macOS den iPhone-Bildschirm frei"
+            fitToolbar()
+            return
+        case .denied:
+            model.phoneProblem = "Kamera-Zugriff fehlt: Systemeinstellungen → Datenschutz & Sicherheit → Kamera → Nimble"
+            fitToolbar()
+            return
+        case .granted:
+            break
+        }
+        do {
+            let source = try PhoneSource(device: device)
+            let screen = NSScreen.underMouse ?? NSScreen.screens[0]
+            // Ton des iPhones am Mac hören – nicht bei laufendem Mikrofon (das nähme ihn sonst ein zweites Mal auf)
+            let preview = PhonePreview(source: source, screen: screen, playSound: !model.microphone)
+            source.start()
+            phone = preview
+            model.phoneProblem = nil
+            choice = RecordChoice(mode: .iphone, rect: preview.panel.frame, windowID: nil,
+                                  displayID: screen.displayID ?? CGMainDisplayID(), phone: preview)
+        } catch {
+            model.phoneProblem = "„\(device.localizedName)“ lässt sich nicht öffnen: \((error as? RecorderError)?.text ?? error.localizedDescription)"
+        }
+        fitToolbar()
+    }
+
+    private func phonesChanged() {
+        guard !finished, model.mode == .iphone else { return }
+        if let phone, !Phones.devices.contains(where: { $0.uniqueID == phone.source.device.uniqueID }) {
+            closePhone()
+            choice = nil
+        }
+        openPhone()
+    }
+
+    /// Anderes iPhone gewählt
+    private func phoneChanged() {
+        if let phone, phone.source.device.uniqueID == model.phoneID { return }
+        closePhone()
+        choice = nil
+        openPhone()
+    }
+
+    private func closePhone() {
+        phone?.close()
+        phone = nil
+    }
+
     // MARK: Maus
 
     func updateHover(at p: CGPoint) {
@@ -287,13 +381,13 @@ final class RecordSelection {
         case .area: hover = nil
         case .window: hover = candidates.first { $0.rect.contains(p) }?.rect
         case .screen: hover = NSScreen.screens.first { $0.frame.contains(p) }?.frame
-        case .audio: hover = nil
+        case .audio, .iphone: hover = nil
         }
     }
 
     func click(at p: CGPoint) {
         switch model.mode {
-        case .area, .audio:
+        case .area, .audio, .iphone:
             break
         case .window:
             guard let c = candidates.first(where: { $0.rect.contains(p) }) else { return }
@@ -317,8 +411,10 @@ final class RecordSelection {
     // MARK: Ende
 
     func confirm() {
-        guard let choice, !finished, model.canRecord else { return }
+        guard var choice, !finished, model.canRecord else { return }
         if choice.mode == .area { store.config.recorder.lastArea = choice.rect }
+        if let phone { choice.rect = phone.panel.frame }   // Vorschau kann verschoben worden sein
+        phone = nil      // die Vorschau gehört jetzt der Aufnahme
         saveAudio()
         close()
         onDone(choice)
@@ -342,6 +438,9 @@ final class RecordSelection {
 
     private func close() {
         finished = true
+        closePhone()
+        phoneObservers.forEach(NotificationCenter.default.removeObserver)
+        phoneObservers = []
         monitorTimer?.invalidate()
         monitorTimer = nil
         monitor.stop()
@@ -470,7 +569,7 @@ final class SelectionView: NSView {
         MainActor.assumeIsolated {
             guard let selection, let window else { return }
             guard selection.mode == .area, let r = selection.choice?.rect else {
-                addCursorRect(bounds, cursor: selection.mode == .area ? .crosshair : selection.mode == .audio ? .arrow : .pointingHand)
+                addCursorRect(bounds, cursor: selection.mode == .area ? .crosshair : !selection.mode.picksOnScreen ? .arrow : .pointingHand)
                 return
             }
             let local = r.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
@@ -511,7 +610,7 @@ final class SelectionView: NSView {
         guard let selection else { return }
         guard selection.mode == .area else {
             overArea = false
-            (selection.mode == .audio ? NSCursor.arrow : NSCursor.pointingHand).set()
+            (!selection.mode.picksOnScreen ? NSCursor.arrow : NSCursor.pointingHand).set()
             return
         }
         if let r = selection.choice?.rect {
@@ -550,7 +649,7 @@ final class SelectionView: NSView {
                 }
             }
             dragStart = p
-        } else if selection.mode != .audio {
+        } else if selection.mode.picksOnScreen {
             selection.click(at: p)
             if event.clickCount == 2 { selection.confirm() }
         }
@@ -590,8 +689,8 @@ final class SelectionView: NSView {
         guard let selection, let window else { return }
         let origin = window.frame.origin
         func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -origin.x, dy: -origin.y) }
-        // Nur Ton: kein Bereich – leicht abgedunkelt, damit die Leiste auffällt
-        if selection.mode == .audio {
+        // Nur Ton / iPhone: kein Bereich – leicht abgedunkelt, damit Leiste und Vorschau auffallen
+        if !selection.mode.picksOnScreen {
             NSColor.black.withAlphaComponent(0.25).setFill()
             bounds.fill()
             return
@@ -688,6 +787,7 @@ struct SelectionToolbar: View {
     @ObservedObject var model: SelectionModel
     let onMode: () -> Void
     let onAudio: () -> Void
+    var onPhone: () -> Void = {}
     let onRecord: () -> Void
     let onCancel: () -> Void
 
@@ -698,12 +798,23 @@ struct SelectionToolbar: View {
                     Label("Bereich", systemImage: "rectangle.dashed").tag(RecorderConfig.Mode.area)
                     Label("Fenster", systemImage: "macwindow").tag(RecorderConfig.Mode.window)
                     Label("Bildschirm", systemImage: "display").tag(RecorderConfig.Mode.screen)
+                    Label("iPhone", systemImage: "iphone").tag(RecorderConfig.Mode.iphone)
                     Label("Nur Ton", systemImage: "waveform").tag(RecorderConfig.Mode.audio)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
                 .onChange(of: model.mode) { _, _ in onMode() }
+
+                if model.mode == .iphone && model.phones.count > 1 {
+                    Picker("", selection: Binding(get: { model.phoneID ?? "" }, set: { model.phoneID = $0 })) {
+                        ForEach(model.phones) { Text($0.name).tag($0.id) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Welches Gerät aufgenommen wird")
+                    .onChange(of: model.phoneID) { _, _ in onPhone() }
+                }
 
                 Divider().frame(height: 20)
 
@@ -737,7 +848,8 @@ struct SelectionToolbar: View {
                     Image(systemName: model.systemAudio ? "speaker.wave.2.fill" : "speaker.slash")
                 }
                 .toggleStyle(.button)
-                .help(model.systemAudio ? "Systemton wird aufgenommen (z. B. andere im Meeting)" : "Systemton aus")
+                .help(model.mode == .iphone ? (model.systemAudio ? "Ton des iPhones wird aufgenommen" : "Ton des iPhones aus")
+                      : model.systemAudio ? "Systemton wird aufgenommen (z. B. andere im Meeting)" : "Systemton aus")
                 .onChange(of: model.systemAudio) { _, _ in onAudio() }
 
                 Divider().frame(height: 20)

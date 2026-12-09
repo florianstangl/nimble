@@ -487,7 +487,11 @@ struct ModulesConfig: Codable, Equatable {
 struct RecorderConfig: Codable, Equatable {
     enum FrameColor: String, Codable, CaseIterable { case neon, gold }
     /// `audio` = nur Ton (Mikrofon und Systemton, ohne Bild) → `.m4a`
-    enum Mode: String, Codable, CaseIterable { case area, window, screen, audio }
+    enum Mode: String, Codable, CaseIterable {
+        case area, window, screen, audio, iphone
+        /// Wird auf dem Mac etwas markiert? (Nicht bei „Nur Ton“ und „iPhone“)
+        var picksOnScreen: Bool { self == .area || self == .window || self == .screen }
+    }
 
     var hotKey: HotKeyCombo? = HotKeyCombo(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey, keyLabel: "R")
     var microphone = true
