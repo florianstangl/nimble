@@ -1150,6 +1150,12 @@ final class HotKeyRecorderModel: ObservableObject {
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .otherMouseDown) { event in
             MainActor.assumeIsolated { take(event) }
         }
+        // Touchpad-Geste (allein oder mit ⌃ ⌥ ⇧ ⌘)
+        TrackpadGestures.shared.startRecording { [weak self] gesture, mods in
+            guard let self, self.recording else { return }
+            capture(HotKeyCombo(gesture: gesture, modifiers: mods))
+            self.stop()
+        }
     }
 
     func stop() {
@@ -1157,6 +1163,7 @@ final class HotKeyRecorderModel: ObservableObject {
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         monitor = nil
         mouseMonitor = nil
+        TrackpadGestures.shared.stopRecording()
         recording = false
         controller?.pauseHotKeys(false)
     }
@@ -1174,6 +1181,12 @@ struct HotKeyRecorder: View {
                 Text("Kürzel mit Maustaste brauchen die Freigabe „Bedienungshilfen“.")
                     .font(.caption).foregroundStyle(.orange)
                     .multilineTextAlignment(.trailing)
+            } else if !model.recording, let warning = combo?.gestureWarning {
+                Text(warning)
+                    .font(.caption).foregroundStyle(.orange)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 300, alignment: .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if !model.recording, let warning = combo?.bareMouseWarning {
                 Text(warning)
                     .font(.caption).foregroundStyle(.secondary)
@@ -1193,7 +1206,7 @@ struct HotKeyRecorder: View {
                     model.start(controller: controller) { newCombo in combo = newCombo }
                 }
             } label: {
-                Text(model.recording ? "Kombination drücken …" : (combo?.display ?? "Kein Kürzel"))
+                Text(model.recording ? "Tasten oder Geste …" : (combo?.display ?? "Kein Kürzel"))
                     .frame(minWidth: 120)
             }
             if combo != nil && !model.recording {

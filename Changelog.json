@@ -2,11 +2,12 @@
   {
     "version": "1.22",
     "date": "2026-12",
-    "summary": "Absturz beim Beenden einer iPhone-Aufnahme behoben. Neu: Absturzbericht nach einem Absturz und Docks per Mausrad-Klick aufrufen.",
+    "summary": "Absturz beim Beenden einer iPhone-Aufnahme behoben. Neu: Absturzbericht nach einem Absturz, Docks per Mausrad-Klick oder Touchpad-Geste aufrufen.",
     "items": [
       { "type": "behoben", "text": "Bildschirmaufnahme: Beim Beenden einer iPhone-Aufnahme konnte Nimble abstürzen. Die Aufnahme ließ sich danach zwar wiederherstellen, der Absturz passiert jetzt aber nicht mehr." },
       { "type": "neu", "text": "Absturzbericht: Ist Nimble abgestürzt, zeigt es beim nächsten Start den Bericht von macOS in Kurzform – nur technische Angaben, keine Dateien, Namen oder Inhalte. „Auf GitHub melden“ öffnet ein vorausgefülltes Issue im Browser, „Kopieren“ legt den Text z. B. für das Kontaktformular bereit. Gesendet wird nichts von selbst." },
       { "type": "neu", "text": "Einen Bericht kannst du auch später noch melden: Anleitung → ganz unten „Absturz melden …“." },
+      { "type": "neu", "text": "Kürzel per Touchpad-Geste: Mit drei Fingern nach oben, unten, links oder rechts wischen oder mit drei oder vier Fingern tippen – z. B. holt „3 Finger ↑“ ein Dock hervor und der 4-Finger-Tipp die Zwischenablage. Geht in jedem Kürzel-Feld, allein oder mit ⌃, ⌥, ⇧ oder ⌘. Nutzt macOS dieselbe Geste schon selbst, warnt das Feld." },
       { "type": "neu", "text": "Kürzel: Eine Maustaste geht jetzt auch allein – z. B. holt ein Klick aufs Mausrad ein Dock hervor, ein zweiter blendet es wieder aus. Mit ⌥ dazu bleibt der Mausrad-Klick in anderen Apps frei (z. B. Links in neuen Tabs öffnen)." }
     ]
   },

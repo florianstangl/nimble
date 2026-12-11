@@ -73,9 +73,26 @@ struct HotKeyCombo: Codable, Equatable {
     var keyLabel: String
     /// Statt einer Taste eine Maustaste (2 = Mausrad, 3 = Zurück, 4 = Vor, …), nil = Tastatur
     var mouseButton: Int? = nil
+    /// Statt einer Taste eine Touchpad-Geste (`TrackpadGesture.rawValue`), nil = keine
+    var gesture: String? = nil
 
     /// Für Vergleiche und „hat sich etwas geändert?“
-    var signature: String { "\(keyCode)-\(modifiers)-\(mouseButton ?? -1)" }
+    var signature: String { "\(keyCode)-\(modifiers)-\(mouseButton ?? -1)-\(gesture ?? "")" }
+
+    /// Kürzel aus einer Touchpad-Geste, allein oder mit ⌃ ⌥ ⇧ ⌘
+    init(gesture: TrackpadGesture, modifiers: Int) {
+        self.init(keyCode: -1, modifiers: modifiers, keyLabel: gesture.label, gesture: gesture.rawValue)
+    }
+
+    init(keyCode: Int, modifiers: Int, keyLabel: String, mouseButton: Int? = nil, gesture: String? = nil) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.keyLabel = keyLabel
+        self.mouseButton = mouseButton
+        self.gesture = gesture
+    }
+
+    var trackpadGesture: TrackpadGesture? { gesture.flatMap(TrackpadGesture.init(rawValue:)) }
 
     func sameKeys(as other: HotKeyCombo?) -> Bool { other?.signature == signature }
 
@@ -94,7 +111,7 @@ struct HotKeyCombo: Codable, Equatable {
         if modifiers & optionKey != 0 { s += "⌥" }
         if modifiers & shiftKey != 0 { s += "⇧" }
         if modifiers & cmdKey != 0 { s += "⌘" }
-        return s + (mouseButton != nil && !s.isEmpty ? " " : "") + keyLabel
+        return s + ((mouseButton != nil || gesture != nil) && !s.isEmpty ? " " : "") + keyLabel
     }
 
     /// Maustaste ohne ⌃ ⌥ ⇧ ⌘ – Nimble fängt sie dann in jeder App ab
@@ -108,6 +125,12 @@ struct HotKeyCombo: Codable, Equatable {
         case 3, 4: return "Die Taste gehört dann Nimble – Browser blättern damit nicht mehr zurück/vor. Mit ⌥ dazu bleibt sie frei."
         default: return nil
         }
+    }
+
+    /// Hinweis, wenn macOS dieselbe Geste gerade selbst nutzt (dann passiert beides)
+    var gestureWarning: String? {
+        guard let use = trackpadGesture?.systemUse else { return nil }
+        return "macOS nutzt diese Geste gerade für „\(use)“ – dann passiert beides. Abschalten unter Systemeinstellungen → Trackpad (Ziehen mit drei Fingern: Bedienungshilfen → Zeigersteuerung)."
     }
 
     static let digitKeyCodes: [Int] = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,

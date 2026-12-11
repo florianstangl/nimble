@@ -436,7 +436,7 @@ final class ClipPanelModel: ObservableObject {
 
     func startRecording(_ id: UUID) {
         recordingJumpID = id
-        jumpMessage = "Kombination drücken: ⌃, ⌥ oder ⌘ plus eine Taste – oder eine Maustaste – esc bricht ab"
+        jumpMessage = "Kombination drücken: ⌃, ⌥ oder ⌘ plus eine Taste – oder eine Maustaste oder Touchpad-Geste – esc bricht ab"
         HotKeyManager.shared.suspended = true      // sonst fängt ein vorhandenes Kürzel die Taste ab
     }
 

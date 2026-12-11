@@ -11,18 +11,25 @@ final class HotKeyManager {
         let keyCode: Int
         let modifiers: Int
         var mouseButton: Int? = nil
+        var gesture: TrackpadGesture? = nil
         let handler: @MainActor () -> Void
 
-        init(keyCode: Int, modifiers: Int, mouseButton: Int? = nil, handler: @escaping @MainActor () -> Void) {
+        init(keyCode: Int, modifiers: Int, mouseButton: Int? = nil, gesture: TrackpadGesture? = nil,
+             handler: @escaping @MainActor () -> Void) {
             self.keyCode = keyCode
             self.modifiers = modifiers
             self.mouseButton = mouseButton
+            self.gesture = gesture
             self.handler = handler
         }
 
         init(combo: HotKeyCombo, handler: @escaping @MainActor () -> Void) {
-            self.init(keyCode: combo.keyCode, modifiers: combo.modifiers, mouseButton: combo.mouseButton, handler: handler)
+            self.init(keyCode: combo.keyCode, modifiers: combo.modifiers, mouseButton: combo.mouseButton,
+                      gesture: combo.trackpadGesture, handler: handler)
         }
+
+        /// Kürzel mit unbekannter Geste (aus einer neueren Version) – zählt nicht
+        var isUsable: Bool { gesture != nil || keyCode >= 0 || mouseButton != nil }
     }
 
     /// Gewünschte Kürzel je Modul (z. B. "docks", "clipboard")
@@ -52,12 +59,13 @@ final class HotKeyManager {
         for ref in refs { UnregisterEventHotKey(ref) }
         refs.removeAll()
         handlers.removeAll()
-        let all = desired.values.flatMap { $0 }
-        // Kombinationen mit Maustaste kennt Carbon nicht – die fängt MouseHotKeys ab
+        let all = desired.values.flatMap { $0 }.filter(\.isUsable)
+        // Kombinationen mit Maustaste kennt Carbon nicht – die fängt MouseHotKeys ab, Gesten TrackpadGestures
         MouseHotKeys.shared.update(suspended ? [] : all.filter { $0.mouseButton != nil })
+        TrackpadGestures.shared.update(suspended ? [] : all.filter { $0.gesture != nil })
         guard !suspended else { return }
         installHandlerIfNeeded()
-        for binding in all where binding.mouseButton == nil {
+        for binding in all where binding.mouseButton == nil && binding.gesture == nil {
             let id = nextID
             nextID += 1
             var ref: EventHotKeyRef?

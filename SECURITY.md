@@ -31,6 +31,11 @@ Programmstellen, ohne Pfade, Namen oder Inhalte. Gesendet wird nichts von selbst
 Browser mit einem vorausgefüllten Issue, das du selbst abschickst oder verwirfst
 ([`CrashReport.swift`](Sources/Nimble/CrashReport.swift)).
 
+Touchpad-Gesten: Nutzt ein Kürzel eine Geste, liest Nimble die Fingerlagen auf dem Trackpad über Apples interne
+Bibliothek `MultitouchSupport` mit (dieselbe, die z. B. BetterTouchTool nutzt). Jedes Bild geht nur durch die
+Gesten-Erkennung und wird sofort verworfen; nichts wird gespeichert oder gesendet, Eingaben werden nicht verändert.
+Ohne Gesten-Kürzel bleibt das Mitlesen aus ([`Trackpad.swift`](Sources/Nimble/Trackpad.swift)).
+
 Die Update-Suche lässt sich abschalten: Einstellungen → Allgemein → Updates. Im Quelltext steht sie in
 [`UpdateCheck.swift`](Sources/Nimble/UpdateCheck.swift). Andere Netzzugriffe gibt es nicht. Prüfen kannst du das
 mit einer Suche nach `URLSession` im Ordner `Sources`.

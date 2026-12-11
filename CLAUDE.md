@@ -98,6 +98,11 @@ nicht wieder in Nimble einbauen.
   Kürzel mit Maustaste (`HotKeyCombo.mouseButton`) fängt `MouseHotKeys.swift` per Event-Tap ab, Carbon nur Tasten.
   Maustasten (ab Nr. 2) gehen auch ohne ⌃⌥⇧⌘ (`isBareMouseButton`, Hinweis `bareMouseWarning` am `HotKeyRecorder`);
   die Umschalttasten müssen genau passen, also bleibt ⌘ + Mausrad-Klick frei. Tasten ohne Umschalttaste bleiben verboten (außer F-Tasten).
+  Touchpad-Gesten als Kürzel (`HotKeyCombo.gesture` = `TrackpadGesture.rawValue`, `Trackpad.swift`): nur 3 Finger ↑↓←→,
+  3- und 4-Finger-Tipp – Gesten, die macOS fest belegt, nie anbieten (MultitouchSupport liest nur mit, kann nichts
+  verschlucken). `TrackpadListener` lädt die private Bibliothek per `dlopen`, läuft nur bei Gesten-Kürzeln oder Aufnahme,
+  Neustart nach dem Ruhezustand. Erkennung rein rechnerisch in `TrackpadGestureRecognizer` (ohne Gerät prüfbar).
+  Belegt macOS dieselbe Geste (`TrackpadSystemSettings`, nur lesen), warnt `gestureWarning` am `HotKeyRecorder`.
   Nimble hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern (auch im Suchfeld) reicht `ClipboardController.handleKey`
   selbst weiter (`performEdit`: Responder-Kette ab `panel.firstResponder`). Im Suchfeld gehören ⌘⇧←/→ dem Feld,
   ⌘←/→ nur bei leerem Feld der Seitenwechsel. ⌘⌫ löscht nie ohne Rückfrage: mit Suchtext Text im Feld, bei leerer

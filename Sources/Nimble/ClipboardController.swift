@@ -469,11 +469,16 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         return image
     }
 
-    /// Während ein App-Kürzel aufgenommen wird, zählt auch eine Maustaste (allein oder mit ⌃/⌥/⌘)
+    /// Während ein App-Kürzel aufgenommen wird, zählt auch eine Maustaste oder Touchpad-Geste (allein oder mit ⌃/⌥/⌘)
     private func listenForMouseButtons(_ on: Bool) {
         recordMouseMonitors.forEach(NSEvent.removeMonitor)
         recordMouseMonitors.removeAll()
-        guard on else { return }
+        guard on else { TrackpadGestures.shared.stopRecording(); return }
+        // Touchpad-Geste zählt ebenfalls (allein oder mit ⌃ ⌥ ⇧ ⌘)
+        TrackpadGestures.shared.startRecording { [weak self] gesture, mods in
+            guard let self, self.model.recordingJumpID != nil else { return }
+            self.model.record(HotKeyCombo(gesture: gesture, modifiers: mods))
+        }
         let take: @MainActor (NSEvent) -> Void = { [weak self] event in
             guard let self, self.model.recordingJumpID != nil else { return }
             if let combo = HotKeyCombo(event: event) { self.model.record(combo) } else { NSSound.beep() }
