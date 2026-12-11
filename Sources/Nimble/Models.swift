@@ -94,7 +94,20 @@ struct HotKeyCombo: Codable, Equatable {
         if modifiers & optionKey != 0 { s += "⌥" }
         if modifiers & shiftKey != 0 { s += "⇧" }
         if modifiers & cmdKey != 0 { s += "⌘" }
-        return s + (mouseButton != nil ? " " : "") + keyLabel
+        return s + (mouseButton != nil && !s.isEmpty ? " " : "") + keyLabel
+    }
+
+    /// Maustaste ohne ⌃ ⌥ ⇧ ⌘ – Nimble fängt sie dann in jeder App ab
+    var isBareMouseButton: Bool { mouseButton != nil && modifiers == 0 }
+
+    /// Hinweis, was eine Maustaste allein anderswo kostet (nil = nichts zu sagen)
+    var bareMouseWarning: String? {
+        guard isBareMouseButton, let button = mouseButton else { return nil }
+        switch button {
+        case 2: return "Der Mausrad-Klick gehört dann Nimble – in Browsern öffnet er z. B. keine Links mehr in neuen Tabs. Mit ⌥ dazu bleibt er frei."
+        case 3, 4: return "Die Taste gehört dann Nimble – Browser blättern damit nicht mehr zurück/vor. Mit ⌥ dazu bleibt sie frei."
+        default: return nil
+        }
     }
 
     static let digitKeyCodes: [Int] = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,

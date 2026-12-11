@@ -1168,6 +1168,23 @@ struct HotKeyRecorder: View {
     @StateObject private var model = HotKeyRecorderModel()
 
     var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            buttons
+            if !model.recording, let combo, combo.mouseButton != nil, !AXIsProcessTrusted() {
+                Text("Kürzel mit Maustaste brauchen die Freigabe „Bedienungshilfen“.")
+                    .font(.caption).foregroundStyle(.orange)
+                    .multilineTextAlignment(.trailing)
+            } else if !model.recording, let warning = combo?.bareMouseWarning {
+                Text(warning)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 300, alignment: .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var buttons: some View {
         HStack(spacing: 6) {
             Button {
                 if model.recording {
@@ -1197,9 +1214,9 @@ extension HotKeyCombo {
         if flags.contains(.option) { mods |= HotKeyLabels.option }
         if flags.contains(.shift) { mods |= HotKeyLabels.shift }
         if flags.contains(.command) { mods |= HotKeyLabels.command }
-        // Maustaste (nicht links/rechts) zusammen mit ⌃ ⌥ ⇧ oder ⌘
+        // Maustaste (nicht links/rechts), allein oder mit ⌃ ⌥ ⇧ ⌘
         if event.type == .otherMouseDown {
-            guard mods != 0, event.buttonNumber >= 2 else { return nil }
+            guard event.buttonNumber >= 2 else { return nil }
             self.init(keyCode: -1, modifiers: mods, keyLabel: HotKeyCombo.mouseLabel(event.buttonNumber),
                       mouseButton: event.buttonNumber)
             return

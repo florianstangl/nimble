@@ -469,7 +469,7 @@ final class ClipboardController: NSObject, NSSearchFieldDelegate {
         return image
     }
 
-    /// Während ein App-Kürzel aufgenommen wird, zählt auch ⌃/⌥/⌘ + Maustaste
+    /// Während ein App-Kürzel aufgenommen wird, zählt auch eine Maustaste (allein oder mit ⌃/⌥/⌘)
     private func listenForMouseButtons(_ on: Bool) {
         recordMouseMonitors.forEach(NSEvent.removeMonitor)
         recordMouseMonitors.removeAll()

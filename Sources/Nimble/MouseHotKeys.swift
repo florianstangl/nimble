@@ -1,9 +1,10 @@
 import AppKit
 import Carbon
 
-/// Kürzel aus ⌃ ⌥ ⇧ ⌘ plus einer Maustaste (Mausrad-Klick, Zurück/Vor-Tasten, weitere Zusatztasten).
+/// Kürzel aus einer Maustaste (Mausrad-Klick, Zurück/Vor-Tasten, weitere Zusatztasten), allein oder mit ⌃ ⌥ ⇧ ⌘.
 /// Carbon kennt keine Maustasten, darum lauscht hier ein Event-Tap mit. Passt eine Kombination,
 /// wird der Klick verschluckt (z. B. blättert der Browser nicht zurück). Braucht „Bedienungshilfen“.
+/// Die Umschalttasten müssen genau passen: Ist der Mausrad-Klick allein belegt, bleibt ⌘ + Mausrad-Klick frei.
 @MainActor
 final class MouseHotKeys {
     static let shared = MouseHotKeys()
@@ -65,7 +66,7 @@ final class MouseHotKeys {
     }
 
     /// true = Ereignis verschlucken
-    fileprivate func handle(type: CGEventType, event: CGEvent) -> Bool {
+    func handle(type: CGEventType, event: CGEvent) -> Bool {   // intern statt fileprivate: Prüfprogramme rufen es direkt
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -73,7 +74,7 @@ final class MouseHotKeys {
         case .otherMouseDown:
             let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
             let mods = Self.carbonModifiers(event.flags)
-            guard mods != 0, let binding = bindings.first(where: { $0.mouseButton == button && $0.modifiers == mods })
+            guard let binding = bindings.first(where: { $0.mouseButton == button && $0.modifiers == mods })
             else { return false }
             swallowed.insert(button)
             let handler = binding.handler

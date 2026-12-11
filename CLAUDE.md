@@ -96,6 +96,8 @@ nicht wieder in Nimble einbauen.
   (`ClipEditorView`), die Einstellungen enthalten nur Parameter. Ganz rechts die Spalte „Kürzel“ (`ShortcutSheet.swift`,
   auch als Kachel am Rand) mit den App-Sprüngen (`AppJump` in `ClipboardConfig`, Sprung in `AppJumper.swift`).
   Kürzel mit Maustaste (`HotKeyCombo.mouseButton`) fängt `MouseHotKeys.swift` per Event-Tap ab, Carbon nur Tasten.
+  Maustasten (ab Nr. 2) gehen auch ohne ⌃⌥⇧⌘ (`isBareMouseButton`, Hinweis `bareMouseWarning` am `HotKeyRecorder`);
+  die Umschalttasten müssen genau passen, also bleibt ⌘ + Mausrad-Klick frei. Tasten ohne Umschalttaste bleiben verboten (außer F-Tasten).
   Nimble hat kein Bearbeiten-Menü: ⌘V/⌘C/⌘X/⌘A/⌘Z in Feldern (auch im Suchfeld) reicht `ClipboardController.handleKey`
   selbst weiter (`performEdit`: Responder-Kette ab `panel.firstResponder`). Im Suchfeld gehören ⌘⇧←/→ dem Feld,
   ⌘←/→ nur bei leerem Feld der Seitenwechsel. ⌘⌫ löscht nie ohne Rückfrage: mit Suchtext Text im Feld, bei leerer

@@ -86,7 +86,7 @@ enum GuideContent {
             intro: "Die Spalte „Kürzel“ ganz rechts zeigt alle Tastenkürzel auf einen Blick.",
             points: [
                 ("Zu App springen", "＋ in der Spalte „Kürzel“ → App wählen → Kürzel festlegen. Das Kürzel holt die App nach vorn und setzt den Mauszeiger auf ihr Fenster – auch auf einem zweiten Bildschirm."),
-                ("Mit Maustaste", "Als Kürzel geht auch ⌃, ⌥ oder ⌘ zusammen mit einer Zusatztaste der Maus (z. B. ⌃⌥ + Maus-Vor)."),
+                ("Mit Maustaste", "Als Kürzel geht auch eine Zusatztaste der Maus – allein (z. B. Mausrad-Klick, um ein Dock aufzurufen) oder zusammen mit ⌃, ⌥ oder ⌘ (z. B. ⌃⌥ + Maus-Vor). Allein gehört die Taste dann überall Nimble: Ein Mausrad-Klick öffnet in Browsern keine Links mehr in neuen Tabs. Mit einer Umschalttaste dazu bleibt sie frei. Braucht die Freigabe „Bedienungshilfen“."),
                 ("Als Kachel", "Die Spalte lässt sich als schmale Kachel an den Bildschirmrand legen (Einstellungen → Zwischenablage → Kürzel)."),
             ]),
         GuideSection(
