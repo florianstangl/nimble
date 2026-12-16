@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.24",
+    "date": "2026-12",
+    "summary": "Mikrofon-Menü jetzt auch per Kürzel ⌃⌥M.",
+    "items": [
+      { "type": "neu", "text": "Kürzel ⌃⌥M öffnet das Mikrofon-Menü, ohne mit der Maus nach oben zu fahren (änderbar unter Allgemein → Mikrofon). Ist das Symbol in einer vollen Menüleiste verdeckt, erscheint das Menü an der Maus." }
+    ]
+  },
+  {
     "version": "1.23",
     "date": "2026-12",
     "summary": "Neu: Mikrofon-Symbol in der Menüleiste – zeigt, welches Mikrofon gerade aufnimmt.",

@@ -147,6 +147,7 @@ enum GuideContent {
                 ("Nachsehen", "Klick auf das Symbol: Alle Mikrofone stehen in der Liste. Hell ist jedes, das gerade aufnimmt – darunter steht, für welche App (z. B. Zoom, Firefox). Die übrigen sind ausgegraut."),
                 ("Auch wenn Apps selbst wählen", "Zoom, Google Meet oder Claude haben oft eine eigene Mikrofon-Wahl. Die Liste zeigt trotzdem, welches Mikrofon wirklich aufnimmt – nicht nur das, was in macOS eingestellt ist."),
                 ("Umstellen", "Der gefüllte Kreis markiert die Toneingabe von macOS. Ein Klick auf ein anderes Mikrofon stellt sie um, der Regler oben ihre Lautstärke – wie im Ton-Menü von macOS. Apps mit eigener Wahl bleiben dabei bei ihrem Mikrofon."),
+                ("Per Kürzel", "⌃⌥M öffnet das Menü, ohne mit der Maus nach oben zu fahren. Ändern unter Einstellungen → Allgemein → Mikrofon. Ist das Symbol gerade nicht zu sehen (volle Menüleiste, Kamera-Aussparung), öffnet sich das Menü an der Maus."),
                 ("Gut zu wissen", "Nimble öffnet dafür kein Mikrofon und hört nichts mit, eine Freigabe ist nicht nötig. Funkmikrofone mit zwei Sendern (z. B. DJI Mic) meldet macOS als ein Gerät. Verschieben: mit gedrückter ⌘-Taste an eine andere Stelle der Menüleiste ziehen."),
             ]),
         GuideSection(

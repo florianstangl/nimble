@@ -100,6 +100,18 @@ struct ModulesSettingsView: View {
                 Hint("Ausgeschaltete Module laufen gar nicht – kein Fenster, kein Kürzel, keine Rechenzeit.")
             }
 
+            if store.config.modules.mic {
+                Section {
+                    LabeledContent("Mikrofon-Menü öffnen") {
+                        HotKeyRecorder(combo: $store.config.micHotKey, controller: controller)
+                    }
+                } header: {
+                    Text("Mikrofon")
+                } footer: {
+                    Hint("Öffnet das Menü am Mikrofon-Symbol – oder an der Maus, wenn das Symbol gerade nicht zu sehen ist (z. B. hinter der Kamera-Aussparung).")
+                }
+            }
+
             if store.config.modules.docks {
                 Section {
                     DockSplitCard(store: store, controller: controller) { sel.tab = .docks }

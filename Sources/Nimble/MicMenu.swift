@@ -187,8 +187,19 @@ final class MicMenu: NSObject, NSMenuDelegate {
     static let shared = MicMenu()
 
     private var item: NSStatusItem?
+    private var hotKeySignature = ""
 
-    func sync(enabled: Bool) {
+    func sync(enabled: Bool, hotKey: HotKeyCombo? = nil) {
+        let combo = enabled ? hotKey : nil
+        let sig = combo.map(\.signature) ?? "none"
+        if sig != hotKeySignature {
+            hotKeySignature = sig
+            if let combo {
+                HotKeyManager.shared.set(group: "mic", bindings: [.init(combo: combo) { MicMenu.shared.open() }])
+            } else {
+                HotKeyManager.shared.clear(group: "mic")
+            }
+        }
         if enabled {
             guard item == nil else { return }
             let it = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -204,6 +215,34 @@ final class MicMenu: NSObject, NSMenuDelegate {
         } else if let it = item {
             NSStatusBar.system.removeStatusItem(it)
             item = nil
+        }
+    }
+
+    /// Per Kürzel: am Symbol öffnen; ist es nicht zu sehen (zu volle Menüleiste, Kamera-Aussparung), an der Maus
+    func open() {
+        guard let item else { return }
+        if let button = item.button, Self.isOnScreen(button) {
+            button.performClick(nil)
+        } else {
+            // Eigenes Menü statt dem des Symbols – das Menü des Symbols schloss sich an der Maus manchmal gleich wieder
+            let menu = NSMenu()
+            menu.delegate = self
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        }
+    }
+
+    /// Liegt das Symbol sichtbar auf einem Bildschirm? macOS schiebt verdrängte Symbole aus dem Bild oder verdeckt sie.
+    static func isOnScreen(_ button: NSStatusBarButton) -> Bool {
+        guard let window = button.window, window.occlusionState.contains(.visible) else { return false }
+        let frame = window.frame
+        return NSScreen.screens.contains { screen in
+            guard screen.frame.contains(frame) else { return false }
+            // Kamera-Aussparung: liegt zwischen den beiden freien Bereichen oben links und oben rechts
+            if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+                let notch = (screen.frame.minX + left.width)...(screen.frame.maxX - right.width)
+                if notch.contains(frame.midX) { return false }
+            }
+            return true
         }
     }
 

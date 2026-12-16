@@ -156,7 +156,9 @@ nicht wieder in Nimble einbauen.
 - `MicMenu.swift` – Modul Mikrofon (`ModulesConfig.mic`, anfangs aus): nur ein Symbol (`mic.fill`, Vorlage, ohne Text/Punkt) in
   der Menüleiste; das Menü wird bei jedem Öffnen aus CoreAudio gebaut (`MicAudio.devices`): aufnehmend = hell mit App-Namen
   (Prozess-Objekte `kAudioHardwarePropertyProcessObjectList`, Hilfsprozesse über die verantwortliche App), sonst ausgegraut;
-  gefüllter Kreis = Toneingabe von macOS, Klick stellt sie um, Regler = Eingangslautstärke. Keine Mikrofon-Freigabe, kein
+  gefüllter Kreis = Toneingabe von macOS, Klick stellt sie um, Regler = Eingangslautstärke. Kürzel `AppConfig.micHotKey` (Standard ⌃⌥M, Gruppe „mic“, Feld unter Allgemein):
+  `MicMenu.open` → `performClick` am Symbol, ist es verdeckt (`isOnScreen`: Kamera-Aussparung, aus dem Bild) eigenes `NSMenu`
+  per `popUp` an der Maus (das Menü des Symbols dort schloss sich manchmal sofort). Keine Mikrofon-Freigabe, kein
   Pegel (der würde das Mikrofon öffnen: oranger Punkt, AirPods im Telefon-Modus). Prüfprogramme nie `setDefaultInput`/`setVolume`.
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku, Lüfter in der Menüleiste
 - Modul Bildschirmaufnahme (ab macOS 15, `modules.recorder`, anfangs aus; `RecorderConfig`):

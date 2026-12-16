@@ -143,6 +143,7 @@ struct HotKeyCombo: Codable, Equatable {
     }
 
     static let toggleAllDefault = HotKeyCombo(keyCode: kVK_ANSI_0, modifiers: controlKey | optionKey, keyLabel: "0")
+    static let micDefault = HotKeyCombo(keyCode: kVK_ANSI_M, modifiers: controlKey | optionKey, keyLabel: "M")
 }
 
 // MARK: - Inhalt eines Docks
@@ -801,12 +802,14 @@ struct AppConfig: Codable {
     var screenLayouts: [String: ScreenLayout] = [:]
     /// Beim An- und Abstecken von Bildschirmen die passende Anordnung laden
     var layoutPerScreen = true
+    /// Kürzel für das Mikrofon-Menü (Modul „Mikrofon“)
+    var micHotKey: HotKeyCombo? = HotKeyCombo.micDefault
 
     init(docks: [DockConfig] = []) {
         self.docks = docks
     }
 
-    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked, recorder, screenLayouts, layoutPerScreen }
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked, recorder, screenLayouts, layoutPerScreen, micHotKey }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -828,6 +831,7 @@ struct AppConfig: Codable {
         } else {
             toggleAllHotKey = HotKeyCombo.toggleAllDefault
         }
+        micHotKey = c.contains(.micHotKey) ? try c.decodeIfPresent(HotKeyCombo.self, forKey: .micHotKey) : HotKeyCombo.micDefault
     }
 
     // nil bewusst als null speichern, damit ein gelöschtes Kürzel gelöscht bleibt
@@ -847,6 +851,7 @@ struct AppConfig: Codable {
         try c.encode(recorder, forKey: .recorder)
         try c.encode(screenLayouts, forKey: .screenLayouts)
         try c.encode(layoutPerScreen, forKey: .layoutPerScreen)
+        try c.encode(micHotKey, forKey: .micHotKey)
     }
 }
 
