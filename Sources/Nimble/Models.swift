@@ -502,10 +502,11 @@ struct ModulesConfig: Codable, Equatable {
     var clipboard: Bool = true
     var shelf: Bool = true       // Ablage für Dateien (mit ⌘X im Finder) – eigenes Modul, geht auch allein
     var recorder: Bool = false   // Bildschirmaufnahme (ab macOS 15), anfangs aus
+    var mic: Bool = false        // Mikrofon-Symbol in der Menüleiste, anfangs aus
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case docks, system, clipboard, shelf, recorder }
+    enum CodingKeys: String, CodingKey { case docks, system, clipboard, shelf, recorder, mic }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -515,6 +516,7 @@ struct ModulesConfig: Codable, Equatable {
         // Früher Teil der Zwischenablage: ohne eigenen Wert so wie die Zwischenablage (nichts springt beim Update an)
         shelf = try c.decodeIfPresent(Bool.self, forKey: .shelf) ?? clipboard
         recorder = try c.decodeIfPresent(Bool.self, forKey: .recorder) ?? false
+        mic = try c.decodeIfPresent(Bool.self, forKey: .mic) ?? false
     }
 }
 

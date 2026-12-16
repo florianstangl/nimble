@@ -141,6 +141,15 @@ enum GuideContent {
             intro: "Kleine Anzeige in der Menüleiste: CPU, GPU, Arbeitsspeicher, freier Festplattenspeicher, Akku und Lüfter – jeweils einzeln ein- und ausschaltbar unter Einstellungen → Systemwerte.",
             points: []),
         GuideSection(
+            id: "mikrofon", title: "Mikrofon", symbol: "mic",
+            intro: "Ein Mikrofon-Symbol in der Menüleiste, damit du jederzeit nachsehen kannst, welches Mikrofon gerade aufnimmt. Einschalten unter Einstellungen → Allgemein → Module → Mikrofon.",
+            points: [
+                ("Nachsehen", "Klick auf das Symbol: Alle Mikrofone stehen in der Liste. Hell ist jedes, das gerade aufnimmt – darunter steht, für welche App (z. B. Zoom, Firefox). Die übrigen sind ausgegraut."),
+                ("Auch wenn Apps selbst wählen", "Zoom, Google Meet oder Claude haben oft eine eigene Mikrofon-Wahl. Die Liste zeigt trotzdem, welches Mikrofon wirklich aufnimmt – nicht nur das, was in macOS eingestellt ist."),
+                ("Umstellen", "Der gefüllte Kreis markiert die Toneingabe von macOS. Ein Klick auf ein anderes Mikrofon stellt sie um, der Regler oben ihre Lautstärke – wie im Ton-Menü von macOS. Apps mit eigener Wahl bleiben dabei bei ihrem Mikrofon."),
+                ("Gut zu wissen", "Nimble öffnet dafür kein Mikrofon und hört nichts mit, eine Freigabe ist nicht nötig. Funkmikrofone mit zwei Sendern (z. B. DJI Mic) meldet macOS als ein Gerät. Verschieben: mit gedrückter ⌘-Taste an eine andere Stelle der Menüleiste ziehen."),
+            ]),
+        GuideSection(
             id: "aufnahme", title: "Bildschirmaufnahme", symbol: "record.circle",
             intro: "Bereich, Fenster oder ganzen Bildschirm als Video aufnehmen – mit deiner Stimme und dem Ton des Macs (z. B. andere im Meeting). Einschalten unter Einstellungen → Allgemein → Module, starten mit ⌃⌥R oder über das Menü. Ab macOS 15.",
             points: [

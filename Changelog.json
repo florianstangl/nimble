@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.23",
+    "date": "2026-12",
+    "summary": "Neu: Mikrofon-Symbol in der Menüleiste – zeigt, welches Mikrofon gerade aufnimmt.",
+    "items": [
+      { "type": "neu", "text": "Modul „Mikrofon“ (unter Allgemein → Module einschalten): ein Mikrofon-Symbol in der Menüleiste. Ein Klick zeigt alle Mikrofone – hell, was gerade aufnimmt, mit der App dazu (z. B. Zoom oder Firefox), der Rest ausgegraut. Das gilt auch, wenn eine App ihr Mikrofon selbst gewählt hat." },
+      { "type": "neu", "text": "Im selben Menü stellst du die Toneingabe von macOS um und regelst ihre Lautstärke – wie im Ton-Menü. Nimble hört dafür nichts mit und braucht keine Freigabe." }
+    ]
+  },
+  {
     "version": "1.22",
     "date": "2026-12",
     "summary": "Absturz beim Beenden einer iPhone-Aufnahme behoben. Neu: Absturzbericht nach einem Absturz, Docks per Mausrad-Klick oder Touchpad-Geste aufrufen.",

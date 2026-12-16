@@ -22,7 +22,9 @@ enum ModuleCatalog {
         ModuleInfo(id: "recorder", title: "Bildschirmaufnahme", symbol: "record.circle",
                    text: "Bereich, Fenster oder Bildschirm als Video – mit Mikrofon und Systemton, leuchtendem Rahmen, Pause und Schneiden. Ab macOS 15."),
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
-                   text: "CPU, GPU, RAM, freier Festplattenspeicher, Akku und Lüfter oben in der Menüleiste.")
+                   text: "CPU, GPU, RAM, freier Festplattenspeicher, Akku und Lüfter oben in der Menüleiste."),
+        ModuleInfo(id: "mic", title: "Mikrofon", symbol: "mic",
+                   text: "Mikrofon-Symbol in der Menüleiste: Ein Klick zeigt, welches Mikrofon gerade aufnimmt und für welche App – und stellt die Toneingabe um.")
     ].filter { $0.id != "recorder" || ScreenRecorder.isSupported }
 }
 
@@ -34,6 +36,7 @@ extension ModulesConfig {
         case "shelf": return shelf
         case "system": return system
         case "recorder": return recorder
+        case "mic": return mic
         default: return false
         }
     }
@@ -45,6 +48,7 @@ extension ModulesConfig {
         case "shelf": shelf = on
         case "system": system = on
         case "recorder": recorder = on
+        case "mic": mic = on
         default: break
         }
     }

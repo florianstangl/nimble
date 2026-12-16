@@ -36,6 +36,11 @@ Bibliothek `MultitouchSupport` mit (dieselbe, die z. B. BetterTouchTool nutzt). 
 Gesten-Erkennung und wird sofort verworfen; nichts wird gespeichert oder gesendet, Eingaben werden nicht verändert.
 Ohne Gesten-Kürzel bleibt das Mitlesen aus ([`Trackpad.swift`](Sources/Nimble/Trackpad.swift)).
 
+Mikrofon-Symbol (Modul „Mikrofon“, anfangs aus): Beim Klick fragt Nimble macOS (CoreAudio), welche Mikrofone es gibt,
+welches eingestellt ist und welche Apps gerade über welches Mikrofon aufnehmen. Dafür braucht es keine Freigabe; Nimble
+öffnet dabei kein Mikrofon und hört nichts mit. Ein Klick auf ein Mikrofon stellt die Toneingabe von macOS um, der Regler
+ihre Lautstärke. Gespeichert oder gesendet wird nichts ([`MicMenu.swift`](Sources/Nimble/MicMenu.swift)).
+
 Die Update-Suche lässt sich abschalten: Einstellungen → Allgemein → Updates. Im Quelltext steht sie in
 [`UpdateCheck.swift`](Sources/Nimble/UpdateCheck.swift). Andere Netzzugriffe gibt es nicht. Prüfen kannst du das
 mit einer Suche nach `URLSession` im Ordner `Sources`.

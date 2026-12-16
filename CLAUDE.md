@@ -153,6 +153,11 @@ nicht wieder in Nimble einbauen.
   immer `Hint` statt `Text` (setzt `.multilineTextAlignment(.leading)`). `SliderRow` ohne `step` (keine Striche).
 - `GuideView.swift` – Anleitung (Reiter „Anleitung“, Kapitel in `GuideContent`, Sprung per `Guide.open("kapitel")`).
   Bei neuen Funktionen die Anleitung mit ergänzen.
+- `MicMenu.swift` – Modul Mikrofon (`ModulesConfig.mic`, anfangs aus): nur ein Symbol (`mic.fill`, Vorlage, ohne Text/Punkt) in
+  der Menüleiste; das Menü wird bei jedem Öffnen aus CoreAudio gebaut (`MicAudio.devices`): aufnehmend = hell mit App-Namen
+  (Prozess-Objekte `kAudioHardwarePropertyProcessObjectList`, Hilfsprozesse über die verantwortliche App), sonst ausgegraut;
+  gefüllter Kreis = Toneingabe von macOS, Klick stellt sie um, Regler = Eingangslautstärke. Keine Mikrofon-Freigabe, kein
+  Pegel (der würde das Mikrofon öffnen: oranger Punkt, AirPods im Telefon-Modus). Prüfprogramme nie `setDefaultInput`/`setVolume`.
 - `MenuBarStats`, `SystemStats` – Modul Systemwerte: CPU, GPU, RAM, freier Speicher, Akku, Lüfter in der Menüleiste
 - Modul Bildschirmaufnahme (ab macOS 15, `modules.recorder`, anfangs aus; `RecorderConfig`):
   `ScreenRecorder` (Ablauf: Freigaben → `RecordSelection` → Countdown → `RecordingEngine` → `RecordingFiles.finish`,

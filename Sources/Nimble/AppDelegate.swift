@@ -282,6 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clipboard.sync()
         shelf.sync()
         ScreenRecorder.shared.sync()
+        MicMenu.shared.sync(enabled: store.config.modules.mic)
         FinderCut.shared.update(enabled: store.config.modules.shelf && store.config.clipboard.finderCut)
     }
 
