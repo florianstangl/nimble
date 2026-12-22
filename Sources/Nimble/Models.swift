@@ -210,6 +210,17 @@ struct DockItem: Codable, Identifiable, Hashable {
 
     var isSeparator: Bool { kind == .separator }
     var isLink: Bool { kind == .link }
+
+    // Makro-Kachel: gespeichert als Link „nimble-makro:<ID>“. Bewusst keine eigene Art in `DockItemKind` –
+    // ältere Nimble-Versionen könnten die ganze Einstellungsdatei sonst nicht mehr lesen.
+    static let macroScheme = "nimble-makro:"
+    var isMacro: Bool { isLink && path.hasPrefix(Self.macroScheme) }
+    var macroID: UUID? { isMacro ? UUID(uuidString: String(path.dropFirst(Self.macroScheme.count))) : nil }
+
+    static func macro(_ macro: Macro) -> DockItem {
+        link(macroScheme + macro.id.uuidString, title: macro.displayName,
+             symbol: macro.slack != nil ? "bubble.left.and.bubble.right" : "wand.and.stars", colorHex: "#AF52DE")
+    }
     var url: URL {
         if isLink { return URL(string: path) ?? URL(string: "about:blank")! }
         return URL(fileURLWithPath: path)
@@ -217,6 +228,7 @@ struct DockItem: Codable, Identifiable, Hashable {
     /// Kurzform der Adresse ohne „https://www.“
     var linkHost: String {
         guard isLink else { return "" }
+        if isMacro { return "Makro" }
         if let host = url.host { return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host }
         return path
     }
@@ -504,10 +516,11 @@ struct ModulesConfig: Codable, Equatable {
     var shelf: Bool = true       // Ablage für Dateien (mit ⌘X im Finder) – eigenes Modul, geht auch allein
     var recorder: Bool = false   // Bildschirmaufnahme (ab macOS 15), anfangs aus
     var mic: Bool = false        // Mikrofon-Symbol in der Menüleiste, anfangs aus
+    var macros: Bool = false     // Makros (mehrere Schritte mit einem Kürzel), anfangs aus
 
     init() {}
 
-    enum CodingKeys: String, CodingKey { case docks, system, clipboard, shelf, recorder, mic }
+    enum CodingKeys: String, CodingKey { case docks, system, clipboard, shelf, recorder, mic, macros }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -518,6 +531,7 @@ struct ModulesConfig: Codable, Equatable {
         shelf = try c.decodeIfPresent(Bool.self, forKey: .shelf) ?? clipboard
         recorder = try c.decodeIfPresent(Bool.self, forKey: .recorder) ?? false
         mic = try c.decodeIfPresent(Bool.self, forKey: .mic) ?? false
+        macros = try c.decodeIfPresent(Bool.self, forKey: .macros) ?? false
     }
 }
 
@@ -804,12 +818,14 @@ struct AppConfig: Codable {
     var layoutPerScreen = true
     /// Kürzel für das Mikrofon-Menü (Modul „Mikrofon“)
     var micHotKey: HotKeyCombo? = HotKeyCombo.micDefault
+    /// Makros (Modul „Makros“, `Macros.swift`)
+    var macros: [Macro] = []
 
     init(docks: [DockConfig] = []) {
         self.docks = docks
     }
 
-    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked, recorder, screenLayouts, layoutPerScreen, micHotKey }
+    enum CodingKeys: String, CodingKey { case version, docks, toggleAllHotKey, globalStyle, showBadges, stats, loginItemOffered, modules, setupDone, clipboard, docksLocked, recorder, screenLayouts, layoutPerScreen, micHotKey, macros }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -826,6 +842,7 @@ struct AppConfig: Codable {
         recorder = (try? c.decodeIfPresent(RecorderConfig.self, forKey: .recorder)) ?? RecorderConfig()
         screenLayouts = (try? c.decodeIfPresent([String: ScreenLayout].self, forKey: .screenLayouts)) ?? [:]
         layoutPerScreen = try c.decodeIfPresent(Bool.self, forKey: .layoutPerScreen) ?? true
+        macros = (try? c.decodeIfPresent([Macro].self, forKey: .macros)) ?? []
         if c.contains(.toggleAllHotKey) {
             toggleAllHotKey = try c.decodeIfPresent(HotKeyCombo.self, forKey: .toggleAllHotKey)
         } else {
@@ -852,6 +869,7 @@ struct AppConfig: Codable {
         try c.encode(screenLayouts, forKey: .screenLayouts)
         try c.encode(layoutPerScreen, forKey: .layoutPerScreen)
         try c.encode(micHotKey, forKey: .micHotKey)
+        try c.encode(macros, forKey: .macros)
     }
 }
 

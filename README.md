@@ -24,6 +24,7 @@ Nimble wohnt als kleines Zeichen mit drei Punkten in der Menüleiste. Jedes Modu
 | **Ablage** | Dateien kurz parken: beim Ziehen die Maus schütteln, Dateien ablegen, später woanders hinziehen. Liegt etwas drin, leuchtet der große Punkt in der Menüleiste orange. Dazu ⌘X / ⌘V zum Verschieben im Finder. |
 | **Systemwerte** | CPU, GPU, Arbeitsspeicher, freier Speicher, Akku und Lüfter in der Menüleiste. |
 | **Mikrofon** | Mikrofon-Symbol in der Menüleiste: zeigt, welches Mikrofon gerade aufnimmt und für welche App, und stellt die Toneingabe um. |
+| **Makros** | Mehrere Schritte mit einem Tastenkürzel, z. B. einen Slack-Channel öffnen und einen Text mit dem kopierten Link einsetzen. Schickt nie selbst etwas ab (anfangs aus). |
 | **Bildschirmaufnahme** | Bereich, Fenster oder Bildschirm als Video mit Mikrofon und Systemton, leuchtendem Rahmen, Pause und Schneiden (ab macOS 15, anfangs aus). |
 
 ### Warum „Nimble“?

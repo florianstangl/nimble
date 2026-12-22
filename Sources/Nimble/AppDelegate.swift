@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.openSettings = { [weak self] in self?.openSettings(tab: .docks) }
+        controller.openMacros = { [weak self] in self?.openSettings(tab: .macros) }
         controller.afterSync = { [weak self] in self?.syncExtras() }
         clipboard.openSettings = { [weak self] in self?.openSettings(tab: .clipboard) }
         Guide.handler = { [weak self] section in
@@ -182,6 +183,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = item("In der Menüleiste", #selector(toggleMenuStats(_:)), state: store.config.stats.menuBar)
         }
 
+        if mods.macros && !store.config.macros.isEmpty {
+            menu.addItem(.sectionHeader(title: "Makros"))
+            for macro in store.config.macros {
+                let mi = item(macro.displayName, #selector(runMacro(_:)), combo: macro.hotKey)
+                mi.representedObject = macro.id
+            }
+        }
+
         menu.addItem(.separator())
         menu.addItem(Guide.menuItem())
         _ = item("Nach Updates suchen …", #selector(installUpdate(_:)))
@@ -225,6 +234,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleRecording(_ sender: NSMenuItem) {
         // Menü erst schließen lassen, sonst liegt es über der Auswahl
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { ScreenRecorder.shared.toggle() }
+    }
+
+    @objc private func runMacro(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        // Menü erst schließen lassen, damit die App dahinter wieder die Tasten bekommt
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MacroController.shared.start(id) }
     }
 
     @objc private func pauseRecording(_ sender: NSMenuItem) {
@@ -283,6 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         shelf.sync()
         ScreenRecorder.shared.sync()
         MicMenu.shared.sync(enabled: store.config.modules.mic, hotKey: store.config.micHotKey)
+        MacroController.shared.sync(store.config)
         FinderCut.shared.update(enabled: store.config.modules.shelf && store.config.clipboard.finderCut)
     }
 
@@ -336,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
+            EditKeys.install(for: window)
             watchEditedDock(window)
         }
         NSApp.activate(ignoringOtherApps: true)

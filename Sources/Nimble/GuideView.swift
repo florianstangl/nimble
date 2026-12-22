@@ -45,7 +45,7 @@ enum GuideContent {
             points: [
                 ("Neues Dock", "Menüleiste → „Neues Dock …“ oder Einstellungen → Docks → ＋. „macOS-Dock aufteilen“ (Einrichtung oder Einstellungen → Allgemein) verteilt die Apps aus dem normalen Dock auf Leisten nach Themen am Bildschirmrand. Ob ein Dock lieber als Knopf, Kreis oder an der Maus erscheint, stellst du danach pro Dock ein."),
                 ("Dock-Arten", "Leiste (immer offen), Klappleiste und Klappkreis (eingeklappt als Knopf oder Stapel, öffnen beim Drüberfahren), Leiste oder Kreis an der Maus (erscheinen per Kürzel direkt am Mauszeiger). In den Einstellungen klappt jede Art-Kachel unter der Maus um und zeigt dein Dock in dieser Art. Dem Knopf gibst du eine Farbe, auf Wunsch ein Symbol und eine eigene Größe."),
-                ("Inhalt", "Apps, Ordner und Dateien aus dem Finder auf das Dock ziehen. Links aus der Adresszeile des Browsers ebenso – oder Rechtsklick → Hinzufügen → „Link …“, mit frei wählbarem Symbol."),
+                ("Inhalt", "Apps, Ordner und Dateien aus dem Finder auf das Dock ziehen. Links aus der Adresszeile des Browsers ebenso – oder Rechtsklick → Hinzufügen → „Link …“, mit frei wählbarem Symbol. Makros gehen dort auch, wenn das Modul an ist."),
                 ("Sortieren", "Rechtsklick → „Symbole anordnen“: Die Symbole wackeln leicht, jetzt lassen sie sich ziehen, auch in ein anderes Dock. Aus allen Docks herausgezogen und losgelassen, verschwindet ein Symbol. Fertig mit Rechtsklick → „Fertig – Docks sperren“ – oder du lässt die Docks eine Weile in Ruhe, dann sperrt Nimble sie von selbst wieder."),
                 ("Ordner", "Klick auf ein Ordnersymbol zeigt den Inhalt als Menü. Zieht man Dateien direkt auf ein Ordnersymbol, landen sie in diesem Ordner: auf demselben Laufwerk verschoben, sonst kopiert, mit ⌥ immer kopiert."),
                 ("Verschieben", "Ein gesperrtes Dock einfach an einem Symbol ziehen – das ganze Dock wandert mit. Beim Anordnen mit gedrückter ⌘-Taste. Ist das macOS-Dock dauerhaft eingeblendet, hält Nimble dessen Bereich frei."),
@@ -175,10 +175,21 @@ enum GuideContent {
                 ("Einverständnis", "Andere in einem Meeting aufzuzeichnen ist nur mit deren Einverständnis erlaubt."),
             ]),
         GuideSection(
+            id: "makros", title: "Makros", symbol: "wand.and.stars",
+            intro: "Ein Makro führt mehrere Schritte mit einem Tastenkürzel aus – z. B. einen Slack-Channel öffnen und deinen Text mit dem kopierten Link einsetzen. Einschalten unter Einstellungen → Allgemein → Module → Makros.",
+            points: [
+                ("Nachricht in Slack vorbereiten", "Die Vorlage braucht den Link zum Channel (app.slack.com im Browser öffnen, Channel anklicken, Adresse kopieren), auf Wunsch einen Namen zum Erwähnen und deinen Text. Danach: Link kopieren, Kürzel drücken, Text anpassen, selbst abschicken."),
+                ("Kopierten Text einsetzen", "{zwischenablage} im Text wird durch das ersetzt, was du zuletzt kopiert hast. Danach liegt es wieder in der Zwischenablage."),
+                ("Eigene Schritte", "Mit „Leeres Makro“ stellst du die Schritte selbst zusammen: Zwischenablage prüfen, Link oder App öffnen, warten, Eingabefeld ansteuern, tippen, einfügen, Taste drücken. Apple-Kurzbefehle startest du mit dem Link shortcuts://run-shortcut?name=NAME."),
+                ("Kachel im Dock", "Rechtsklick auf ein Dock → Hinzufügen → „Makro“ (oder im Makro unter „Kachel im Dock“): Ein Klick auf die Kachel startet das Makro, auch ohne Tastenkürzel. Symbol und Farbe änderst du per Rechtsklick → „Symbol ändern …“."),
+                ("Sicher", "Makros drücken nie die Return-Taste und führen keine Skripte aus. Kommt unterwegs eine andere App nach vorn, bricht Nimble ab. Ein zweiter Druck auf das Kürzel stoppt das Makro."),
+                ("Klappt nicht?", "Landet der Text im falschen Channel, stell unter „Wartezeit für Slack“ mehr Zeit ein. Zum Tippen und Einfügen braucht Nimble die Freigabe „Bedienungshilfen“."),
+            ]),
+        GuideSection(
             id: "freigaben", title: "Freigaben und Datenschutz", symbol: "lock.shield",
             intro: "Manche Funktionen brauchen eine Freigabe in Systemeinstellungen → Datenschutz & Sicherheit.",
             points: [
-                ("Bedienungshilfen", "Für direktes Einfügen, #Kürzel in jeder App, Kürzel mit Maustasten und die Hinweis-Punkte an App-Symbolen."),
+                ("Bedienungshilfen", "Für direktes Einfügen, #Kürzel in jeder App, Kürzel mit Maustasten, Makros und die Hinweis-Punkte an App-Symbolen."),
                 ("Bildschirm- & Systemaudioaufnahme", "Für Bildschirmfotos und Bildschirmaufnahmen mit Nimble."),
                 ("Mikrofon", "Nur für Bildschirmaufnahmen mit eingeschaltetem Mikrofon – macOS fragt beim ersten Mal."),
                 ("Deine Daten", "Docks, Verlauf und Bilder liegen nur auf deinem Mac (~/Library/Application Support/Nimble). Passwort-Apps zeichnet die Zwischenablage nie auf; weitere Apps lassen sich ausschließen."),

@@ -29,7 +29,7 @@ enum SettingsTransfer {
 
         let panel = NSSavePanel()
         panel.title = "Nimble-Einstellungen sichern"
-        panel.message = "Docks mit Position und Design, Kürzel, Module und Textbausteine. Der Verlauf der Zwischenablage wird nicht gesichert."
+        panel.message = "Docks mit Position und Design, Kürzel, Module, Makros und Textbausteine. Der Verlauf der Zwischenablage wird nicht gesichert."
         panel.prompt = "Sichern"
         let day = Date().formatted(.iso8601.year().month().day())
         panel.nameFieldStringValue = "Nimble-Einstellungen \(day).json"
@@ -89,6 +89,8 @@ enum SettingsTransfer {
         config.loginItemOffered = current.loginItemOffered
         config.setupDone = true
         config.version = max(config.version, current.version)
+        // Makros wie Textbausteine ergänzen, vorhandene bleiben
+        config.macros = current.macros + config.macros.filter { m in !current.macros.contains { $0.id == m.id } }
         apply(config, controller: controller)
         mergeSnippets(snippets)
     }
@@ -138,11 +140,12 @@ enum SettingsTransfer {
     /// Textbausteine und Verlauf bleiben.
     static func resetAll(controller: DockController) {
         guard confirm("Alle Einstellungen zurücksetzen?",
-                      "Alle Docks werden entfernt, Design, Kürzel und Module gehen auf Anfang. Textbausteine und Verlauf der Zwischenablage bleiben erhalten.",
+                      "Alle Docks werden entfernt, Design, Kürzel und Module gehen auf Anfang. Textbausteine, Makros und Verlauf der Zwischenablage bleiben erhalten.",
                       button: "Zurücksetzen") else { return }
         var config = DockStore.freshConfig()
         config.loginItemOffered = DockStore.shared.config.loginItemOffered
         config.setupDone = true
+        config.macros = DockStore.shared.config.macros
         apply(config, controller: controller, select: nil)
     }
 

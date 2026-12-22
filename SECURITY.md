@@ -41,6 +41,15 @@ welches eingestellt ist und welche Apps gerade über welches Mikrofon aufnehmen.
 öffnet dabei kein Mikrofon und hört nichts mit. Ein Klick auf ein Mikrofon stellt die Toneingabe von macOS um, der Regler
 ihre Lautstärke. Gespeichert oder gesendet wird nichts ([`MicMenu.swift`](Sources/Nimble/MicMenu.swift)).
 
+Makros (Modul „Makros“, anfangs aus): Ein Makro läuft nur, wenn du es startest. Es kann Links und Apps öffnen, Text
+tippen oder einfügen und einige Tasten drücken, aber nicht die Return-Taste, und es führt keine Skripte aus. Links auf
+Dateien sind gesperrt. Um das Eingabefeld zu finden, liest Nimble Art und Lage der Elemente im vorderen Fenster und danach
+Textlänge und Cursorposition des Felds, keine Inhalte
+([`FieldFinder.swift`](Sources/Nimble/FieldFinder.swift)). Öffnet ein Makro einen Link, geht der in die zuständige App (z. B. Browser oder Slack); steht im
+Link der Platzhalter {zwischenablage}, bekommt diese App den kopierten Text. Nimble selbst sendet nichts. Deine Makros
+liegen in `docks.json` und in gesicherten Einstellungen
+([`Macros.swift`](Sources/Nimble/Macros.swift), [`MacroRunner.swift`](Sources/Nimble/MacroRunner.swift)).
+
 Die Update-Suche lässt sich abschalten: Einstellungen → Allgemein → Updates. Im Quelltext steht sie in
 [`UpdateCheck.swift`](Sources/Nimble/UpdateCheck.swift). Andere Netzzugriffe gibt es nicht. Prüfen kannst du das
 mit einer Suche nach `URLSession` im Ordner `Sources`.
@@ -51,7 +60,7 @@ Alle Berechtigungen sind freiwillig. Ohne sie fehlen nur die jeweiligen Funktion
 
 | Berechtigung | Wofür |
 |---|---|
-| Bedienungshilfen | Direkt einfügen, #Kürzel, Doppeltipp, ⌘X im Finder, Hinweis-Punkte in Docks |
+| Bedienungshilfen | Direkt einfügen, #Kürzel, Doppeltipp, ⌘X im Finder, Makros, Hinweis-Punkte in Docks |
 | Bildschirmaufnahme | Bildschirmfotos und Videos, nur wenn du sie startest |
 | Mikrofon | Nur für Aufnahmen mit deiner Stimme. In der Auswahl hört Nimble mit, damit du siehst, ob Ton ankommt, und speichert dabei nichts |
 

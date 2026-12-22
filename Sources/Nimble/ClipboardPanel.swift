@@ -471,15 +471,7 @@ final class ClipPanelModel: ObservableObject {
 
     /// Wem gehört diese Kombination schon (Docks, Zwischenablage, andere Apps)?
     func owner(of combo: HotKeyCombo, excluding id: UUID) -> String? {
-        func same(_ c: HotKeyCombo?) -> Bool { combo.sameKeys(as: c) }
-        let cfg = dockStore.config
-        if let dock = cfg.docks.first(where: { same($0.hotKey) }) { return dock.name }
-        if same(cfg.toggleAllHotKey) { return "Alle Docks ein/aus" }
-        if same(cfg.clipboard.hotKey) { return "Zwischenablage" }
-        if same(cfg.clipboard.screenshot.hotKey) { return "Bildschirmfoto" }
-        if same(cfg.clipboard.shelf.hotKey) { return "Ablage für Dateien" }
-        if let jump = cfg.clipboard.appJumps.first(where: { $0.id != id && same($0.hotKey) }) { return jump.name }
-        return nil
+        dockStore.config.hotKeyOwner(of: combo, excluding: id)
     }
 }
 

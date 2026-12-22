@@ -104,6 +104,21 @@ struct ShortcutSheetView: View {
                 }
             }
 
+            let macros = dockStore.config.modules.macros ? dockStore.config.macros.filter { $0.hotKey != nil } : []
+            if !macros.isEmpty {
+                sectionTitle("Makros")
+                ForEach(macros) { macro in
+                    HStack(spacing: 6) {
+                        Text(macro.name).lineLimit(1)
+                        Spacer(minLength: 4)
+                        keyCap(macro.hotKey?.display ?? "", monospaced: false)
+                    }
+                    .clipFont(11.5)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                }
+            }
+
             let fixed = nimbleShortcuts
             if !fixed.isEmpty {
                 sectionTitle("Nimble")

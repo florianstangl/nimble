@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.25",
+    "date": "2026-12",
+    "summary": "Neu: Makros – mehrere Schritte mit einem Tastenkürzel, z. B. eine Slack-Nachricht vorbereiten.",
+    "items": [
+      { "type": "neu", "text": "Modul „Makros“ (unter Allgemein → Module einschalten): Ein Tastenkürzel öffnet z. B. einen Slack-Channel, erwähnt eine Person und setzt deinen Text mit dem kopierten Link ein. Abschicken musst du immer selbst." },
+      { "type": "neu", "text": "Vorlage „Nachricht in Slack vorbereiten“ oder eigene Schritte: Zwischenablage prüfen, Link oder App öffnen, warten, tippen, einfügen, Taste drücken." },
+      { "type": "neu", "text": "Makros als Kachel im Dock: Rechtsklick auf ein Dock → Hinzufügen → „Makro“. Ein Klick startet das Makro, Symbol und Farbe sind frei wählbar." },
+      { "type": "besser", "text": "Beim Festlegen von App-Sprüngen erkennt Nimble jetzt auch Kürzel, die schon zur Bildschirmaufnahme, zum Mikrofon-Menü oder zu einem Makro gehören." },
+      { "type": "behoben", "text": "In den Textfeldern der Einstellungen funktionieren jetzt ⌘V, ⌘C, ⌘X, ⌘A und ⌘Z." }
+    ]
+  },
+  {
     "version": "1.24",
     "date": "2026-12",
     "summary": "Mikrofon-Menü jetzt auch per Kürzel ⌃⌥M.",

@@ -23,7 +23,7 @@ final class SettingsSelection: ObservableObject {
     @Published var showWhatsNew = false
 
     enum Tab: Hashable {
-        case general, docks, clipboard, shelf, system, recorder, guide
+        case general, docks, clipboard, shelf, system, recorder, macros, guide
 
         /// Kapitel der Anleitung zu diesem Reiter (`GuideContent`)
         var guideSection: String? {
@@ -34,6 +34,7 @@ final class SettingsSelection: ObservableObject {
             case .shelf: "ablage"
             case .system: "systemwerte"
             case .recorder: "aufnahme"
+            case .macros: "makros"
             case .guide: nil
             }
         }
@@ -69,6 +70,7 @@ struct SettingsView: View {
             p.append(SettingsPage(.recorder, "Aufnahme") { AnyView(RecorderSettingsView(store: store, controller: controller)) })
         }
         if m.system { p.append(SettingsPage(.system, "Systemwerte") { AnyView(SystemSettingsView(store: store)) }) }
+        if m.macros { p.append(SettingsPage(.macros, "Makros") { AnyView(MacroSettingsView(store: store, controller: controller)) }) }
         p.append(SettingsPage(.guide, "Anleitung") { AnyView(GuideView()) })
         return p
     }
@@ -641,7 +643,7 @@ struct DockDetailView: View {
                             Text(item.title?.isEmpty == false ? item.linkHost : "Link")
                                 .font(.caption).foregroundStyle(.secondary)
                             Button { links.begin(dockID: dock.id, item: item) } label: { Image(systemName: "pencil") }
-                                .help("Link bearbeiten")
+                                .help(item.isMacro ? "Symbol ändern" : "Link bearbeiten")
                         }
                         if item.isFolder {
                             Text("Ordner").font(.caption).foregroundStyle(.secondary)
@@ -672,6 +674,15 @@ struct DockDetailView: View {
                 if !dock.kind.isCircle {
                     Button("Trennstrich") { dock.items.append(.separator()) }
                 }
+            }
+            if store.config.modules.macros && !store.config.macros.isEmpty {
+                Menu("Makro hinzufügen") {
+                    ForEach(store.config.macros) { macro in
+                        Button(macro.displayName) { controller.add(macro: macro, to: dock.id) }
+                            .disabled(dock.items.contains { $0.macroID == macro.id })
+                    }
+                }
+                .fixedSize()
             }
             Hint("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen – Links auch aus der Adresszeile des Browsers.")
         } header: {

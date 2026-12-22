@@ -55,7 +55,7 @@ nicht wieder in Nimble einbauen.
 - Bei Tests oder Vorschau-Programmen: `DockStore.savingEnabled = false`, sonst werden echte Docks überschrieben.
 - Version steht in `Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`). Build-Nummer ab 1.10 =
   Hauptversion × 1000 + Unterversion × 10 (1.10 → 1100, 1.11 → 1110, 2.0 → 2000); Updater und SelfInstaller vergleichen
-  sie als Zahl, sie muss also immer steigen (das alte Schema 1.9 → 190 hätte 1.10 und 2.0 vertauscht). Vor jedem Release
+  sie als Zahl, sie muss also immer steigen (weitere Testfassung derselben Version: letzte Stelle +1, z. B. 1251) (das alte Schema 1.9 → 190 hätte 1.10 und 2.0 vertauscht). Vor jedem Release
   (Push auf `main`) beide erhöhen und in `Changelog.json` einen Eintrag ergänzen (neueste oben, `type`:
   `neu` | `besser` | `behoben`, kurze Sätze für Nutzer, keine Technik). Der Workflow bricht ohne Eintrag ab und
   veröffentlicht keine Version doppelt. Aus `Changelog.json` entstehen „Was ist neu“ (`WhatsNew.swift`, aus dem
@@ -153,6 +153,19 @@ nicht wieder in Nimble einbauen.
   immer `Hint` statt `Text` (setzt `.multilineTextAlignment(.leading)`). `SliderRow` ohne `step` (keine Striche).
 - `GuideView.swift` – Anleitung (Reiter „Anleitung“, Kapitel in `GuideContent`, Sprung per `Guide.open("kapitel")`).
   Bei neuen Funktionen die Anleitung mit ergänzen.
+- `Macros.swift`/`MacroRunner.swift`/`MacroSettingsView.swift` – Modul Makros (`ModulesConfig.macros`, anfangs aus; Daten in
+  `AppConfig.macros`). Feste Regeln: kein ↩, keine Skripte, keine `file:`-Links; vor jeder Eingabe prüft `checkTarget`, ob
+  noch dieselbe App vorne ist. Slack-Vorlage (`Macro.slack`) erzeugt ihre Schritte selbst, „Schritte anpassen“ löst sie in
+  `ownSteps` auf. `FieldFinder.swift` setzt den Cursor ins Eingabefeld (Schritt `.focusField`, linkes unteres `AXTextArea`;
+  Chromium-Apps brauchen dafür `AXManualAccessibility`): In Slack liegt der Fokus sonst oft auf einer Nachricht oder im Thread,
+  und getippte Buchstaben wären Kurzbefehle. `deliver` prüft danach an Textlänge/Cursor, ob etwas ankam, und wechselt sonst den Weg
+  (`MacroRoute`). Unbekannte Schritte (`.unknown`) stoppen das Makro. Prüfprogramme ersetzen `MacroRunner.io` (`MacroIO`),
+  dann wird nichts getippt. Doppelte Kürzel: `AppConfig.hotKeyOwner`.
+- Makro-Kacheln in Docks sind Links mit der Adresse `nimble-makro:<ID>` (`DockItem.isMacro`). Keine neuen Werte in
+  `DockItemKind`/anderen Pflicht-Enums ergänzen: Ältere Versionen lesen `docks.json` sonst gar nicht mehr und fangen leer an.
+  Name kommt vom Makro (`AppConfig.updateMacro`), Löschen räumt die Kacheln mit weg (`removeMacro`).
+- `EditKeys.swift` – ⌘V/⌘C/⌘X/⌘A/⌘Z in Textfeldern des Einstellungsfensters (kein Bearbeiten-Menü); neue Fenster mit
+  Textfeldern brauchen `EditKeys.install(for:)`.
 - `MicMenu.swift` – Modul Mikrofon (`ModulesConfig.mic`, anfangs aus): nur ein Symbol (`mic.fill`, Vorlage, ohne Text/Punkt) in
   der Menüleiste; das Menü wird bei jedem Öffnen aus CoreAudio gebaut (`MicAudio.devices`): aufnehmend = hell mit App-Namen
   (Prozess-Objekte `kAudioHardwarePropertyProcessObjectList`, Hilfsprozesse über die verantwortliche App), sonst ausgegraut;

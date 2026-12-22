@@ -24,7 +24,9 @@ enum ModuleCatalog {
         ModuleInfo(id: "system", title: "Systemwerte", symbol: "gauge.with.dots.needle.33percent",
                    text: "CPU, GPU, RAM, freier Festplattenspeicher, Akku und Lüfter oben in der Menüleiste."),
         ModuleInfo(id: "mic", title: "Mikrofon", symbol: "mic",
-                   text: "Mikrofon-Symbol in der Menüleiste: Ein Klick zeigt, welches Mikrofon gerade aufnimmt und für welche App – und stellt die Toneingabe um.")
+                   text: "Mikrofon-Symbol in der Menüleiste: Ein Klick zeigt, welches Mikrofon gerade aufnimmt und für welche App – und stellt die Toneingabe um."),
+        ModuleInfo(id: "macros", title: "Makros", symbol: "wand.and.stars",
+                   text: "Mehrere Schritte mit einem Tastenkürzel – z. B. einen Slack-Channel öffnen und deinen Text mit dem kopierten Link einsetzen. Abschicken musst du selbst.")
     ].filter { $0.id != "recorder" || ScreenRecorder.isSupported }
 }
 
@@ -37,6 +39,7 @@ extension ModulesConfig {
         case "system": return system
         case "recorder": return recorder
         case "mic": return mic
+        case "macros": return macros
         default: return false
         }
     }
@@ -49,6 +52,7 @@ extension ModulesConfig {
         case "system": system = on
         case "recorder": recorder = on
         case "mic": mic = on
+        case "macros": macros = on
         default: break
         }
     }
@@ -137,7 +141,7 @@ struct ModulesSettingsView: View {
             } header: {
                 Text("Sichern & Übertragen")
             } footer: {
-                Hint("Alle Einstellungen in einer Datei – für einen neuen Mac.", more: "Gesichert werden Docks mit Position und Design, Kürzel, Module und Textbausteine. Der Verlauf der Zwischenablage bleibt privat und wird nicht gesichert.")
+                Hint("Alle Einstellungen in einer Datei – für einen neuen Mac.", more: "Gesichert werden Docks mit Position und Design, Kürzel, Module, Makros und Textbausteine. Der Verlauf der Zwischenablage bleibt privat und wird nicht gesichert.")
             }
 
             Section {
@@ -145,7 +149,7 @@ struct ModulesSettingsView: View {
             } header: {
                 Text("Zurücksetzen")
             } footer: {
-                Hint("Entfernt alle Docks und setzt Design, Kürzel und Module auf Anfang. Textbausteine und Verlauf bleiben.")
+                Hint("Entfernt alle Docks und setzt Design, Kürzel und Module auf Anfang. Textbausteine, Makros und Verlauf bleiben.")
             }
         }
         .formStyle(.grouped)
@@ -491,6 +495,7 @@ struct SetupView: View {
             if !c.clipboard.appJumps.isEmpty { list.append("App-Sprünge") }
         }
         if c.modules.shelf && c.clipboard.finderCut { list.append("⌘X im Finder") }
+        if c.modules.macros { list.append("Makros") }
         if c.modules.docks && c.showBadges { list.append("Hinweis-Punkte in Docks") }
         return list
     }

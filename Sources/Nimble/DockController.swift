@@ -39,6 +39,8 @@ final class DockController: NSObject {
     private var launchTimer: Timer?
 
     var openSettings: (@MainActor () -> Void)?
+    /// Einstellungen am Reiter „Makros“ öffnen
+    var openMacros: (@MainActor () -> Void)?
     /// Nach jeder Synchronisierung (für Menüleisten-Werte, Kachel, Zähler)
     var afterSync: (@MainActor () -> Void)?
 
@@ -988,6 +990,12 @@ final class DockController: NSObject {
                 guard error != nil else { return }
                 Task { @MainActor [weak self] in self?.endLaunch(path) }
             }
+        } else if item.isMacro {
+            sender.flashClick()
+            // Kurz warten, damit ein Pop-up-Dock schon weg ist
+            if let id = item.macroID {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MacroController.shared.start(id) }
+            }
         } else {
             sender.flashClick()
             NSWorkspace.shared.open(item.url)
@@ -1011,6 +1019,11 @@ final class DockController: NSObject {
             pos += 1
         }
         store.config.docks[i].items = items
+    }
+
+    func add(macro: Macro, to id: UUID) {
+        guard let i = store.index(of: id), !store.config.docks[i].items.contains(where: { $0.macroID == macro.id }) else { return }
+        store.config.docks[i].items.append(.macro(macro))
     }
 
     /// Eintrag per Drag & Drop umsortieren oder in ein anderes Dock verschieben
@@ -1083,7 +1096,10 @@ final class DockController: NSObject {
         // 1. Das angeklickte Symbol (Apps: oben Öffnen bzw. Ausblenden/Beenden, beim Öffnen passend eingesetzt)
         if let item, let ref {
             if item.isApp { AppMenuSection.attach(to: menu, appURL: item.url) }
-            if item.isLink {
+            if item.isMacro {
+                if store.config.modules.macros { entry("Makro bearbeiten …", #selector(editMacro(_:)), ref) }
+                entry("Symbol ändern …", #selector(editLink(_:)), ref)
+            } else if item.isLink {
                 entry("Link bearbeiten …", #selector(editLink(_:)), ref)
             } else if !item.isSeparator {
                 entry("Im Finder zeigen", #selector(revealItem(_:)), ref)
@@ -1110,6 +1126,19 @@ final class DockController: NSObject {
         let add = NSMenu()
         entry("App …", #selector(addViaPanel(_:)), dockID, in: add)
         entry("Link …", #selector(addLink(_:)), dockID, in: add)
+        if store.config.modules.macros {
+            let sub = NSMenu()
+            for macro in store.config.macros {
+                let there = dock?.items.contains { $0.macroID == macro.id } == true
+                entry(macro.displayName, #selector(addMacro(_:)), [dockID, macro.id], in: sub)
+                if there { sub.items.last?.state = .on; sub.items.last?.action = nil }
+            }
+            if !store.config.macros.isEmpty { sub.addItem(.separator()) }
+            entry("Neues Makro …", #selector(newMacro(_:)), nil, in: sub)
+            let parent = NSMenuItem(title: "Makro", action: nil, keyEquivalent: "")
+            parent.submenu = sub
+            add.addItem(parent)
+        }
         add.addItem(.separator())
         let fm = FileManager.default
         let folders: [(String, URL?)] = [
@@ -1364,6 +1393,20 @@ final class DockController: NSObject {
         openSettings?()
         LinkEditing.shared.begin(dockID: loc.ref.dockID, item: item)
     }
+
+    @objc private func editMacro(_ sender: NSMenuItem) {
+        guard let loc = locate(sender) else { return }
+        MacroSelection.shared.id = store.config.docks[loc.dock].items[loc.item].macroID
+        openMacros?()
+    }
+
+    @objc private func addMacro(_ sender: NSMenuItem) {
+        guard let ids = sender.representedObject as? [UUID], ids.count == 2,
+              let macro = store.config.macros.first(where: { $0.id == ids[1] }) else { return }
+        add(macro: macro, to: ids[0])
+    }
+
+    @objc private func newMacro(_ sender: NSMenuItem) { openMacros?() }
 
     @objc private func addLink(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }

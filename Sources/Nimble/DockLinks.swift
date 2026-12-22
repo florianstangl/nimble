@@ -17,7 +17,7 @@ enum LinkIcon {
         "airplane", "car", "bicycle", "figure.walk", "mountain.2", "leaf", "cup.and.saucer", "fork.knife",
         "bubble.left.and.bubble.right", "phone", "person.2", "building.2", "cloud", "lock", "key", "gearshape",
         "hammer", "wrench.and.screwdriver", "terminal", "chevron.left.forwardslash.chevron.right", "checklist", "list.bullet", "pencil", "paintbrush",
-        "heart", "star", "flag", "bolt", "sparkles", "gamecontroller", "pawprint", "lightbulb",
+        "heart", "star", "flag", "bolt", "sparkles", "wand.and.stars", "gamecontroller", "pawprint", "lightbulb",
     ].filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil }
 
     static let colors: [String] = [
@@ -121,7 +121,9 @@ final class LinkDraft: ObservableObject, Identifiable {
         iconFile = item?.iconFile
     }
 
-    var normalized: String? { DockItem.normalizeLink(address) }
+    /// Makro-Kachel: Nur Symbol und Farbe lassen sich ändern, der Name kommt vom Makro
+    var isMacro: Bool { address.hasPrefix(DockItem.macroScheme) }
+    var normalized: String? { isMacro ? address : DockItem.normalizeLink(address) }
 }
 
 /// Welcher Link gerade im Editor ist – auch aus dem Kontextmenü eines Docks heraus
@@ -166,14 +168,15 @@ struct LinkEditorView: View {
                     .resizable()
                     .frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(draft.itemID == nil ? "Link hinzufügen" : "Link bearbeiten").font(.headline)
-                    Text("Ein Klick im Dock öffnet die Adresse im Standardbrowser.")
+                    Text(draft.isMacro ? "Symbol für „\(draft.title)“" : draft.itemID == nil ? "Link hinzufügen" : "Link bearbeiten").font(.headline)
+                    Text(draft.isMacro ? "Ein Klick im Dock startet das Makro." : "Ein Klick im Dock öffnet die Adresse im Standardbrowser.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            if !draft.isMacro {
+              VStack(alignment: .leading, spacing: 6) {
                 TextField("Adresse, z. B. leben-offroad.de", text: $draft.address)
                     .textFieldStyle(.roundedBorder)
                 if !draft.address.isEmpty && draft.normalized == nil {
@@ -183,6 +186,7 @@ struct LinkEditorView: View {
                 }
                 TextField("Name (leer = Adresse)", text: $draft.title)
                     .textFieldStyle(.roundedBorder)
+              }
             }
 
             Text("Symbol").font(.subheadline.weight(.semibold))
