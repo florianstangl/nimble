@@ -427,15 +427,18 @@ struct DockDetailView: View {
     var body: some View {
         Form {
             general
+            content
             kindSection
             arrangement
             design
             if !dock.useGlobalStyle {
                 StyleEditor(style: $dock.style, kind: dock.kind, circleRadius: dock.radius, collapse: dock.collapse)
             }
-            content
         }
         .formStyle(.grouped)
+        // Leeres Dock: Inhalt steht offen da und bleibt es, während man die ersten Apps hinzufügt
+        .onAppear { if dock.items.isEmpty { contentFold.open = true } }
+        .onChange(of: dock.items.isEmpty) { _, empty in if empty { contentFold.open = true } }
         // Optionen, die zur Art passen, gleiten weich herein statt zu springen
         .animation(motion, value: dock.kind)
         .animation(motion, value: dock.useGlobalStyle)
@@ -469,7 +472,111 @@ struct DockDetailView: View {
         }
     }
 
-    // 2. Eine Wahl statt mehrerer abhängiger Schalter – als Kacheln nebeneinander, spart auf kleinen Bildschirmen Höhe
+    @StateObject private var contentFold = ContentFold()
+
+    // 2. Inhalt: erst die Apps wählen, dann einstellen. Sobald etwas drin ist, lässt er sich zuklappen
+    private var content: some View {
+        Section {
+            if !dock.items.isEmpty { contentHeader }
+            if dock.items.isEmpty || contentFold.open { contentRows }
+        } header: {
+            Text("Inhalt")
+        }
+    }
+
+    /// Zeile zum Auf- und Zuklappen; zugeklappt zeigt sie die Symbole
+    private var contentHeader: some View {
+        let items = dock.items.filter { !$0.isSeparator }
+        return Button {
+            withAnimation(motion) { contentFold.open.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(contentFold.open ? 90 : 0))
+                    .frame(width: 12)
+                Text(items.count == 1 ? "1 Eintrag" : "\(items.count) Einträge")
+                Spacer()
+                if !contentFold.open {
+                    HStack(spacing: 4) {
+                        ForEach(items.prefix(10)) { item in
+                            Image(nsImage: IconView.icon(for: item)).resizable().frame(width: 20, height: 20)
+                        }
+                        if items.count > 10 { Text("+\(items.count - 10)").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(contentFold.open ? "Inhalt zuklappen" : "Apps, Ordner und Links hinzufügen, ordnen oder entfernen")
+    }
+
+    @ViewBuilder
+    private var contentRows: some View {
+        ForEach(Array(dock.items.enumerated()).filter { !(dock.kind.isCircle && $0.element.isSeparator) }, id: \.element.id) { index, item in
+            HStack(spacing: 8) {
+                if item.isSeparator {
+                    Image(systemName: "minus")
+                        .frame(width: 22, height: 22)
+                        .foregroundStyle(.secondary)
+                    Text("Trennstrich").foregroundStyle(.secondary)
+                } else {
+                    Image(nsImage: IconView.icon(for: item))
+                        .resizable()
+                        .frame(width: 22, height: 22)
+                    Text(item.name)
+                        .foregroundStyle(item.exists ? Color.primary : Color.secondary)
+                    if item.isLink {
+                        Text(item.title?.isEmpty == false ? item.linkHost : "Link")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button { links.begin(dockID: dock.id, item: item) } label: { Image(systemName: "pencil") }
+                            .help(item.isMacro ? "Symbol ändern" : "Link bearbeiten")
+                    }
+                    if item.isFolder {
+                        Text("Ordner").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !item.exists {
+                        Text("nicht gefunden").font(.caption).foregroundStyle(.red)
+                    }
+                }
+                Spacer()
+                Button { moveItem(index, by: -1) } label: { Image(systemName: "chevron.up") }
+                    .disabled(index == 0)
+                Button { moveItem(index, by: 1) } label: { Image(systemName: "chevron.down") }
+                    .disabled(index == dock.items.count - 1)
+                Button { dock.items.remove(at: index) } label: { Image(systemName: "trash") }
+            }
+            .buttonStyle(.borderless)
+        }
+        HStack {
+            Button("App hinzufügen …") {
+                let id = dock.id
+                controller.chooseApps { urls in controller.add(urls: urls, to: id) }
+            }
+            Button("Ordner hinzufügen …") {
+                let id = dock.id
+                controller.chooseApps(foldersOnly: true) { urls in controller.add(urls: urls, to: id) }
+            }
+            Button("Link hinzufügen …") { links.begin(dockID: dock.id) }
+            if !dock.kind.isCircle {
+                Button("Trennstrich") { dock.items.append(.separator()) }
+            }
+        }
+        if store.config.modules.macros && !store.config.macros.isEmpty {
+            Menu("Makro hinzufügen") {
+                ForEach(store.config.macros) { macro in
+                    Button(macro.displayName) { controller.add(macro: macro, to: dock.id) }
+                        .disabled(dock.items.contains { $0.macroID == macro.id })
+                }
+            }
+            .fixedSize()
+        }
+        Hint("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen – Links auch aus der Adresszeile des Browsers.")
+    }
+
+    // 3. Eine Wahl statt mehrerer abhängiger Schalter – als Kacheln nebeneinander, spart auf kleinen Bildschirmen Höhe
     private var kindSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
@@ -509,7 +616,7 @@ struct DockDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82) }
 
-    // 3. Nur die Optionen, die zur gewählten Art passen
+    // 4. Nur die Optionen, die zur gewählten Art passen
     @ViewBuilder
     private var arrangement: some View {
         let kind = dock.kind
@@ -588,7 +695,7 @@ struct DockDetailView: View {
         }
     }
 
-    // 4. Design: gemeinsam oder eigenes
+    // 5. Design: gemeinsam oder eigenes
     private var design: some View {
         Section {
             Toggle("Eigenes Design für dieses Dock", isOn: Binding(
@@ -623,73 +730,6 @@ struct DockDetailView: View {
         }
     }
 
-    // 5. Inhalt
-    private var content: some View {
-        Section {
-            ForEach(Array(dock.items.enumerated()).filter { !(dock.kind.isCircle && $0.element.isSeparator) }, id: \.element.id) { index, item in
-                HStack(spacing: 8) {
-                    if item.isSeparator {
-                        Image(systemName: "minus")
-                            .frame(width: 22, height: 22)
-                            .foregroundStyle(.secondary)
-                        Text("Trennstrich").foregroundStyle(.secondary)
-                    } else {
-                        Image(nsImage: IconView.icon(for: item))
-                            .resizable()
-                            .frame(width: 22, height: 22)
-                        Text(item.name)
-                            .foregroundStyle(item.exists ? Color.primary : Color.secondary)
-                        if item.isLink {
-                            Text(item.title?.isEmpty == false ? item.linkHost : "Link")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Button { links.begin(dockID: dock.id, item: item) } label: { Image(systemName: "pencil") }
-                                .help(item.isMacro ? "Symbol ändern" : "Link bearbeiten")
-                        }
-                        if item.isFolder {
-                            Text("Ordner").font(.caption).foregroundStyle(.secondary)
-                        }
-                        if !item.exists {
-                            Text("nicht gefunden").font(.caption).foregroundStyle(.red)
-                        }
-                    }
-                    Spacer()
-                    Button { moveItem(index, by: -1) } label: { Image(systemName: "chevron.up") }
-                        .disabled(index == 0)
-                    Button { moveItem(index, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .disabled(index == dock.items.count - 1)
-                    Button { dock.items.remove(at: index) } label: { Image(systemName: "trash") }
-                }
-                .buttonStyle(.borderless)
-            }
-            HStack {
-                Button("App hinzufügen …") {
-                    let id = dock.id
-                    controller.chooseApps { urls in controller.add(urls: urls, to: id) }
-                }
-                Button("Ordner hinzufügen …") {
-                    let id = dock.id
-                    controller.chooseApps(foldersOnly: true) { urls in controller.add(urls: urls, to: id) }
-                }
-                Button("Link hinzufügen …") { links.begin(dockID: dock.id) }
-                if !dock.kind.isCircle {
-                    Button("Trennstrich") { dock.items.append(.separator()) }
-                }
-            }
-            if store.config.modules.macros && !store.config.macros.isEmpty {
-                Menu("Makro hinzufügen") {
-                    ForEach(store.config.macros) { macro in
-                        Button(macro.displayName) { controller.add(macro: macro, to: dock.id) }
-                            .disabled(dock.items.contains { $0.macroID == macro.id })
-                    }
-                }
-                .fixedSize()
-            }
-            Hint("Oder Apps, Ordner und Dateien aus dem Finder direkt auf das Dock ziehen – Links auch aus der Adresszeile des Browsers.")
-        } header: {
-            Text("Inhalt (\(dock.items.filter { !$0.isSeparator }.count))")
-        }
-    }
-
     private func moveItem(_ index: Int, by offset: Int) {
         let target = index + offset
         guard dock.items.indices.contains(target) else { return }
@@ -702,6 +742,11 @@ struct DockDetailView: View {
 /// Welche Art-Kachel gerade unter der Maus ist (ObservableObject, weil SwiftUI-Makros hier nicht gehen)
 final class HoveredKind: ObservableObject {
     @Published var kind: DockKind?
+}
+
+/// Ist „Inhalt“ in den Dock-Einstellungen aufgeklappt?
+final class ContentFold: ObservableObject {
+    @Published var open = false
 }
 
 /// Vorn Symbol und Name der Art; unter der Maus klappt die Kachel um und zeigt das eigene Dock in dieser Art –

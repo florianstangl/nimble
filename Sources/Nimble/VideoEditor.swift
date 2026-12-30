@@ -5,6 +5,17 @@ import SwiftUI
 
 // MARK: - Modell
 
+/// Bereich, der gerade der Maus folgt (solange gehalten wird)
+struct CoverFollow {
+    let cover: Cover
+    /// Originalzeit und Ergebniszeit, an der das Halten begann
+    let start: Double
+    let startOutput: Double
+    /// Aktuelle Mitte 0…1
+    var center: (x: Double, y: Double)
+    var points: [Cover.Point]
+}
+
 /// Schneiden und Exportieren einer Aufnahme. Die Zeitleiste zeigt das Ergebnis: Bild oben, darunter jede Tonquelle
 /// mit Wellenform. „S“ schneidet an der Abspielposition in allen Spuren. Ein Klick wählt den Teil genau der
 /// angeklickten Spur: Bild → ⌫ nimmt den Teil ganz heraus (Bild und Ton), „Standbild“ hält nur das Bild an;
@@ -49,7 +60,17 @@ final class VideoEditModel: ObservableObject {
     @Published var playing = false
     @Published private(set) var state = EditState()
     @Published private(set) var timeline = EditTimeline(duration: 0, state: EditState())
-    @Published var selection: Selection?
+    @Published var selection: Selection? {
+        didSet { if selection != nil { selectedCoverID = nil } }
+    }
+    /// Ausgewählter verdeckter Bereich (Unschärfe) – immer nur entweder ein Teil oder ein Bereich
+    @Published var selectedCoverID: UUID? {
+        didSet { if selectedCoverID != nil { selection = nil } }
+    }
+    /// Der Bereich, der gerade der Maus folgt – die Vorschau zeigt ihn solange nicht (die Fläche darüber zeichnet ihn)
+    @Published private(set) var follow: CoverFollow?
+    /// Aussehen für neue Bereiche
+    @Published var coverLook: Cover.Look = .blur
     /// 1 = ganze Aufnahme sichtbar
     @Published var zoom: Double = 1
     @Published var sources: [Source] = []
@@ -89,6 +110,7 @@ final class VideoEditModel: ObservableObject {
     private var undoStack: [EditState] = []
     private var redoStack: [EditState] = []
     private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
     private var videoTrack: AVAssetTrack?
     private var videoRange = CMTimeRange.zero
     private var videoTransform = CGAffineTransform.identity
@@ -146,6 +168,15 @@ final class VideoEditModel: ObservableObject {
             timeline = EditTimeline(duration: d, state: state)
             timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
                 MainActor.assumeIsolated { self?.playerMoved(time.seconds) }
+            }
+            // Am Ende meldet sich der Zeit-Beobachter nicht mehr – ohne das hier bliebe der Knopf auf „Pause“
+            endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+                let item = (note.object as? AVPlayerItem).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self, let now = self.player.currentItem, item == ObjectIdentifier(now), self.follow == nil else { return }
+                    self.playing = false
+                    self.current = self.timeline.length
+                }
             }
             rebuild(keepSource: 0)
             loaded = true
@@ -237,11 +268,12 @@ final class VideoEditModel: ObservableObject {
     /// Zeichner für Vorschau und Export – nil, wenn nichts einzuzeichnen ist
     private func videoComposition(for comp: AVComposition) -> AVVideoComposition? {
         let drawsPointer = pointer != nil && pointerStyle != .none
-        guard drawsPointer || !state.taps.isEmpty, naturalSize.width > 0,
+        let covers = state.covers.filter { $0.id != follow?.cover.id }
+        guard drawsPointer || !state.taps.isEmpty || !covers.isEmpty, naturalSize.width > 0,
               let track = comp.tracks(withMediaType: .video).first else { return nil }
         let script = PointerScript(style: drawsPointer ? pointerStyle : .none, color: pointerColor, timeline: timeline,
                                    frozen: state.frozen, track: pointer, cursorImages: cursorImages, taps: state.taps,
-                                   size: naturalSize)
+                                   covers: covers, size: naturalSize)
         let vc = AVMutableVideoComposition()
         vc.customVideoCompositorClass = PointerCompositor.self
         vc.frameDuration = CMTime(value: 1, timescale: 30)
@@ -294,6 +326,155 @@ final class VideoEditModel: ObservableObject {
         var next = state
         next.taps = []
         commit(next)
+    }
+
+    // MARK: Verdeckte Bereiche (Unschärfe)
+
+    var selectedCover: Cover? { state.covers.first { $0.id == selectedCoverID } }
+
+    /// Bereiche, die an der Abspielposition zu sehen sind – der oberste zuletzt
+    var visibleCovers: [Cover] {
+        let s = timeline.source(current)
+        return state.covers.filter { $0.visible(at: s) }
+    }
+
+    /// Neuer Bereich ab der Abspielposition (Lage 0…1, oben links); gilt erst einmal `Cover.defaultDuration`
+    func addCover(_ r: CGRect) {
+        guard loaded, naturalSize.width > 0, timeline.length > 0 else { return }
+        if playing { togglePlay() }
+        // Ganz am Ende bliebe kein Platz – dann beginnt er etwas früher
+        let from = min(current, max(0, timeline.length - 0.5))
+        let a = timeline.source(from), b = timeline.source(min(from + Cover.defaultDuration, timeline.length))
+        let cover = Cover(range: a...max(b, a + Cover.minDuration), width: r.width, height: r.height,
+                          path: [.init(t: a, x: r.midX, y: r.midY)], look: coverLook)
+        var next = state
+        next.covers.append(cover)
+        commit(next)
+        selectedCoverID = cover.id
+    }
+
+    func changeCover(_ id: UUID, _ change: (inout Cover) -> Void) {
+        guard let i = state.covers.firstIndex(where: { $0.id == id }) else { return }
+        var next = state
+        change(&next.covers[i])
+        commit(next)
+    }
+
+    /// Aussehen des ausgewählten Bereichs – und aller, die danach kommen
+    func setCoverLook(_ look: Cover.Look) {
+        coverLook = look
+        if let id = selectedCoverID { changeCover(id) { $0.look = look } }
+    }
+
+    func removeCover(_ id: UUID) {
+        var next = state
+        next.covers.removeAll { $0.id == id }
+        if selectedCoverID == id { selectedCoverID = nil }
+        commit(next)
+    }
+
+    func removeAllCovers() {
+        var next = state
+        next.covers = []
+        selectedCoverID = nil
+        commit(next)
+    }
+
+    // MARK: Bereich in der Zeitleiste kürzen/verlängern
+
+    private var coverEditStart: EditState?
+
+    func beginCoverEdit(_ id: UUID) {
+        selectedCoverID = id
+        coverEditStart = state
+    }
+
+    /// Während des Ziehens: Anfang oder Ende an Originalzeit `s` (ohne Neuzeichnen der Vorschau)
+    func updateCover(_ id: UUID, start: Bool, to s: Double) {
+        guard let i = state.covers.firstIndex(where: { $0.id == id }) else { return }
+        let r = state.covers[i].range
+        state.covers[i].range = start
+            ? min(max(s, 0), r.upperBound - Cover.minDuration)...r.upperBound
+            : r.lowerBound...max(min(s, duration), r.lowerBound + Cover.minDuration)
+    }
+
+    func endCoverEdit() {
+        guard let start = coverEditStart else { return }
+        coverEditStart = nil
+        guard start != state else { return }
+        undoStack.append(start)
+        redoStack.removeAll()
+        redraw()
+    }
+
+    // MARK: Bereich der Maus nachführen
+
+    /// Halten beginnt: Das Video läuft ab der Abspielposition, jeder Zeitpunkt merkt sich die Lage der Maus
+    func beginFollow(_ id: UUID) {
+        guard follow == nil, let cover = state.covers.first(where: { $0.id == id }) else { return }
+        if playing { togglePlay() }
+        guard current < timeline.length - 0.05 else { return }
+        let s = timeline.source(current)
+        let c = cover.center(at: s)
+        follow = CoverFollow(cover: cover, start: s, startOutput: current, center: c, points: [.init(t: s, x: c.x, y: c.y)])
+        selectedCoverID = id
+        updatePointer()   // ohne diesen Bereich – man sieht, was man verdeckt
+        togglePlay()
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        followTimer = timer
+    }
+
+    private var followTimer: Timer?
+
+    /// Maus bewegt: neue Mitte 0…1
+    func moveFollow(x: Double, y: Double) {
+        follow?.center = (min(max(x, 0), 1), min(max(y, 0), 1))
+    }
+
+    private func followTick() {
+        guard follow != nil else { return }
+        let t = player.currentTime().seconds
+        // Am Rate-Wert ablesen: `playing` zieht am Videoende nicht verlässlich nach
+        guard player.rate != 0 else {
+            if t >= timeline.length - 0.05 {   // Ende des Videos erreicht
+                recordFollow(at: timeline.source(t))
+                endFollow()
+                return
+            }
+            // Direkt nach einem Schnitt ist die Vorschau neu und lässt den ersten Start fallen – noch einmal anstoßen
+            player.play()
+            playing = true
+            return
+        }
+        recordFollow(at: timeline.source(t))
+    }
+
+    /// Lage der Maus für Originalzeit `s` festhalten (nur vorwärts)
+    func recordFollow(at s: Double) {
+        guard var f = follow, let last = f.points.last, s > last.t + 0.001 else { return }
+        f.points.append(.init(t: s, x: f.center.x, y: f.center.y))
+        follow = f
+    }
+
+    /// Loslassen: Der Bereich endet hier. Nur kurz angetippt → nichts ändern, zurück an den Anfang
+    func endFollow() {
+        guard let f = follow else { return }
+        followTimer?.invalidate()
+        followTimer = nil
+        if playing { togglePlay() }
+        let end = f.points.last?.t ?? f.start
+        follow = nil
+        guard timeline.output(end) - f.startOutput >= 0.25 else {
+            updatePointer()
+            seek(to: f.startOutput)
+            return
+        }
+        current = timeline.output(end)
+        updatePointer()   // Bereich wieder zeigen, auch wenn sich nichts geändert hat
+        changeCover(f.cover.id) { $0.follow(f.points, from: f.start, to: end) }
     }
 
     /// Zeigerart oder Farbe geändert: nur den Zeichner der Vorschau tauschen
@@ -588,9 +769,21 @@ final class VideoEditModel: ObservableObject {
         apply(next, keepSource: keep)
     }
 
+    /// Nur das Gezeichnete hat sich geändert (Fingertipps, Unschärfe)
+    private func redraw() {
+        timeline = EditTimeline(duration: duration, state: state)
+        updatePointer()
+        if !playing { seek(to: current) }   // angehalten zeichnet der Player erst nach einem Sprung neu
+    }
+
     private func apply(_ next: EditState, keepSource: Double) {
+        let sameCut = next.withoutDrawing == state.withoutDrawing
         state = next
         timeline = EditTimeline(duration: duration, state: next)
+        if sameCut {   // nur Fingertipps oder Unschärfe: Vorschau behalten, nur neu zeichnen
+            redraw()
+            return
+        }
         zoom = min(zoom, maxZoom)
         rebuild(keepSource: keepSource)
     }
@@ -671,6 +864,7 @@ final class VideoEditModel: ObservableObject {
     }
 
     func export() {
+        endFollow()   // falls das Loslassen der Maus verloren ging – sonst fehlte der Bereich im Video
         guard exportProgress == nil else { return }
         if options.format.isText {
             exportTranscript()
@@ -782,9 +976,13 @@ final class VideoEditModel: ObservableObject {
     }
 
     func close() {
+        followTimer?.invalidate()
+        followTimer = nil
         player.pause()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
         player.replaceCurrentItem(with: nil)
     }
 
@@ -875,10 +1073,12 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
             model.cancelExport()
             return true
         }
+        if model.follow != nil { return true }   // Bereich folgt gerade der Maus – erst loslassen
         switch (event.keyCode, cmd) {
         case (49, false): model.togglePlay()
         case (1, false), (11, true): model.cut()
-        case (51, false), (117, false): model.deleteSelection()
+        case (51, false), (117, false):
+            if let id = model.selectedCoverID { model.removeCover(id) } else { model.deleteSelection() }
         case (3, false): if model.selectionIsFrozen { model.restoreSelection() } else { model.freezeSelection() }
         case (6, true): if shift { model.redo() } else { model.undo() }
         case (14, true): model.export()
@@ -890,7 +1090,9 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         case (119, _): model.seek(to: model.keptDuration)
         case (24, true), (69, true): model.zoom = min(model.maxZoom, model.zoom * 1.5)
         case (27, true), (78, true): model.zoom = max(1, model.zoom / 1.5)
-        case (53, false): model.selection = nil
+        case (53, false):
+            model.selection = nil
+            model.selectedCoverID = nil
         default: return false
         }
         return true

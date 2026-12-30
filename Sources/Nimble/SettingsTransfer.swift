@@ -102,8 +102,7 @@ enum SettingsTransfer {
 
     /// Spiegelt die Apps des macOS-Docks in thematische Docks. Eine frühere Aufteilung wird ersetzt,
     /// selbst angelegte Docks bleiben. Das macOS-Dock wird nicht verändert.
-    /// `lock`: in der Einrichtung beim ersten Start – Neue verschieben oder entfernen so nicht aus Versehen Symbole
-    static func splitMacDock(controller: DockController, lock: Bool = false) {
+    static func splitMacDock(controller: DockController) {
         let store = DockStore.shared
         var config = store.config
         config.docks.removeAll(where: \.fromSplit)
@@ -121,7 +120,6 @@ enum SettingsTransfer {
             if let free { taken.append(free) }
         }
         config.docks.append(contentsOf: docks)
-        if lock { config.docksLocked = true }
         apply(config, controller: controller, select: docks.first?.id)
     }
 

@@ -17,6 +17,16 @@ struct EditState: Equatable, Sendable {
     var levels: [Int: [AudioLevel]] = [:]
     /// Fingertipps, von Hand gesetzt (iPhone-Aufnahmen kennen keine Berührungen) – Originalzeit, sortiert
     var taps: [Tap] = []
+    /// Verdeckte Bereiche im Bild (unscharf oder schwarz), in der Reihenfolge, in der sie entstanden
+    var covers: [Cover] = []
+
+    /// Nur Schnitt und Ton – was auf das Bild gezeichnet wird, zählt nicht
+    var withoutDrawing: EditState {
+        var s = self
+        s.taps = []
+        s.covers = []
+        return s
+    }
 
     /// Ein Tipp: Zeit in der Aufnahme, Ort 0…1 im Bild (oben links)
     struct Tap: Equatable, Sendable {
@@ -36,7 +46,7 @@ struct EditState: Equatable, Sendable {
 
     /// Ändert sich das Ergebnis? (Schnitte allein ändern nichts.)
     var changesResult: Bool {
-        !removed.isEmpty || !frozen.isEmpty || !taps.isEmpty || muted.values.contains { !$0.isEmpty }
+        !removed.isEmpty || !frozen.isEmpty || !taps.isEmpty || !covers.isEmpty || muted.values.contains { !$0.isEmpty }
             || levels.values.contains { $0.contains { !$0.isNeutral } }
     }
 
@@ -75,6 +85,96 @@ struct EditState: Equatable, Sendable {
         right.fadeIn = 0
         list.replaceSubrange(i...i, with: [left, right].filter { !$0.isNeutral })
         levels[lane] = list.isEmpty ? nil : list
+    }
+}
+
+/// Verdeckter Bereich im Bild. Zeiten in Sekunden der Originaldatei, Orte und Größen 0…1 im Bild (oben links).
+/// Er kann der Maus nachgeführt sein: `path` hält die Mitte je Zeitpunkt fest, dazwischen wird gerade verbunden.
+struct Cover: Equatable, Sendable, Identifiable {
+    enum Look: String, Sendable, CaseIterable { case blur, black }
+    struct Point: Equatable, Sendable { var t: Double; var x: Double; var y: Double }
+
+    /// So lange gilt ein frisch aufgezogener Bereich, solange nichts anderes eingestellt ist (Sekunden)
+    static let defaultDuration = 3.0
+    static let minDuration = 0.1
+    /// Bilder liegen nicht genau auf den Grenzen – lieber ein Bild zu viel verdecken als eines zu wenig
+    static let slack = 0.02
+    /// Die Hand läuft dem Bild hinterher: So weit vorausgeschaut deckt der Bereich auch die Orte ab, die er erst
+    /// gleich erreicht. Steht er still, ändert das nichts.
+    static let lookAhead = 0.25
+
+    var id = UUID()
+    var range: ClosedRange<Double>
+    var width: Double
+    var height: Double
+    /// Mitte des Bereichs, nach Zeit sortiert, mindestens ein Punkt (davor und danach gilt der erste bzw. letzte)
+    var path: [Point]
+    var look: Look = .blur
+
+    var moves: Bool { path.count > 1 }
+    func visible(at s: Double) -> Bool { s >= range.lowerBound - Self.slack && s <= range.upperBound + Self.slack }
+
+    /// Mitte zur Originalzeit `s`
+    func center(at s: Double) -> (x: Double, y: Double) {
+        guard let first = path.first, let last = path.last else { return (0.5, 0.5) }
+        if s <= first.t { return (first.x, first.y) }
+        if s >= last.t { return (last.x, last.y) }
+        var lo = 0, hi = path.count - 1
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if path[mid].t <= s { lo = mid } else { hi = mid }
+        }
+        let a = path[lo], b = path[hi]
+        let q = b.t - a.t > 1e-9 ? (s - a.t) / (b.t - a.t) : 1
+        return (a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q)
+    }
+
+    /// Lage zur Originalzeit `s`, 0…1, oben links (kann über den Bildrand ragen)
+    func rect(at s: Double) -> CGRect {
+        let c = center(at: s)
+        return CGRect(x: c.x - width / 2, y: c.y - height / 2, width: width, height: height)
+    }
+
+    /// Was zur Zeit `s` verdeckt wird: der Bereich samt den Orten, die er bis `lookAhead` später erreicht
+    func coveredRect(at s: Double) -> CGRect {
+        guard moves else { return rect(at: s) }
+        let end = min(s + Self.lookAhead, max(s, range.upperBound))
+        var r = rect(at: s).union(rect(at: end))
+        for p in path where p.t > s && p.t < end { r = r.union(rect(at: p.t)) }
+        return r
+    }
+
+    /// Ganzen Bereich samt Weg verschieben (Mitte bleibt im Bild, wo der Weg es zulässt)
+    mutating func shift(dx: Double, dy: Double) {
+        for i in path.indices {
+            path[i].x = min(max(path[i].x + dx, 0), 1)
+            path[i].y = min(max(path[i].y + dy, 0), 1)
+        }
+    }
+
+    /// Nachgeführten Weg ab `start` einsetzen; davor bleibt alles, danach endet der Bereich mit `end`
+    mutating func follow(_ points: [Point], from start: Double, to end: Double) {
+        let kept = path.filter { $0.t < start - 1e-6 }
+        path = Self.simplified(kept + points.filter { $0.t >= start - 1e-6 })
+        range = min(range.lowerBound, start)...max(end, start + Self.minDuration)
+    }
+
+    /// Punkte weglassen, die nichts beitragen (Maus stand still). Erster und letzter Punkt eines Stillstands bleiben –
+    /// sonst würde aus „warten, dann springen“ ein langsames Gleiten.
+    static func simplified(_ points: [Point]) -> [Point] {
+        var out: [Point] = []
+        for p in points {
+            if out.count >= 2 {
+                let a = out[out.count - 2], b = out[out.count - 1]
+                if a.x == b.x, a.y == b.y, b.x == p.x, b.y == p.y {
+                    out[out.count - 1] = p
+                    continue
+                }
+            }
+            out.append(p)
+        }
+        if out.count == 2, out[0].x == out[1].x, out[0].y == out[1].y { out.removeLast() }
+        return out
     }
 }
 

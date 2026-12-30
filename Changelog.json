@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.26",
+    "date": "2026-12",
+    "summary": "Neu: Bereiche im Video unscharf machen – die Unschärfe folgt auf Wunsch deiner Maus.",
+    "items": [
+      { "type": "neu", "text": "Bearbeitungsfenster für Bildschirmvideos: Zieh im Bild ein Rechteck auf, und der Bereich ist ab dieser Stelle unscharf oder schwarz abgedeckt – alles davor bleibt sichtbar." },
+      { "type": "neu", "text": "„Halten“ am Bereich gedrückt halten: Das Video läuft, und die Unschärfe folgt deiner Maus, z. B. beim Scrollen. Loslassen beendet sie. Anfang und Ende lassen sich danach am blauen Balken in der Zeitleiste ziehen." },
+      { "type": "besser", "text": "Einstellungen eines Docks: Die Apps wählst du jetzt gleich oben, vor der Art des Docks. Ist etwas drin, lässt sich der Inhalt auf- und zuklappen." },
+      { "type": "besser", "text": "Die Einrichtung beim ersten Start ist kürzer und legt keine Docks mehr an. „macOS-Dock aufteilen“ findest du unter Einstellungen → Allgemein." },
+      { "type": "behoben", "text": "Ist ein Video im Bearbeitungsfenster zu Ende gelaufen, startet ein Klick auf „Abspielen“ es sofort wieder von vorn." }
+    ]
+  },
+  {
     "version": "1.25",
     "date": "2026-12",
     "summary": "Neu: Makros – mehrere Schritte mit einem Tastenkürzel, z. B. eine Slack-Nachricht vorbereiten.",

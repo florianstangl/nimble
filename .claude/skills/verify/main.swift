@@ -32,8 +32,8 @@ MainActor.assumeIsolated {
     let controller = DockController(store: store)
     controller.start()
 
-    // Die echte Karte aus der Einrichtung, wie SetupView sie zeigt
-    let card = DockSplitCard(store: store, controller: controller, openDockSettings: {}, inSetup: true)
+    // Die echte Karte aus Einstellungen → Allgemein
+    let card = DockSplitCard(store: store, controller: controller, openDockSettings: {})
         .padding(16).frame(width: 520)
     let host = NSHostingView(rootView: card)
     let win = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 520, height: 260),
@@ -118,7 +118,7 @@ MainActor.assumeIsolated {
             b.performClick(nil)
         } else {
             print("Knopf nicht als NSButton gefunden – rufe dieselbe Aktion auf wie der Knopf")
-            SettingsTransfer.splitMacDock(controller: controller, lock: true)
+            SettingsTransfer.splitMacDock(controller: controller)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             report("nach dem Aufteilen (\(scenario))")
@@ -128,7 +128,7 @@ MainActor.assumeIsolated {
             task.arguments = ["-x", out.appendingPathComponent("\(scenario)-bildschirm.png").path]
             try? task.run(); task.waitUntilExit()
             if scenario == "twice" {
-                // zweites Aufteilen aus Einstellungen → Allgemein (ohne Sperre)
+                // zweites Aufteilen
                 SettingsTransfer.splitMacDock(controller: controller)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     report("zweites Aufteilen")

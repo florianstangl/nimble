@@ -51,6 +51,11 @@ final class TimelineView: NSView {
     private var hoverLevel: LevelHit?
     private var levelDrag: LevelHit?
 
+    /// Balken eines verdeckten Bereichs: Anfang, Ende oder Mitte
+    enum CoverPart { case start, end, body }
+    private var hoverCover: (id: UUID, part: CoverPart)?
+    private var coverDrag: (id: UUID, part: CoverPart)?
+
     init(model: VideoEditModel) {
         self.model = model
         super.init(frame: .zero)
@@ -146,6 +151,7 @@ final class TimelineView: NSView {
             let videoSegments = tl.segments(lane: EditState.video)
             for seg in videoSegments { drawVideo(seg, in: videoLane) }
             drawTaps(in: videoLane, segments: videoSegments)
+            drawCovers(in: videoLane)
             // Tonspuren
             for (i, s) in model.sources.enumerated() {
                 let r = laneRect(i + 1)
@@ -364,6 +370,47 @@ final class TimelineView: NSView {
         }
     }
 
+    // MARK: Balken der verdeckten Bereiche
+
+    /// Balken oben in der Bildspur; überlappende rutschen untereinander (höchstens drei Reihen). Ein Bereich, dessen Zeit
+    /// ganz herausgeschnitten ist, hat keinen.
+    @MainActor func coverBars(in lane: NSRect) -> [(cover: Cover, rect: NSRect)] {
+        var rowEnds: [Double] = []
+        var out: [(Cover, NSRect)] = []
+        for c in model.state.covers.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            let a = model.timeline.output(c.range.lowerBound), b = model.timeline.output(c.range.upperBound)
+            guard b - a > 0.001 else { continue }
+            let row = rowEnds.firstIndex { $0 <= a + 0.001 } ?? rowEnds.count
+            if row < rowEnds.count { rowEnds[row] = b } else { rowEnds.append(b) }
+            out.append((c, NSRect(x: x(a), y: lane.minY + 4 + CGFloat(min(row, 2)) * 13, width: max(8, x(b) - x(a)), height: 11)))
+        }
+        return out
+    }
+
+    @MainActor private func drawCovers(in lane: NSRect) {
+        for (c, r) in coverBars(in: lane) where r.maxX >= 0 && r.minX <= bounds.width {
+            let active = c.id == model.selectedCoverID
+            let shape = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
+            (c.look == .blur ? NSColor.systemBlue : NSColor.black).withAlphaComponent(active ? 1 : 0.8).setFill()
+            shape.fill()
+            NSColor.white.withAlphaComponent(active ? 1 : 0.5).setStroke()
+            shape.lineWidth = active ? 1.5 : 1
+            shape.stroke()
+            guard r.width > 22 else { continue }
+            NSColor.white.withAlphaComponent(0.85).setFill()
+            for gx in [r.minX + 4, r.maxX - 5.5] { NSRect(x: gx, y: r.minY + 3, width: 1.5, height: r.height - 6).fill() }
+        }
+    }
+
+    @MainActor private func coverHit(at p: NSPoint) -> (id: UUID, part: CoverPart)? {
+        guard model.loaded else { return nil }
+        for (c, r) in coverBars(in: laneRect(0)).reversed() where r.insetBy(dx: -4, dy: -1).contains(p) {
+            let grab = min(8, r.width / 3)
+            return (c.id, p.x < r.minX + grab ? .start : (p.x > r.maxX - grab ? .end : .body))
+        }
+        return nil
+    }
+
     @MainActor private func drawAudio(_ seg: ClosedRange<Double>, source s: VideoEditModel.Source, in lane: NSRect) {
         let r = segmentRect(seg, in: lane)
         guard r.maxX >= 0, r.minX <= bounds.width else { return }
@@ -470,6 +517,7 @@ final class TimelineView: NSView {
             let p = convert(event.locationInWindow, from: nil)
             hoverX = p.x
             hoverLevel = levelHit(at: p)
+            hoverCover = coverHit(at: p)
             updateCursor()
             needsDisplay = true
         }
@@ -478,12 +526,17 @@ final class TimelineView: NSView {
     override func mouseExited(with event: NSEvent) {
         hoverX = nil
         hoverLevel = nil
+        hoverCover = nil
         NSCursor.arrow.set()
         needsDisplay = true
     }
 
     /// Hand über der Lautstärke-Linie (geschlossen beim Ziehen), Doppelpfeil über den Blend-Punkten
     private func updateCursor() {
+        if let part = (coverDrag ?? hoverCover)?.part {
+            (part == .body ? NSCursor.pointingHand : NSCursor.resizeLeftRight).set()
+            return
+        }
         switch (levelDrag ?? hoverLevel)?.part {
         case .line: (levelDrag != nil ? NSCursor.closedHand : NSCursor.openHand).set()
         case .fadeIn, .fadeOut: NSCursor.resizeLeftRight.set()
@@ -515,6 +568,19 @@ final class TimelineView: NSView {
         MainActor.assumeIsolated {
             guard model.loaded else { return }
             let p = convert(event.locationInWindow, from: nil)
+            // Balken eines verdeckten Bereichs: Enden ziehen; ein Klick wählt ihn und springt dorthin
+            if let hit = coverHit(at: p) {
+                if hit.part == .body {
+                    model.selectedCoverID = hit.id
+                    model.seek(to: time(p.x))
+                } else {
+                    model.beginCoverEdit(hit.id)
+                    coverDrag = hit
+                }
+                updateCursor()
+                needsDisplay = true
+                return
+            }
             // Lautstärke-Linie: ziehen statt spulen; Doppelklick setzt sie auf 100 % zurück
             if let hit = levelHit(at: p) {
                 model.beginLevelEdit(lane: hit.lane, segment: hit.level.range)
@@ -540,11 +606,18 @@ final class TimelineView: NSView {
             } else if p.y > TimelineMetrics.ruler {
                 model.selection = nil
             }
+            if p.y > TimelineMetrics.ruler { model.selectedCoverID = nil }
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
         MainActor.assumeIsolated {
+            if let drag = coverDrag {
+                let p = convert(event.locationInWindow, from: nil)
+                model.updateCover(drag.id, start: drag.part == .start, to: model.timeline.source(time(p.x)))
+                needsDisplay = true
+                return
+            }
             if levelDrag != nil {
                 dragLevel(to: convert(event.locationInWindow, from: nil))
                 return
@@ -558,6 +631,12 @@ final class TimelineView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         MainActor.assumeIsolated {
+            if coverDrag != nil {
+                coverDrag = nil
+                model.endCoverEdit()
+                hoverCover = coverHit(at: convert(event.locationInWindow, from: nil))
+                updateCursor()
+            }
             if levelDrag != nil {
                 levelDrag = nil
                 model.endLevelEdit()
@@ -594,6 +673,12 @@ final class TimelineView: NSView {
         MainActor.assumeIsolated {
             guard model.loaded else { return nil }
             let p = convert(event.locationInWindow, from: nil)
+            if let hit = coverHit(at: p) {
+                model.selectedCoverID = hit.id
+                let menu = NSMenu()
+                menu.addItem(TimelineMenuItem("Unschärfe entfernen", key: "\u{8}") { [weak self] in self?.model.removeCover(hit.id) })
+                return menu
+            }
             let t = time(p.x)
             model.seek(to: t)
             if let lane = lane(at: p.y) { model.select(lane: lane, at: t) }

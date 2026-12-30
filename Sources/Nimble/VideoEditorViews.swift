@@ -160,10 +160,12 @@ struct EditToolbar: View {
             // Ton gewählt: kein eigener Knopf – ganz stumm über das Lautsprecher-Symbol an der Spur,
             // eine einzelne Stelle mit ⌫ oder per Rechtsklick (dort auch „Ton zurückholen“)
             if model.selection?.isVideo != false {
-                Button { model.deleteSelection() } label: { Label("Löschen", systemImage: "trash") }
+                Button {
+                    if let id = model.selectedCoverID { model.removeCover(id) } else { model.deleteSelection() }
+                } label: { Label("Löschen", systemImage: "trash") }
                     .editorButton()
-                    .disabled(model.selection == nil)
-                    .help("Ausgewählten Teil herausnehmen, Bild und Ton (⌫)")
+                    .disabled(model.selection == nil && model.selectedCoverID == nil)
+                    .help(model.selectedCoverID != nil ? "Unschärfe entfernen (⌫)" : "Ausgewählten Teil herausnehmen, Bild und Ton (⌫)")
             }
             if model.selection?.isVideo == true {
                 if model.selectionIsFrozen {
@@ -204,6 +206,12 @@ struct EditToolbar: View {
     }
 
     private var info: String {
+        if model.follow != nil { return "Der Bereich folgt der Maus – loslassen beendet ihn" }
+        if let c = model.selectedCover {
+            let a = VideoEditModel.clock(model.timeline.output(c.range.lowerBound))
+            let b = VideoEditModel.clock(model.timeline.output(c.range.upperBound))
+            return "\(c.look == .blur ? "Unscharf" : "Schwarz") \(a) – \(b) · „Halten“ im Bild: Video läuft, Bereich folgt der Maus"
+        }
         guard let sel = model.selection else {
             return "S schneidet an der roten Linie · Bild oder Ton anklicken, dann ⌫"
         }
@@ -327,6 +335,27 @@ struct ExportSidebar: View {
             }
 
             if model.options.format.isVideo {
+                section("Unschärfe") {
+                    let count = model.state.covers.count
+                    HStack {
+                        Text(count == 0 ? "Kein Bereich" : count == 1 ? "1 Bereich" : "\(count) Bereiche")
+                            .foregroundStyle(count == 0 ? .secondary : .primary)
+                        Spacer()
+                        if count > 0 {
+                            Button("Alle entfernen") { model.removeAllCovers() }
+                                .controlSize(.small)
+                        }
+                    }
+                    Picker("", selection: Binding(get: { model.selectedCover?.look ?? model.coverLook },
+                                                  set: { model.setCoverLook($0) })) {
+                        Text("Unscharf").tag(Cover.Look.blur)
+                        Text("Schwarz").tag(Cover.Look.black)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Hint("Rechteck im Bild aufziehen: Ab hier ist der Bereich unscharf, zuerst für 3 Sekunden.",
+                         more: "„Halten“ am Bereich gedrückt halten: Das Video läuft, und der Bereich folgt deiner Maus – z. B. beim Scrollen. Loslassen beendet ihn. Bewegt er sich, wird er etwas größer verdeckt, weil die Hand dem Bild hinterherläuft. Den Bereich ziehen verschiebt ihn, die Ecken ändern die Größe, ⌫ löscht ihn. Anfang und Ende ziehst du am blauen Balken in der Bildspur. Für Passwörter und Kontonummern ist „Schwarz“ die sicherste Wahl.")
+                }
                 section("Fingertipps") {
                     HStack {
                         Text(model.state.taps.isEmpty ? "Keine gesetzt" : model.state.taps.count == 1 ? "1 Tipp" : "\(model.state.taps.count) Tipps")
@@ -418,7 +447,7 @@ struct ExportSidebar: View {
                     .disabled(!model.canSaveAsRecorded || model.exportProgress != nil)
                     .help("Video so, wie es aufgenommen wurde – ohne Mauszeiger, ohne Wartezeit")
                     Hint(model.canSaveAsRecorded ? "So wie aufgenommen, ohne Mauszeiger – ohne Wartezeit. Ideal für Calls."
-                                                 : "Nach Schnitten oder geänderter Lautstärke bitte exportieren.")
+                                                 : "Nach einer Änderung bitte exportieren.")
                 }
                 ForEach(model.exported, id: \.self) { url in
                     HStack(spacing: 6) {
@@ -454,17 +483,37 @@ struct ExportSidebar: View {
     }
 }
 
-/// Fläche über der Vorschau: Klick setzt einen Fingertipp, Klick auf einen sichtbaren entfernt ihn, Ziehen verschiebt ihn
+/// Fläche über der Vorschau. Klick setzt einen Fingertipp, Klick auf einen sichtbaren entfernt ihn, Ziehen verschiebt ihn.
+/// Ein aufgezogenes Rechteck verdeckt den Bereich (Unschärfe). Der gewählte Bereich hat einen Rahmen – ziehen verschiebt,
+/// Ecken ändern die Größe – und eine kleine Leiste: „Halten“ lässt das Video laufen, der Bereich folgt dabei der Maus.
 struct TapLayer: NSViewRepresentable {
     @ObservedObject var model: VideoEditModel
     func makeNSView(context: Context) -> TapLayerView { TapLayerView(model: model) }
-    func updateNSView(_ nsView: TapLayerView, context: Context) { nsView.refreshCursor() }
+    func updateNSView(_ nsView: TapLayerView, context: Context) {
+        nsView.refreshCursor()
+        nsView.needsDisplay = true
+    }
 }
 
 final class TapLayerView: NSView {
     private let model: VideoEditModel
-    /// Gezogener Tipp: Index, Startpunkt, aktueller Ort
-    private var drag: (index: Int, start: NSPoint, now: NSPoint)?
+
+    /// Was gerade mit der Maus geschieht
+    private enum Drag {
+        /// Fingertipp (Index) verschieben
+        case tap(Int)
+        /// Noch offen: Klick = Fingertipp, Ziehen = neuer Bereich
+        case empty
+        case move(Cover)
+        /// `corner`: gezogene Ecke, die gegenüberliegende bleibt stehen
+        case resize(Cover, corner: Int)
+        /// Bereich folgt der Maus; Abstand der Maus zu seiner Mitte
+        case follow(dx: CGFloat, dy: CGFloat)
+    }
+    private var drag: Drag?
+    private var start = NSPoint.zero
+    private var now = NSPoint.zero
+    private var dragged: Bool { hypot(now.x - start.x, now.y - start.y) >= 3 }
 
     init(model: VideoEditModel) {
         self.model = model
@@ -500,57 +549,280 @@ final class TapLayerView: NSView {
             .min { $0.1 < $1.1 }?.0
     }
 
-    override func mouseDown(with event: NSEvent) {
-        MainActor.assumeIsolated {
-            let p = convert(event.locationInWindow, from: nil)
-            guard videoRect.contains(p) else { return }
-            if let i = hit(p) {
-                drag = (i, p, p)
-            } else {
-                let n = normalized(p)
-                model.addTap(x: n.x, y: n.y)
-            }
+    // MARK: Bereiche
+
+    /// 0…1 (oben links) → Fläche
+    @MainActor private func viewRect(_ n: CGRect) -> NSRect {
+        let r = videoRect
+        return NSRect(x: r.minX + n.minX * r.width, y: r.maxY - n.maxY * r.height, width: n.width * r.width, height: n.height * r.height)
+    }
+
+    /// Fläche → 0…1 (oben links)
+    @MainActor private func normalized(_ v: NSRect) -> CGRect {
+        let r = videoRect
+        return CGRect(x: (v.minX - r.minX) / r.width, y: (r.maxY - v.maxY) / r.height, width: v.width / r.width, height: v.height / r.height)
+    }
+
+    /// Gewählter Bereich, wenn er an der Abspielposition zu sehen ist, mit seiner Lage – auch mitten im Ziehen
+    @MainActor private var selected: (cover: Cover, rect: NSRect)? {
+        if let f = model.follow {
+            return (f.cover, viewRect(CGRect(x: f.center.x - f.cover.width / 2, y: f.center.y - f.cover.height / 2,
+                                             width: f.cover.width, height: f.cover.height)))
+        }
+        let s = model.timeline.source(model.current)
+        guard let cover = model.selectedCover, cover.visible(at: s) else { return nil }
+        let r = viewRect(cover.rect(at: s))
+        switch drag {
+        case .move(let c) where c.id == cover.id && dragged:
+            return (cover, r.offsetBy(dx: now.x - start.x, dy: now.y - start.y))
+        case .resize(let c, let corner) where c.id == cover.id:
+            return (cover, resized(r, corner: corner))
+        default:
+            return (cover, r)
         }
     }
 
+    /// Ecken: 0 unten links, 1 unten rechts, 2 oben links, 3 oben rechts
+    private static func corners(_ r: NSRect) -> [NSPoint] {
+        [NSPoint(x: r.minX, y: r.minY), NSPoint(x: r.maxX, y: r.minY), NSPoint(x: r.minX, y: r.maxY), NSPoint(x: r.maxX, y: r.maxY)]
+    }
+
+    /// Kleinste Kantenlänge beim Aufziehen (Punkte)
+    private static let minSide: CGFloat = 10
+
+    private func resized(_ r: NSRect, corner: Int) -> NSRect {
+        let fixed = Self.corners(r)[3 - corner], from = Self.corners(r)[corner]
+        let left = corner % 2 == 0, bottom = corner < 2
+        var x = from.x + now.x - start.x, y = from.y + now.y - start.y
+        x = left ? min(x, fixed.x - Self.minSide) : max(x, fixed.x + Self.minSide)
+        y = bottom ? min(y, fixed.y - Self.minSide) : max(y, fixed.y + Self.minSide)
+        return NSRect(x: min(x, fixed.x), y: min(y, fixed.y), width: abs(x - fixed.x), height: abs(y - fixed.y))
+    }
+
+    // MARK: Leiste am Bereich
+
+    enum BarButton: CaseIterable { case follow, look, remove }
+    static let barHeight: CGFloat = 28
+
+    /// Leiste unter dem Bereich; ist dort kein Platz, darüber – sonst unten hinein
+    @MainActor func barRects(for r: NSRect) -> [BarButton: NSRect] {
+        let widths: [(BarButton, CGFloat)] = [(.follow, 88), (.look, 32), (.remove, 32)]
+        let total = widths.reduce(0) { $0 + $1.1 }
+        var y = r.minY - Self.barHeight - 8
+        if y < bounds.minY + 4 { y = r.maxY + 8 }
+        if y + Self.barHeight > bounds.maxY - 4 { y = max(r.minY + 6, bounds.minY + 4) }
+        var x = min(max(r.midX - total / 2, bounds.minX + 4), max(bounds.maxX - total - 4, bounds.minX + 4))
+        var out: [BarButton: NSRect] = [:]
+        for (button, w) in widths {
+            out[button] = NSRect(x: x, y: y, width: w, height: Self.barHeight)
+            x += w
+        }
+        return out
+    }
+
+    // MARK: Maus
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        MainActor.assumeIsolated {
+            let p = convert(event.locationInWindow, from: nil)
+            start = p
+            now = p
+            guard model.loaded else { return }
+            // Gewählter Bereich zuerst: Leiste, Ecken, Fläche
+            if let (cover, r) = selected {
+                if let button = barRects(for: r).first(where: { $0.value.contains(p) })?.key {
+                    switch button {
+                    case .follow:
+                        model.beginFollow(cover.id)
+                        if model.follow != nil { drag = .follow(dx: r.midX - p.x, dy: r.midY - p.y) }
+                    case .look: model.setCoverLook(cover.look == .blur ? .black : .blur)
+                    case .remove: model.removeCover(cover.id)
+                    }
+                    needsDisplay = true
+                    return
+                }
+                if let corner = Self.corners(r).firstIndex(where: { hypot($0.x - p.x, $0.y - p.y) <= 9 }) {
+                    pause()
+                    drag = .resize(cover, corner: corner)
+                    return
+                }
+            }
+            guard videoRect.contains(p) else { return }
+            if let i = hit(p) {
+                drag = .tap(i)
+                return
+            }
+            let s = model.timeline.source(model.current)
+            if let cover = model.visibleCovers.last(where: { viewRect($0.rect(at: s)).contains(p) }) {
+                pause()
+                model.selectedCoverID = cover.id
+                drag = .move(cover)
+            } else {
+                pause()   // Zeitpunkt festhalten: Hier beginnt der Tipp oder der Bereich
+                drag = .empty
+            }
+            needsDisplay = true
+        }
+    }
+
+    @MainActor private func pause() { if model.playing { model.togglePlay() } }
+
     override func mouseDragged(with event: NSEvent) {
-        guard drag != nil else { return }
-        drag?.now = convert(event.locationInWindow, from: nil)
-        needsDisplay = true
+        MainActor.assumeIsolated {
+            guard let drag else { return }
+            now = convert(event.locationInWindow, from: nil)
+            if case .follow(let dx, let dy) = drag {
+                let n = normalized(NSPoint(x: now.x + dx, y: now.y + dy))
+                model.moveFollow(x: n.x, y: n.y)
+            }
+            needsDisplay = true
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
         MainActor.assumeIsolated {
             guard let d = drag else { return }
+            now = convert(event.locationInWindow, from: nil)
+            let wasDragged = dragged, preview = selected?.rect
             drag = nil
             needsDisplay = true
-            if hypot(d.now.x - d.start.x, d.now.y - d.start.y) < 3 {
-                model.removeTap(d.index)
-            } else {
+            switch d {
+            case .tap(let i):
+                guard wasDragged else { model.removeTap(i); return }
+                let n = normalized(clamped(now))
+                model.moveTap(i, x: n.x, y: n.y)
+            case .empty:
+                if wasDragged {
+                    let r = drawnRect
+                    if r.width >= Self.minSide, r.height >= Self.minSide { model.addCover(normalized(r)) }
+                } else if model.selectedCoverID != nil {
+                    model.selectedCoverID = nil   // Klick daneben hebt nur die Auswahl auf
+                } else {
+                    let n = normalized(start)
+                    model.addTap(x: n.x, y: n.y)
+                }
+            case .move(let cover):
+                guard wasDragged else { return }
                 let r = videoRect
-                let p = NSPoint(x: min(max(d.now.x, r.minX), r.maxX), y: min(max(d.now.y, r.minY), r.maxY))
-                let n = normalized(p)
-                model.moveTap(d.index, x: n.x, y: n.y)
+                model.changeCover(cover.id) { $0.shift(dx: (now.x - start.x) / r.width, dy: -(now.y - start.y) / r.height) }
+            case .resize(let cover, _):
+                guard wasDragged, let preview else { return }
+                let n = normalized(preview), old = cover.rect(at: model.timeline.source(model.current))
+                model.changeCover(cover.id) {
+                    $0.width = n.width
+                    $0.height = n.height
+                    $0.shift(dx: n.midX - old.midX, dy: n.midY - old.midY)
+                }
+            case .follow:
+                model.endFollow()
             }
         }
     }
 
+    @MainActor private func clamped(_ p: NSPoint) -> NSPoint {
+        let r = videoRect
+        return NSPoint(x: min(max(p.x, r.minX), r.maxX), y: min(max(p.y, r.minY), r.maxY))
+    }
+
+    /// Gerade aufgezogenes Rechteck, im Bild
+    @MainActor private var drawnRect: NSRect {
+        let a = clamped(start), b = clamped(now)
+        return NSRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
+    }
+
+    // MARK: Zeichnen
+
     /// Beim Ziehen: Umriss an der neuen Stelle (das Bild zeichnet ihn erst nach dem Loslassen neu)
     override func draw(_ dirtyRect: NSRect) {
         MainActor.assumeIsolated {
-            guard let d = drag, hypot(d.now.x - d.start.x, d.now.y - d.start.y) >= 3 else { return }
-            let r = model.tapRadiusFraction * videoRect.width
-            let circle = NSBezierPath(ovalIn: NSRect(x: d.now.x - r, y: d.now.y - r, width: r * 2, height: r * 2))
-            (NSColor(cgColor: model.pointerColor) ?? .systemYellow).withAlphaComponent(0.45).setFill()
-            circle.fill()
-            NSColor.white.setStroke()
-            circle.lineWidth = 2
-            circle.stroke()
+            if case .tap = drag, dragged {
+                let r = model.tapRadiusFraction * videoRect.width
+                let circle = NSBezierPath(ovalIn: NSRect(x: now.x - r, y: now.y - r, width: r * 2, height: r * 2))
+                (NSColor(cgColor: model.pointerColor) ?? .systemYellow).withAlphaComponent(0.45).setFill()
+                circle.fill()
+                NSColor.white.setStroke()
+                circle.lineWidth = 2
+                circle.stroke()
+            }
+            if case .empty = drag, dragged { drawFrame(drawnRect, fill: 0.35) }
+            guard let (cover, r) = selected else { return }
+            let following = model.follow != nil
+            var moving = false
+            switch drag { case .move, .resize: moving = dragged; default: break }
+            drawFrame(r, fill: following ? 0.55 : (moving ? 0.35 : 0), color: following ? .systemRed : .white)
+            if !following {
+                for c in Self.corners(r) {
+                    let knob = NSBezierPath(ovalIn: NSRect(x: c.x - 4.5, y: c.y - 4.5, width: 9, height: 9))
+                    NSColor.white.setFill()
+                    knob.fill()
+                    NSColor.black.withAlphaComponent(0.6).setStroke()
+                    knob.stroke()
+                }
+            }
+            if !moving { drawBar(for: r, cover: cover, following: following) }
         }
     }
 
+    private func drawFrame(_ r: NSRect, fill: CGFloat, color: NSColor = .white) {
+        if fill > 0 {
+            NSColor.black.withAlphaComponent(fill).setFill()
+            r.fill()
+        }
+        let path = NSBezierPath(rect: r)
+        NSColor.black.withAlphaComponent(0.5).setStroke()
+        path.lineWidth = 3.5
+        path.stroke()
+        color.setStroke()
+        path.lineWidth = 1.5
+        path.stroke()
+    }
+
+    @MainActor private func drawBar(for r: NSRect, cover: Cover, following: Bool) {
+        let rects = barRects(for: r)
+        guard let follow = rects[.follow], let look = rects[.look], let remove = rects[.remove] else { return }
+        let whole = follow.union(look).union(remove)
+        let shape = NSBezierPath(roundedRect: whole, xRadius: Self.barHeight / 2, yRadius: Self.barHeight / 2)
+        (following ? NSColor.systemRed : NSColor(white: 0.12, alpha: 0.94)).setFill()
+        shape.fill()
+        NSColor.white.withAlphaComponent(0.25).setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white]
+        if following {
+            let text = "Loslassen = Ende" as NSString
+            let size = text.size(withAttributes: attrs)
+            text.draw(at: NSPoint(x: whole.midX - size.width / 2, y: whole.midY - size.height / 2), withAttributes: attrs)
+            return
+        }
+        NSColor.systemRed.setFill()
+        NSBezierPath(ovalIn: NSRect(x: follow.minX + 13, y: follow.midY - 5, width: 10, height: 10)).fill()
+        let text = "Halten" as NSString
+        text.draw(at: NSPoint(x: follow.minX + 30, y: follow.midY - text.size(withAttributes: attrs).height / 2), withAttributes: attrs)
+        Self.symbol(cover.look == .blur ? "drop.halffull" : "rectangle.fill", in: look)
+        Self.symbol("trash", in: remove)
+        NSColor.white.withAlphaComponent(0.2).setFill()
+        for x in [look.minX, remove.minX] { NSRect(x: x, y: whole.minY + 6, width: 1, height: whole.height - 12).fill() }
+    }
+
+    private static func symbol(_ name: String, in r: NSRect) {
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold).applying(.init(paletteColors: [.white]))
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
+        image.draw(in: NSRect(x: r.midX - image.size.width / 2, y: r.midY - image.size.height / 2,
+                              width: image.size.width, height: image.size.height))
+    }
+
+    // MARK: Zeiger
+
     override func resetCursorRects() {
-        MainActor.assumeIsolated { addCursorRect(videoRect, cursor: .crosshair) }
+        MainActor.assumeIsolated {
+            if let (_, r) = selected {
+                for (_, b) in barRects(for: r) { addCursorRect(b, cursor: .pointingHand) }
+                addCursorRect(r.intersection(videoRect), cursor: .openHand)
+            }
+            addCursorRect(videoRect, cursor: .crosshair)
+        }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -558,14 +830,14 @@ final class TapLayerView: NSView {
         refreshCursor()
     }
 
-    private var cursorRect = NSRect.zero
+    private var cursorRects: [NSRect] = []
 
-    /// Fadenkreuz über dem Bild – neu, sobald sich die Lage des Bilds ändert (Video geladen, Fenstergröße)
+    /// Zeigerformen neu, sobald sich die Lage des Bilds oder des gewählten Bereichs ändert
     func refreshCursor() {
         MainActor.assumeIsolated {
-            let r = videoRect
-            guard r != cursorRect else { return }
-            cursorRect = r
+            let rects = [videoRect, selected?.rect ?? .zero]
+            guard rects != cursorRects else { return }
+            cursorRects = rects
             window?.invalidateCursorRects(for: self)
         }
     }

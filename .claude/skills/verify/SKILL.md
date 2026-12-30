@@ -17,7 +17,7 @@ cd $D && swift build && .build/debug/V <setup|title|big|own|twice|magnet> out
 ```
 
 `main.swift` setzt `DockStore.shared.savingEnabled = false` und `config = AppConfig()` (lädt nichts aus
-~/Library), startet den echten `DockController`, zeigt die echte `DockSplitCard(inSetup: true)` in einem
+~/Library), startet den echten `DockController`, zeigt die echte `DockSplitCard` in einem
 Fenster und klickt „macOS-Dock aufteilen“ per Mausereignis (`win.sendEvent`). Danach misst es die echten
 `DockPanel`-Rahmen (am Rand, im Bildschirm, keine Überlappung) und speichert die Karte als PNG.
 

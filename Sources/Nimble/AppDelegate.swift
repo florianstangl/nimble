@@ -316,7 +316,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let host = NSHostingController(rootView: SetupView(
                 store: store,
                 controller: controller,
-                openDockSettings: { [weak self] in self?.openSettings(tab: .docks) },
                 onDone: { [weak self] in self?.welcomeWindow?.close() },
                 clips: ClipboardStore.shared
             ))

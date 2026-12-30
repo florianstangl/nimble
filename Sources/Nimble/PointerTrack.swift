@@ -219,6 +219,8 @@ struct PointerScript: @unchecked Sendable {
     let cursorImages: [CIImage?]
     /// Von Hand gesetzte Fingertipps (Originalzeit)
     var taps: [EditState.Tap] = []
+    /// Verdeckte Bereiche (Originalzeit)
+    var covers: [Cover] = []
     /// Größe des Videos in Pixeln
     let size: CGSize
 
@@ -236,10 +238,50 @@ struct PointerScript: @unchecked Sendable {
     }
 
     func render(over base: CIImage, at outputTime: Double) -> CIImage {
-        var s = timeline.source(outputTime)
-        // Standbild: auch der Zeiger bleibt stehen
-        if let f = frozen.first(where: { s >= $0.lowerBound && s < $0.upperBound }) { s = f.lowerBound }
-        return drawTaps(over: drawPointer(over: base, at: s), at: s).cropped(to: base.extent)
+        let s = timeline.source(outputTime)
+        // Standbild: auch der Zeiger bleibt stehen. Fingertipps und verdeckte Bereiche laufen mit der Zeit weiter –
+        // sonst wäre nie zu sehen, was man in einem Standbild gesetzt hat.
+        let still = frozen.first { s >= $0.lowerBound && s < $0.upperBound }?.lowerBound
+        let covered = drawCovers(over: base, at: s, still: still)
+        return drawTaps(over: drawPointer(over: covered, at: still ?? s), at: s).cropped(to: base.extent)
+    }
+
+    /// Bereiche unkenntlich machen – zuerst, damit Zeiger und Fingertipps darüber liegen.
+    /// In einem Standbild gilt zusätzlich die Lage bei dessen erstem Bild: Das Bild steht, ein nachgeführter Bereich
+    /// würde sonst weiterwandern und freigeben, was er verdecken soll.
+    private func drawCovers(over base: CIImage, at s: Double, still: Double?) -> CIImage {
+        var result = base
+        for cover in covers {
+            for t in [s, still].compactMap({ $0 }) where cover.visible(at: t) {
+                let n = cover.coveredRect(at: t)
+                let area = CGRect(x: n.minX * size.width, y: (1 - n.maxY) * size.height,
+                                  width: n.width * size.width, height: n.height * size.height)
+                    .integral.intersection(base.extent)
+                guard !area.isNull, area.width >= 1, area.height >= 1 else { continue }
+                result = Self.hidden(result, in: area, look: cover.look, size: size).composited(over: result)
+            }
+        }
+        return result
+    }
+
+    /// Kantenlänge der Blöcke, über die vor dem Weichzeichnen gemittelt wird: etwa zwei Textzeilen einer Bildschirmaufnahme
+    static func blurBlock(for size: CGSize) -> CGFloat { max(12, min(size.width, size.height) * 0.03) }
+
+    /// Nur weichzeichnen ließe sich bei Text teils zurückrechnen. Deshalb erst in groben Blöcken mitteln (die Einzelheiten
+    /// sind dann wirklich weg), danach weichzeichnen – das sieht ruhig aus. Gerechnet wird nur mit dem Bereich selbst.
+    private static func hidden(_ image: CIImage, in area: CGRect, look: Cover.Look, size: CGSize) -> CIImage {
+        switch look {
+        case .black:
+            return CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: area)
+        case .blur:
+            let block = blurBlock(for: size)
+            // CIPixellate mittelt nicht, es greift je Block einzelne Punkte heraus – deshalb vorher weichzeichnen
+            return image.cropped(to: area).clampedToExtent()
+                .applyingGaussianBlur(sigma: Double(block) * 0.5)
+                .applyingFilter("CIPixellate", parameters: [kCIInputScaleKey: block, kCIInputCenterKey: CIVector(x: area.midX, y: area.midY)])
+                .applyingGaussianBlur(sigma: Double(block) * 0.6)
+                .cropped(to: area)
+        }
     }
 
     /// Fingertipp: gefüllter Kreis, der kurz stehen bleibt und verblasst, dazu ein Ring, der sich ausbreitet

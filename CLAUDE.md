@@ -84,6 +84,7 @@ nicht wieder in Nimble einbauen.
   feste Docks sind „vorübergehend“ (`temporaryShown`): Klick daneben blendet sie aus, wie bei Pop-ups.
 - `SettingsView.swift` – Einstellungen: „Alle Docks“ (gemeinsames Design) + pro Dock eine Wahl der
   Dock-Art (`DockKind` in `Models.swift`); es erscheinen nur die Optionen, die zur Art passen.
+  `DockDetailView`: Dock → Inhalt (Apps zuerst; zugeklappt, sobald etwas drin ist, `ContentFold`) → Art → Anordnung → Design.
 - `DockViews.swift` – DockPanel, Container, IconView (Symbol), Trenner
 - Klick auf Symbol (nicht Ordner/Stapel): `IconView.flashClick()` (0,3 s Aufflackern). Startende Apps: `DockController.launching` (Pfad → Klickzeit) + `IconView.isLaunching` (Deckkraft-Puls per
   `CABasicAnimation`). Erst ab `launchPulseDelay` (0,4 s), Ende bei `isFinishedLaunching`, Fehler oder nach 30 s.
@@ -213,6 +214,13 @@ nicht wieder in Nimble einbauen.
   Klick auf sichtbaren = entfernen, Ziehen = verschieben, alles über `commit` (⌘Z). Gezeichnet in `PointerScript.drawTaps`
   (gleicher Zeichner für Vorschau und Export; `videoComposition` auch ohne Mausweg, sobald Tipps da sind), Größe
   `PointerScript.tapRadius(for:)`, Farbe = `pointerHex`. Punkte unten in der Bildspur (`VideoTimeline.drawTaps`).
+  Unschärfe (Editor): `EditState.covers` (`Cover` in VideoEdit.swift: Originalzeit, Größe 0…1, `path` = Mitte je Zeitpunkt,
+  `look` blur/black), gezeichnet als Erstes in `PointerScript.drawCovers`. Erst weichzeichnen, dann `CIPixellate`, dann wieder
+  weichzeichnen – CIPixellate allein mittelt nicht. Im Zweifel mehr verdecken: `lookAhead` deckt bei Bewegung die Orte
+  der nächsten 0,25 s mit ab, im Standbild gilt zusätzlich die Lage des ersten Bilds. `TapLayerView`: aufziehen = neuer Bereich
+  (3 s), Klick auf leere Stelle bleibt Fingertipp (mit gewähltem Bereich nur Auswahl aufheben); „Halten“ = `beginFollow`/
+  `moveFollow`/`endFollow`, 30 Punkte/s, ein ⌘Z-Schritt; solange zeichnet nur die Fläche, nicht der Player. Balken in der Bildspur
+  (`VideoTimeline.coverBars`). Ändert sich nur Gezeichnetes (`EditState.withoutDrawing` gleich), baut `apply` die Vorschau nicht neu.
   `Transcript.swift` (Transkript, ab macOS 26: `SpeechTranscriber`/`SpeechAnalyzer`, je Tonquelle der Zusammenstellung
   einzeln abgeschrieben – Mikrofon = „Ich“, Systemton = „Andere“; `ReaderInputs` liest erst auf Anfrage, Stücke mit
   `bufferStartTime`; fehlendes Sprachmodell lädt macOS nur nach Rückfrage). `ExportOptions.Format.txt` = Transkript.
@@ -259,7 +267,7 @@ nicht wieder in Nimble einbauen.
   wenn laut Bedienungshilfen ein Textfeld den Fokus hat – sonst könnte ⌫ z. B. eine ausgewählte Mail löschen.
   (`Fans.swift`: SMC nur lesend, Prozent = Lage zwischen kleinster und größter Drehzahl, `KeyData` mit ausdrücklichen Füllbytes = 80 Byte, sonst liefert jeder Schlüssel nichts)
 - `ModulesView.swift` – Reiter „Allgemein“ und die Einrichtung beim ersten Start (`SetupView`: Willkommen, Module,
-  Zwischenablage, Docks, Berechtigungen, Fertig; überspringbar, `AppConfig.setupDone`)
+  Zwischenablage, Ablage, Berechtigungen, Fertig – bewusst ohne Docks, das hat Neue verwirrt; überspringbar, `AppConfig.setupDone`)
 - `PinTransfer.swift` – Pins exportieren/importieren (`PinExport`, JSON mit Bildern als Base64, nie der Verlauf)
 - Einstellungen: Reiter Allgemein, Docks, Zwischenablage, Ablage (`ShelfSettingsView`), Aufnahme, Systemwerte, Anleitung.
   Keine TabView: `TabBar` (NSSegmentedControl mit `segmentDistribution = .fit`, nicht der SwiftUI-Picker – der macht jeden
@@ -275,8 +283,7 @@ nicht wieder in Nimble einbauen.
   je Rand als Block gemittelt; vorhandene sichtbare Docks bleiben frei, Überzähliges kommt in eine Reihe weiter innen,
   Symbole bleiben gleich groß). Größen kommen aus `DockController.barSize` (gleiche Regeln wie `rebuild`, mit Titel) –
   Platzierung nie mit eigener Formel rechnen. Bildschirm-Helfer: `Screens.swift` (`underMouse`, `mainVisibleFrame`).
-  In der Einrichtung werden die Docks danach gesperrt (`splitMacDock(lock:)`), damit Neue nichts aus Versehen
-  verschieben. Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
+  Nur unter Einstellungen → Allgemein (`DockSplitCard`). Solche Docks tragen `fromSplit`, „Zurücksetzen“ entfernt genau diese.
   Erster Start legt bewusst keine Docks an.
 - `SettingsTransfer.swift` – Einstellungen sichern/laden (`NimbleBackup`, JSON) und zurücksetzen
 - `CrashReport.swift` – Absturzbericht: liest beim Start die neueste `~/Library/Logs/DiagnosticReports/Nimble-*.ips`

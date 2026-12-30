@@ -158,31 +158,21 @@ struct ModulesSettingsView: View {
 
 // MARK: - „Deine Docks“: macOS-Dock aufteilen, anpassen, zurücksetzen
 
-/// Einstieg für die Docks – im Willkommensfenster und unter Einstellungen → Allgemein.
+/// Einstieg für die Docks unter Einstellungen → Allgemein (bewusst nicht in der Einrichtung, das hat Neue verwirrt).
 /// Nichts passiert automatisch: Docks entstehen erst, wenn man „macOS-Dock aufteilen“ drückt.
 struct DockSplitCard: View {
     @ObservedObject var store: DockStore
     let controller: DockController
     /// Öffnet die Dock-Einstellungen (mit dem gerade gewählten Dock)
     let openDockSettings: @MainActor () -> Void
-    /// In der Einrichtung: zusätzlich „Selbst anlegen“, und die aufgeteilten Docks werden gleich gesperrt
-    var inSetup = false
 
     private var split: [DockConfig] { store.config.docks.filter(\.fromSplit) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if split.isEmpty {
-                HStack {
-                    Button("macOS-Dock aufteilen") { SettingsTransfer.splitMacDock(controller: controller, lock: inSetup) }
-                        .buttonStyle(.borderedProminent)
-                    if inSetup {
-                        Button("Selbst ein Dock anlegen") {
-                            SettingsSelection.shared.id = store.addNewDock()
-                            openDockSettings()
-                        }
-                    }
-                }
+                Button("macOS-Dock aufteilen") { SettingsTransfer.splitMacDock(controller: controller) }
+                    .buttonStyle(.borderedProminent)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("Nimble verteilt die Apps aus deinem macOS-Dock auf Docks nach Themen. Dein macOS-Dock bleibt unverändert.")
                         .font(.callout)
@@ -194,13 +184,6 @@ struct DockSplitCard: View {
                 Label("\(split.count) Docks angelegt: \(split.map(\.name).joined(separator: ", "))",
                       systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                if inSetup && store.config.docksLocked {
-                    Label("Die Docks sind gesperrt: Ein Klick öffnet die App, Ziehen verschiebt das ganze Dock. Zum Umordnen per Rechtsklick „Symbole anordnen“ wählen.",
-                          systemImage: "lock.fill")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 HStack {
                     Button("Docks anpassen …") {
                         SettingsSelection.shared.id = split.first?.id
@@ -224,7 +207,7 @@ struct DockSplitCard: View {
 /// Berechtigungen direkt vergeben. Jeder Schritt ist sofort wirksam, alles lässt sich überspringen.
 @MainActor
 final class SetupState: ObservableObject {
-    enum Step: Int, CaseIterable { case welcome, modules, clipboard, shelf, docks, permissions, done }
+    enum Step: Int, CaseIterable { case welcome, modules, clipboard, shelf, permissions, done }
     @Published var step: Step = .welcome
     @Published var trashOldApp = Migration.oldAppInstalled
     @Published var accessibility = BadgeMonitor.hasPermission
@@ -242,7 +225,6 @@ final class SetupState: ObservableObject {
             switch $0 {
             case .clipboard: return m.clipboard
             case .shelf: return m.shelf
-            case .docks: return m.docks
             default: return true
             }
         }
@@ -252,7 +234,6 @@ final class SetupState: ObservableObject {
 struct SetupView: View {
     @ObservedObject var store: DockStore
     let controller: DockController
-    let openDockSettings: @MainActor () -> Void
     let onDone: @MainActor () -> Void
     @StateObject private var state = SetupState()
     @StateObject private var login = LoginItemState()
@@ -289,7 +270,6 @@ struct SetupView: View {
         case .modules: modules
         case .clipboard: clipboard
         case .shelf: shelf
-        case .docks: docks
         case .permissions: permissions
         case .done: done
         }
@@ -365,30 +345,6 @@ struct SetupView: View {
         }
     }
 
-    private var docks: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            title("Deine Docks", store.config.docks.isEmpty
-                  ? "Starte mit einer Kopie deines macOS-Docks, nach Themen sortiert – oder leg selbst ein Dock an."
-                  : "Du hast schon \(store.config.docks.count) Docks. Anpassen kannst du sie jederzeit unter Einstellungen → Docks.")
-            if store.config.docks.isEmpty || store.config.docks.contains(where: \.fromSplit) {
-                card { DockSplitCard(store: store, controller: controller, openDockSettings: openDockSettings, inSetup: true) }
-            } else {
-                card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(store.config.docks) { dock in
-                            HStack {
-                                Image(systemName: dock.kind.symbol).foregroundStyle(.secondary).frame(width: 20)
-                                Text(dock.name)
-                                Spacer()
-                                Text(dock.kind.title).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private var permissions: some View {
         let needs = accessibilityNeeds
         return VStack(alignment: .leading, spacing: 14) {
@@ -435,6 +391,11 @@ struct SetupView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+            }
+            if store.config.modules.docks && store.config.docks.isEmpty {
+                Text("Dein erstes Dock legst du an, wann du magst: Nimble in der Menüleiste → „Neues Dock …“.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Button("Anleitung öffnen") { finish(); Guide.open() }
                 .buttonStyle(.link)

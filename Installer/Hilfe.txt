@@ -34,10 +34,9 @@ Der Befehl beendet einen hängenden Startversuch und entfernt nur den Vermerk
 • Im Schritt „Berechtigungen“ gibst du direkt „Bedienungshilfen“ frei (für
   direktes Einfügen, #Kürzel, Hinweis-Punkte) – alles freiwillig.
 • Nimble wohnt oben rechts in der Menüleiste: das Zeichen mit den drei Punkten.
-• In der Einrichtung (oder später unter Einstellungen → Allgemein) kann Nimble
-  dein macOS-Dock in Leisten nach Themen aufteilen. Dein macOS-Dock bleibt
-  unverändert. Die neuen Docks sind zuerst gesperrt, damit nichts verrutscht –
-  entsperren: Nimble in der Menüleiste → „Docks sperren“.
+• Ein eigenes Dock legst du über die Menüleiste an: Nimble → „Neues Dock …“.
+  Unter Einstellungen → Allgemein kann Nimble auch dein macOS-Dock in Leisten
+  nach Themen aufteilen. Dein macOS-Dock bleibt unverändert.
 
 UPDATES
 Nimble sucht einmal am Tag selbst nach einer neuen Version und fragt dann nach
